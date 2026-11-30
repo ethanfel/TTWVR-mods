@@ -5,7 +5,7 @@ Pick up a loose gun or melee weapon in Fallout: New Vegas VR and use it immediat
 ## Install
 
 1. Set up Tale of Two Realities VR **1.1.9** (1.1.7 and 1.1.8 also supported), xNVSE and JIP LN NVSE. NPC throws also use kNVSE Animation Plugin.
-2. Install the [Field Weapons release ZIP](https://github.com/ethanfel/TTWVR-Field-Weapons/releases) through your mod manager, or extract it into the game’s `Data` folder. The DLL and settings file go in `Data/NVSE/Plugins/`.
+2. Install the [Field Weapons release ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/v1.1.9-r1/TTWVR-Field-Weapons-1.1.9-r1.zip) through your mod manager, or extract it into the game’s `Data` folder. The DLL and settings file go in `Data/NVSE/Plugins/`.
 
 To upgrade, replace the previous Field Weapons ZIP in your mod manager.
 
@@ -61,7 +61,9 @@ For example, if slot 6 holds a Stimpak, returning your slot 7 pistol there keeps
 
 ## Field Lights and Advanced Holsters
 
-You can keep a pistol and an R-3 flare in the same holster with Field Weapons **1.1.8-r11**, Advanced Holsters **r3**, and Field Lights **r12**. In MO2, place the [r12 flare patch](https://github.com/ethanfel/TTWVR-Advanced-Holsters/releases/download/v1.1.8-r2/TTWVR-Advanced-Holsters-Field-Lights-r12.zip) below Field Lights so its DLL wins.
+On 1.1.9-r1, Field Lights includes alternate-slot support. The [Advanced Holsters guide](../advanced-holsters/README.md) covers setup.
+
+On older versions, you can keep a pistol and an R-3 flare in the same holster with Field Weapons **1.1.8-r11**, Advanced Holsters **r3**, and Field Lights **r12**. In MO2, place the [r12 flare patch](https://github.com/ethanfel/TTWVR-Advanced-Holsters/releases/download/v1.1.8-r2/TTWVR-Advanced-Holsters-Field-Lights-r12.zip) below Field Lights so its DLL wins.
 
 Assign the pistol as the main item and **R-3 Flares** as the alternate. Grip and pull to draw the pistol. Hold trigger as you grip to draw the flare. With `ThrowableWeapons=1`, release the pistol away from a holster to drop or throw it. Return a capped flare to the holster you drew it from.
 

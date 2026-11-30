@@ -2,7 +2,7 @@
 
 This editor supports the placement formats in TTWVR 1.1.5 through 1.1.8. It does not infer format support from a file extension or change a
 mod DLL. The 1.1.6 plugin hash and compatibility audit are recorded in
-[the version audit](../../docs/ttwvr-1.1.6.md).
+[the version audit](https://github.com/ethanfel/ttwvr-linux/blob/e4f1a366/docs/ttwvr-1.1.6.md).
 
 ## Records
 

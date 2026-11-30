@@ -2,7 +2,7 @@
 
 Throwable R-3 road flares for Tale of Two Realities 1.1.9 and 1.1.8 with ray tracing. Strike a flare with both hands, light your way through a tunnel, or pick up a burning flare and throw it again. Human NPCs can carry and use them too.
 
-**[Download Field Lights for MO2](https://github.com/ethanfel/TTWVR-Field-Lights/releases/download/v1.1.9-r1/TTWVR-Field-Lights.zip)** · [Optional darker interiors](https://github.com/ethanfel/TTWVR-Field-Lights/releases/download/v1.1.9-r1/TTWVR-Field-Lights-Interiors.zip)
+**[Download Field Lights for MO2](https://github.com/ethanfel/TTWVR-mods/releases/download/v1.1.9-r1/TTWVR-Field-Lights.zip)** · [Optional darker interiors](https://github.com/ethanfel/TTWVR-mods/releases/download/v1.1.9-r1/TTWVR-Field-Lights-Interiors.zip)
 
 ## Install
 

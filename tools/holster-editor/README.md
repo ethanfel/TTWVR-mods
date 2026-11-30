@@ -8,8 +8,8 @@ server, Python, Node, account or network connection is needed to use it.
 
 ## Open the tool
 
-Download the [standalone HTML](https://github.com/ethanfel/ttwvr-linux/releases/download/holster-editor-v1.7.0/TTWVR-Holster-Editor.html)
-and open it in Edge, Chrome or Firefox. The [portable ZIP](https://github.com/ethanfel/ttwvr-linux/releases/download/holster-editor-v1.7.0/TTWVR-Holster-Editor.zip)
+Download the [standalone HTML](https://github.com/ethanfel/TTWVR-mods/releases/download/holster-editor-v1.7.0/TTWVR-Holster-Editor.html)
+and open it in Edge, Chrome or Firefox. The [portable ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/holster-editor-v1.7.0/TTWVR-Holster-Editor.zip)
 also includes the offline instructions.
 
 1. **Load state file**: select your `TTWVR.state` file, or drop it onto the window.
@@ -229,6 +229,6 @@ Tested in Chromium on Linux. The stock TTWVR 1.1.8 DLL read editor exports and w
 ## License
 
 Original code and vector artwork: **GPL-3.0-only**, under the repository
-[LICENSE](../../LICENSE). Independent community utility. No Fallout, TTWVR,
+[LICENSE](LICENSE). Independent community utility. No Fallout, TTWVR,
 NVIDIA or AMD assets or binaries are bundled. The portable ZIP includes the
 license; its HTML contains the application's JavaScript and CSS source.

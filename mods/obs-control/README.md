@@ -4,7 +4,7 @@ Save the last few minutes of gameplay, or start and stop OBS recording and strea
 
 ## Install
 
-1. Download the mod ZIP from the [latest release](https://github.com/ethanfel/TTWVR-OBS-Control/releases/latest). Install and enable it in the same mod profile as TTWVR and JIP LN NVSE.
+1. Download the mod ZIP from the [latest release](https://github.com/ethanfel/TTWVR-mods/releases/download/v1.1.9-r1/TTWVR-OBS-Control-1.1.9-r1.zip). Install and enable it in the same mod profile as TTWVR and JIP LN NVSE.
 2. On the gaming PC, open OBS → **Tools → WebSocket Server Settings**. Enable the server and leave authentication on. The addon reads the password from OBS.
 3. Launch Fallout and open **DATA → OBS**.
 

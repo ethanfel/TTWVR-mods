@@ -17,12 +17,12 @@ build/lab.dll: Plugin.cpp Controls.h HostLayout.h tests/Game.inc
 	mkdir -p build
 	$(CXX32) $(FLAGS) -DHOLSTER_GAME_TEST -static -shared -s Plugin.cpp -o $@
 
-FIELD_LIGHTS ?= ../ttwvr-field-lights
+FIELD_LIGHTS ?= ../..
 FIELD_REV = f8e2f53547031aad43857bd6f96e6d93c83bc38d
 BRIDGE = build/flare-bridge/NVSE/Plugins/TTWVRFieldLights.dll
 $(BRIDGE): compat/field-lights-r12.patch Makefile
 	mkdir -p build/field-src $(dir $@)
-	git -C "$(FIELD_LIGHTS)" archive $(FIELD_REV) src --output="$(abspath build/field-src.tar)"
+	git -C "$(FIELD_LIGHTS)" archive --output="$(abspath build/field-src.tar)" $(FIELD_REV) src
 	tar -xf build/field-src.tar -C build/field-src
 	cd build/field-src && patch -s -p1 < ../../compat/field-lights-r12.patch
 	$(CXX32) $(FLAGS) -static -shared -s build/field-src/src/*.cpp -o $@

@@ -5,7 +5,7 @@ Carry two items in the same body holster in Tale of Two Realities VR. For exampl
 ## Install
 
 1. Set up Tale of Two Realities VR **1.1.9 or 1.1.8**, xNVSE and JIP LN NVSE.
-2. Install the main ZIP in Mod Organizer 2 and enable it. [Download Advanced Holsters](https://github.com/ethanfel/TTWVR-Advanced-Holsters/releases/latest)
+2. Install the main ZIP in Mod Organizer 2 and enable it. [Download Advanced Holsters](https://github.com/ethanfel/TTWVR-mods/releases/download/v1.1.9-r1/TTWVR-Advanced-Holsters-1.1.9-r1.zip)
 3. **Field Lights 1.1.9-r1** includes alternate-slot flare support. Disable the old **TTWVR Advanced Holsters - Field Lights r12** patch when upgrading Field Lights.
 4. **Only if you use Field Lights 1.1.8 r12**, install the flare patch below Field Lights in MO2’s left pane so its DLL wins. Keep Field Lights and its ESP enabled. The patch shows **1.1.8.2** in MO2. [Download the Field Lights r12 patch](https://github.com/ethanfel/TTWVR-Advanced-Holsters/releases/download/v1.1.8-r5/TTWVR-Advanced-Holsters-Field-Lights-r12.zip)
 
@@ -32,6 +32,6 @@ With **Physical Lockpicking**, the bobby-pin kit reserves its holster for the pi
 
 ## Build
 
-Run `make package` with 32-bit MinGW-w64, a native C++ compiler and `zip`. This runs the control tests and writes the MO2 ZIP to `build/`. To build the optional flare patch, run `make flare-bridge FIELD_LIGHTS=/path/to/ttwvr-field-lights` against a checkout of [TTWVR Field Lights](https://github.com/ethanfel/TTWVR-Field-Lights).
+Run `make package` with 32-bit MinGW-w64, a native C++ compiler and `zip`. This runs the control tests and writes the MO2 ZIP to `build/`. To build the optional flare patch, run `make flare-bridge` from this source checkout.
 
 Licensed under [GPL-3.0-only](LICENSE).
