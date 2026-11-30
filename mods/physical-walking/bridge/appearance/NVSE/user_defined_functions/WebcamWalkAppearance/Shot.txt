@@ -1,0 +1,24 @@
+ref fired
+ref equipped
+ref lastFired
+ref lastEquipped
+float now
+float previous
+int written
+
+begin Function {fired}
+ let equipped := player.GetEquippedWeapon
+ let now := GetSessionTime
+ let previous := player.AuxVarGetFlt "*_WebcamWalkShotTime"
+ let lastFired := player.AuxVarGetRef "*_WebcamWalkShotFired"
+ let lastEquipped := player.AuxVarGetRef "*_WebcamWalkShotEquipped"
+ if eval fired == lastFired && equipped == lastEquipped && now >= previous && now - previous < 5
+  return
+ endif
+ let written := WriteStringToFile "WebcamWalkShots.log" 1 "session_s=%.2f fired=%i (%n) equipped=%i (%n)%r" now fired fired equipped equipped
+ if written
+  let written := player.AuxVarSetFlt "*_WebcamWalkShotTime" now
+  let written := player.AuxVarSetRef "*_WebcamWalkShotFired" fired
+  let written := player.AuxVarSetRef "*_WebcamWalkShotEquipped" equipped
+ endif
+end

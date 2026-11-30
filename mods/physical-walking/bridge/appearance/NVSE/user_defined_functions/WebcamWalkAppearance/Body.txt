@@ -1,0 +1,10 @@
+array_var body
+int written
+
+begin Function {}
+ if eval GetActiveMenuMode != 0 && GetActiveMenuMode != 1004
+  return
+ endif
+ let body := ar_List 1 (player.GetAV Health) (player.GetAV PerceptionCondition) (player.GetAV EnduranceCondition) (player.GetAV LeftAttackCondition) (player.GetAV RightAttackCondition) (player.GetAV LeftMobilityCondition) (player.GetAV RightMobilityCondition) 90210
+ let written := WriteArrayToFile "WebcamWalkBody.tsv" 0 body
+end

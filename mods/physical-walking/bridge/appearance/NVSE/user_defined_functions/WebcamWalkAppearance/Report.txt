@@ -1,0 +1,57 @@
+ref worn
+ref raceForm
+ref hairForm
+ref eyesForm
+ref weaponForm
+int slot
+int female
+int drawn
+int mods
+int tint
+int stored
+array_var headParts
+array_var appearance
+string_var signature
+string_var previous
+string_var faceTag
+
+begin Function {}
+ if eval GetActiveMenuMode != 0 && GetActiveMenuMode != 1004
+  return
+ endif
+ let female := player.GetIsSex Female
+ let drawn := player.IsWeaponOut
+ let raceForm := player.GetRace
+ let hairForm := player.GetHair
+ let eyesForm := player.GetEyes
+ let tint := player.GetHairColor 0
+ let weaponForm := player.GetEquippedWeapon
+ let mods := player.GetEquippedWeaponModFlags
+ let faceTag := player.AuxVarGetStr "*_WebcamWalkFace"
+ let appearance := ar_List 3 female drawn tint raceForm hairForm eyesForm weaponForm mods faceTag
+ let signature := sv_Construct "%g/%g/%g/%i/%i/%i/%i" female drawn tint raceForm hairForm eyesForm weaponForm
+ let signature += sv_Construct "/%g/%z" mods faceTag
+ let slot := 0
+ while slot < 20
+  let worn := player.GetEquippedObject slot
+  ar_Append appearance worn
+  let signature += sv_Construct "/%i" worn
+  let slot += 1
+ loop
+ let headParts := player.GetHeadParts
+ let slot := 0
+ while slot < ar_Size headParts
+  let worn := headParts[slot]
+  ar_Append appearance worn
+  let signature += sv_Construct "/%i" worn
+  let slot += 1
+ loop
+ let previous := player.AuxVarGetStr "*_WebcamWalkAppearance3"
+ if eval previous != signature
+  ar_Append appearance 90210
+  if eval WriteArrayToFile "WebcamWalkAppearance.tsv" 0 appearance
+   let stored := player.AuxVarSetStr "*_WebcamWalkAppearance3" "$signature"
+  endif
+ endif
+ sv_Destruct signature previous faceTag
+end

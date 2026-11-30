@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+models/
+build/
+recordings/
+calibration.json
+rack-camera.json
+rack-preview.ini
+calibration-rtmw3d-x.json
+*.jsonl

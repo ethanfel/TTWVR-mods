@@ -1,0 +1,1 @@
+SetOnFireWeaponEventHandler (CompileScript "WebcamWalkAppearance/Shot.txt") 1 player

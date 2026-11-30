@@ -1,0 +1,33 @@
+[camera]
+device = 0
+width = 1280
+height = 720
+fps = 60
+# Normalized x, y, width, height of the single player's space in the image.
+roi = [0.30, 0.03, 0.40, 0.94]
+
+[pose]
+# Optional higher-resolution trial: rtmw3d-x. Each model saves its own gait calibration.
+model = "rtmw-m"
+# auto uses DirectML when installed on Windows, otherwise CPU.
+provider = "auto"
+min_score = 0.35
+threads = 3
+# Release the webcam and pose model after losing the player. Zero disables automatic idle.
+idle_timeout_seconds = 60
+
+[gait]
+dead_zone = 0.03
+max_axis = 0.85
+stop_seconds = 0.70
+
+[output]
+port = 37941
+
+[rack]
+# Path to the calibrated TTWVRWebcamWalk.ini for the tracker-window cage.
+# game_ini = "rack-preview.ini"
+
+[avatar]
+# Enables the local OBS avatar source and replaces the tracker camera preview with a skeleton.
+enabled = false
