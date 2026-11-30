@@ -1,0 +1,13 @@
+ref subjectRef
+ref homeMarkerRef
+begin Function {subjectRef homeMarkerRef}
+ subjectRef.MoveTo homeMarkerRef
+ Call (CompileScript "TTWVRAudioLab/Guard.txt") subjectRef
+ subjectRef.Enable
+ subjectRef.SetAngle Z 0
+ if subjectRef.GetDead
+  subjectRef.Resurrect 1
+ endif
+ subjectRef.RestoreAV Health 1000
+ subjectRef.AddScriptPackage DefaultStayAtEditorLocation
+end

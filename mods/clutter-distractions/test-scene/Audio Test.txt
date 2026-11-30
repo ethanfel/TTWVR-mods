@@ -1,0 +1,29 @@
+TTWVR — Ghoul hearing test
+
+Install this ZIP as a mod in your Windows TTWVR profile. It includes Clutter Audio,
+Bear Traps and the test room. Enable TTWVRClutterDistractions.esp
+and TTWVRAudioLab.esp, with the audio lab after Clutter Distractions.
+Use TTWVR 1.1.7, xNVSE and JIP LN. Restart the game.
+
+Make a separate save in a quiet location before entering. Open the game
+console, enter the following command, then close the console.
+
+    coc TTWVRAudioLab
+
+You are invisible in the test room, including before you start the trial.
+Leaving removes the test cloak. The switch on the left starts or stops
+the two ghouls. They start facing away, about twice the normal detection
+distance from the switch. You can walk the entire center aisle.
+If you played an earlier room, load a save from before your first visit.
+
+1. Flip the switch. The first table has cans, bottles, mugs and a tire iron
+   for comparing a gentle set-down, a throw and a tap.
+2. Walk to the second table for a clear view of the ghouls. Throw a can
+   down the aisle and watch whether they turn or move toward the landing.
+   You can walk closer for a shorter throw. The ghouls can still hear impacts.
+3. Test the opening sound and latch click with the two traps at the entrance
+   (Repair 55 by default). An armed trap lies downrange on the right.
+
+Load your pre-test save to return to your game. To remove the room, disable
+TTWVRAudioLab.esp. If this ZIP supplied your only copy of Clutter Distractions,
+keep the mod enabled for its DLL, meshes and main ESP.
