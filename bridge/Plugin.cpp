@@ -12,7 +12,7 @@
 #include "Trip.h"
 #include "PhysicalGait.h"
 #include "OriginalSettings.h"
-#include "Sprint118.h"
+#include "NativeSprint.h"
 #include <chrono>
 #include <string>
 
@@ -40,11 +40,14 @@ struct Frame {
 static_assert(sizeof(Frame)==0x130 && offsetof(Frame,sticks)==0x100 && offsetof(Frame,valid)==0x12c);
 struct ControllerLayout {
     const char* version;
-    unsigned timestamp, imageSize, xrTable, leftStickRead, validStore, wheelOpen, unitsPerMetre, drawHand, sprintToggle, sprintActive;
+    unsigned timestamp, imageSize, xrTable, leftStickRead, validStore, wheelOpen, unitsPerMetre, drawHand;
+    unsigned char validStoreModRM;
+    const nativeSprint::Layout* sprint;
 };
 constexpr ControllerLayout builds[]={
-    {"1.1.7",0x6afa9b4f,0x1d84000,0xaf3568,0x6e979b,0x6f0e9b,0x124a975,0x10eaaf8,0x1038d74,0,0},
-    {"1.1.8",0x6b07a53e,0x1ffa000,0xcf62e8,0x828cbb,0x8302bb,0x1456e05,0x12f6f78,0x1243e84,0x40c480,0x1c17e9e},
+    {"1.1.7",0x6afa9b4f,0x1d84000,0xaf3568,0x6e979b,0x6f0e9b,0x124a975,0x10eaaf8,0x1038d74,0x86,nullptr},
+    {"1.1.8",0x6b07a53e,0x1ffa000,0xcf62e8,0x828cbb,0x8302bb,0x1456e05,0x12f6f78,0x1243e84,0x86,&nativeSprint::v118},
+    {"1.1.9",0x6b0b6d02,0x208a000,0xd82bd0,0x840a7b,0x846367,0x14e3f95,0x13840e8,0x12d0e84,0x87,&nativeSprint::v119},
 };
 unsigned char* host;
 const ControllerLayout* layout=nullptr;
@@ -248,8 +251,8 @@ bool connect() {
     if(dos->e_magic!=IMAGE_DOS_SIGNATURE || nt->Signature!=IMAGE_NT_SIGNATURE ||
        nt->OptionalHeader.Magic!=IMAGE_NT_OPTIONAL_HDR32_MAGIC) return false;
     const unsigned char leftXY[]{0x8d,0x47,0x04,0x50,0x57,0x6a,0x00};
-    const unsigned char frameValid[]{0x88,0x86,0x2c,0x01,0x00,0x00};
     for(const auto& build:builds) {
+        const unsigned char frameValid[]{0x88,build.validStoreModRM,0x2c,0x01,0x00,0x00};
         if(nt->FileHeader.TimeDateStamp==build.timestamp && nt->OptionalHeader.SizeOfImage==build.imageSize &&
            !std::memcmp(host+build.leftStickRead,leftXY,sizeof(leftXY)) &&
            !std::memcmp(host+build.validStore,frameValid,sizeof(frameValid))) {
@@ -258,15 +261,15 @@ bool connect() {
         }
     }
     if(!layout) return false;
-    // 1.1.8's native left-click toggle checks AP. Verify the state byte used
+    // The native left-click toggle checks AP. Verify the state byte used
     // by the function as well as its entry instructions before calling it.
-    if (layout->sprintToggle) {
+    if (layout->sprint) {
         const unsigned char prologue[]{0x83,0xec,0x0c,0x68};
-        const auto entry=host+layout->sprintToggle;
+        const auto entry=host+layout->sprint->toggle;
         std::uintptr_t state=0;
         std::memcpy(&state,entry+4,sizeof(state));
         if (!std::memcmp(entry,prologue,sizeof(prologue)) &&
-            state==reinterpret_cast<std::uintptr_t>(host+layout->sprintActive))
+            state==reinterpret_cast<std::uintptr_t>(host+layout->sprint->active))
             toggleSprint=reinterpret_cast<SprintToggle>(entry);
     }
     gameplay=scripts->compile("int m\nbegin Function {}\n let m := GetActiveMenuMode\n SetFunctionValue (eval (m == 0 || m == 1004) && player.GetDead == 0)\nend");
@@ -287,7 +290,7 @@ bool connect() {
         VirtualProtect(slot,sizeof(void*),old,&ignored);
         if(attached) {
             if (toggleSprint) {
-                sprintControls=sprint118::install(host);
+                sprintControls=nativeSprint::install(host,*layout->sprint);
                 log("physical_sprint_controls=%s gradual=%d consumes_ap=%d full_pace=%.2f",
                     sprintControls?"ready":"unavailable",originalOptions.gradualSprint,
                     originalOptions.sprintConsumesAP,originalOptions.fullSprintPace);
@@ -303,8 +306,8 @@ void __cdecl message(Message* m) {
     switch(m->type) {
     case 1: case 2: case 6: case 7: case 8: case 14:
         loaded=m->type==14 || (m->type==8 && m->data); gameUntil=0;
-        if (toggleSprint && sprintOwnership.owned && host[layout->sprintActive]) toggleSprint();
-        sprint118::configure();
+        if (toggleSprint && sprintOwnership.owned && host[layout->sprint->active]) toggleSprint();
+        nativeSprint::configure();
         trip.interrupt();worldWindow={};sprintOwnership={};
         AcquireSRWLockExclusive(&inputLock); axis={}; headGait={}; combined={}; original={}; sprintUntil=0; pollWindow={}; ReleaseSRWLockExclusive(&inputLock);
         return;
@@ -339,11 +342,11 @@ void __cdecl message(Message* m) {
         const bool supported=sprintControls || (!originalOptions.gradualSprint && originalOptions.sprintConsumesAP);
         const bool want=supported && walkingMode==walk::Mode::Original && playing && now<sprintUntil.load();
         const bool wasOwned=sprintOwnership.owned;
-        sprintOwnership.update(want,host[layout->sprintActive]!=0,[&] {
-            return sprint118::toggle(toggleSprint,want && sprintControls && !originalOptions.sprintConsumesAP);
+        sprintOwnership.update(want,host[layout->sprint->active]!=0,[&] {
+            return nativeSprint::toggle(toggleSprint,want && sprintControls && !originalOptions.sprintConsumesAP);
         });
         const float fraction=sprintFraction.load();
-        sprint118::configure(sprintOwnership.owned,fraction,originalOptions.sprintConsumesAP);
+        nativeSprint::configure(sprintOwnership.owned,fraction,originalOptions.sprintConsumesAP);
         if (wasOwned!=sprintOwnership.owned)
             log("physical_sprint owned=%d fraction=%.2f consumes_ap=%d",sprintOwnership.owned,
                 fraction,originalOptions.sprintConsumesAP);

@@ -6,12 +6,14 @@ Walk in place to move through Fallout. Point the **left stick** where you want t
 
 ## Install
 
-Start with Tale of Two Realities (TTWVR) **1.1.7 or 1.1.8** running through **OpenXR**. Windows and Linux/Proton use the same ZIP. On Linux, install it into the mod profile you already use to launch TTWVR under Proton.
+Start with Tale of Two Realities (TTWVR) **1.1.7, 1.1.8 or 1.1.9** running through **OpenXR**. Windows and Linux/Proton use the same ZIP. On Linux, install it into the mod profile you already use to launch TTWVR under Proton.
 
-Verified in-game on Windows with Quest 3 and Virtual Desktop’s VDXR runtime. Linux testing used Proton and a simulated OpenXR headset. An in-game headset test of this release on Linux is still pending.
+TTWVR 1.1.9 was tested in Fallout under Proton with a simulated OpenXR headset. Earlier builds were also tested on Windows with Quest 3 and Virtual Desktop’s VDXR runtime.
 
 1. In Mod Organizer 2, choose **Install a new mod from an archive**, select the downloaded ZIP, and enable **TTWVR Physical Walking** in your VR profile. For a manual install, extract the ZIP into Fallout New Vegas’s `Data` folder.
 2. Launch TTWVR as usual and load a save. Hold the left stick forward and take a few steps in place. Stick-directed walking is enabled on first launch.
+
+For an existing v0.2.0 install, update only `NVSE/Plugins/TTWVRWebcamWalk.dll` to keep your INI settings.
 
 ## Settings
 
@@ -24,7 +26,7 @@ Edit `NVSE/Plugins/TTWVRPhysicalWalking.ini` inside the installed mod and restar
 | `StrideSmoothingMs` | `220` | Evens out speed between footsteps. Set to `0` for the unsmoothed response. |
 | `MinimumHeadMotion` | `0.0` | Raise it slightly if small head movements start you walking while the stick is held. |
 | `StickDeadzone` | `0.15` | Requires 15% stick travel to choose a direction. Raise it if your stick drifts. |
-| `AutoSprint` | `1` | On TTWVR 1.1.8, stepping harder than a full walk starts a sprint. Set to `0` for manual sprint. |
+| `AutoSprint` | `1` | On TTWVR 1.1.8 or 1.1.9, stepping harder than a full walk starts a sprint. Set to `0` for manual sprint. |
 | `GradualSprint` | `1` | Speed rises smoothly from full walk to TTWVR’s full sprint (+35%). Set to `0` for a single speed boost. |
 | `FullSprintPace` | `2.0` | Full sprint takes twice the effort of a full walk. Lower this to reach top speed more easily (range 1.1–8). |
 | `SprintConsumesAP` | `1` | Physical sprint spends AP in proportion to the speed bonus. Set to `0` to run on your own stamina. Manual sprint and other actions keep their usual AP costs. |

@@ -98,7 +98,7 @@ struct OriginalWalking {
     }
 };
 
-// TTWVR 1.1.8's movement multiplier for a native sprint.
+// TTWVR 1.1.8 and 1.1.9's movement multiplier for a native sprint.
 inline constexpr float fullSprintMultiplier=1.35f;
 struct SprintTuning {
     float multiplier, costFraction;

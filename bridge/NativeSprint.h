@@ -7,7 +7,20 @@
 #include <limits>
 #include <windows.h>
 
-namespace sprint118 {
+namespace nativeSprint {
+struct Layout {
+    unsigned toggle, active, speedInstruction, recoveryCall, drainCall, debitFunction;
+    unsigned minimumInstruction, entryCall, readAPFunction, speedConstant, minimumConstant;
+};
+inline constexpr Layout v118{
+    0x40c480,0x1c17e9e,0x40b303,0x40be1f,0x40be75,0x40bbb0,
+    0x40bee6,0x40c4ba,0x40afb0,0xc07b70,0xa4d9cc,
+};
+inline constexpr Layout v119{
+    0x411ca0,0x1ca5136,0x410b23,0x41163f,0x411695,0x4113d0,
+    0x411706,0x411cda,0x4107d0,0xc24ec0,0xa6a9ec,
+};
+
 // TTWVR's player movement and sprint charge callbacks. A manual sprint always
 // sees the original multiplier, recovery clamp and AP rate.
 using Debit=bool (__cdecl*)(void*,float);
@@ -52,22 +65,22 @@ inline std::uint32_t operand(const unsigned char* p) {
 inline void setOperand(unsigned char* p,std::uint32_t value) {
     std::memcpy(p,&value,sizeof(value));
 }
-// Called once on the game thread for the fingerprinted 1.1.8 host. Validate
+// Called once on the game thread for the identified TTWVR host. Validate
 // every instruction and relocated target before changing the sprint code.
-inline bool install(unsigned char* host) {
-    auto speed=host+0x40b303, recovery=host+0x40be1f, drain=host+0x40be75;
-    auto nativeDebit=host+0x40bbb0;
+inline bool install(unsigned char* host,const Layout& layout) {
+    auto speed=host+layout.speedInstruction, recovery=host+layout.recoveryCall, drain=host+layout.drainCall;
+    auto nativeDebit=host+layout.debitFunction;
     const unsigned char mulss[]{0xf3,0x0f,0x59,0x05};
-    auto minimum=host+0x40bee6, entry=host+0x40c4ba, nativeRead=host+0x40afb0;
+    auto minimum=host+layout.minimumInstruction, entry=host+layout.entryCall, nativeRead=host+layout.readAPFunction;
     const unsigned char movss[]{0xf3,0x0f,0x10,0x05};
     const auto matches=[](const unsigned char* call,const unsigned char* target) {
         return call[-1]==0x56 && call[0]==0xe8 && address(call+5)+operand(call+1)==address(target);
     };
-    auto constant=host+0xc07b70;
+    auto constant=host+layout.speedConstant;
     if (std::memcmp(speed,mulss,sizeof(mulss)) || operand(speed+4)!=address(constant) ||
         std::memcmp(constant,&walk::fullSprintMultiplier,sizeof(float)) ||
-        std::memcmp(minimum,movss,sizeof(movss)) || operand(minimum+4)!=address(host+0xa4d9cc) ||
-        *reinterpret_cast<const float*>(host+0xa4d9cc)!=.5f ||
+        std::memcmp(minimum,movss,sizeof(movss)) || operand(minimum+4)!=address(host+layout.minimumConstant) ||
+        *reinterpret_cast<const float*>(host+layout.minimumConstant)!=.5f ||
         !matches(recovery,nativeDebit) || !matches(drain,nativeDebit) || !matches(entry,nativeRead)) return false;
 
     DWORD old,unused;

@@ -6,7 +6,7 @@ all: $(OUT)/TTWVRWebcamWalk.dll $(OUT)/WebcamWalkAvatarFace.dll
 $(OUT)/WebcamWalkAvatarFace.dll: FaceExport.cpp
 	mkdir -p $(OUT)
 	$(CXXWIN) $(FLAGS) -static -shared -s -Wl,--kill-at FaceExport.cpp -o $@
-$(OUT)/TTWVRWebcamWalk.dll: Plugin.cpp Axis.h Trip.h PhysicalGait.h OriginalWalking.h OriginalSettings.h Sprint118.h RackLayer.cpp RackGeometry.h RackCorner.h RackFootprint.h RackTopBar.h
+$(OUT)/TTWVRWebcamWalk.dll: Plugin.cpp Axis.h Trip.h PhysicalGait.h OriginalWalking.h OriginalSettings.h NativeSprint.h RackLayer.cpp RackGeometry.h RackCorner.h RackFootprint.h RackTopBar.h
 	mkdir -p $(OUT)
 	$(CXXWIN) $(FLAGS) -I$(OPENXR_HEADERS) -Wno-missing-field-initializers -static -shared -s -Wl,--kill-at Plugin.cpp RackLayer.cpp -lws2_32 -lgdi32 -o $@
 test: tests.cpp Axis.h Trip.h PhysicalGait.h TestLane.h OriginalWalking.h PhysicalChecks.cpp
