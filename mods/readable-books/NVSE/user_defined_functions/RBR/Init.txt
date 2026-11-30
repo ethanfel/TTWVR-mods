@@ -1,0 +1,14 @@
+ref cb
+begin Function {}
+ if eval !(IsModLoaded "TTWVRReadableBooks.esp")
+  return
+ endif
+ Call (CompileScript "RBR/Close.txt")
+ AttachModel RBRRead1 1 "RBR\Read1.nif"
+ AttachModel RBRRead2 1 "RBR\Read2.nif"
+ let cb := CompileScript "RBR/Inventory.txt"
+ SetEventHandlerAlt "ShowOff:OnPreActivateInventoryItem" cb 1::BookSkillScience
+ SetEventHandlerAlt "ShowOff:OnPreActivateInventoryItem" cb 1::BookSkillRepair
+ SetEventHandlerAlt "ShowOff:OnPreActivateInventoryItem" cb 1::RBRRead1
+ SetEventHandlerAlt "ShowOff:OnPreActivateInventoryItem" cb 1::RBRRead2
+end

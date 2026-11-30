@@ -1,0 +1,28 @@
+ref item
+int conceal
+int wasHidden
+ref base
+begin Function {item conceal}
+ if eval !conceal && !(player.AuxVarGetFlt "*_RBRHidden")
+  return
+ endif
+ let base := item.GetBaseObject
+ if eval base == BookSkillScience || base == RBRRead1
+  let wasHidden := item.GetNifFlag "BookofScience:0" 0
+  item.SetNifFlag "BookofScience:0" 0 conceal
+ elseif eval base == BookSkillRepair || base == RBRRead2
+  let wasHidden := item.GetNifFlag "BookElectronics:0" 0
+  item.SetNifFlag "BookElectronics:0" 0 conceal
+ elseif eval ModelHasBlock item "BookGeneric02:78"
+  let wasHidden := item.GetNifFlag "BookGeneric02:78" 0
+  item.SetNifFlag "BookGeneric02:78" 0 conceal
+ else
+  let wasHidden := item.GetNifFlag "BookGeneric04:78" 0
+  item.SetNifFlag "BookGeneric04:78" 0 conceal
+ endif
+ if eval conceal && !wasHidden
+  player.AuxVarSetFlt "*_RBRHidden" 1
+ elseif conceal == 0
+  player.AuxVarErase "*_RBRHidden"
+ endif
+end

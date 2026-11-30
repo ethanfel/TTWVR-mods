@@ -1,0 +1,17 @@
+ref item
+int slot
+int isOpen
+int coverVisible
+array_var slip
+begin Function {item slot isOpen}
+ if slot >= 100
+  return
+ endif
+ let slip := item.GetNifTrans "RBRReadSlip" 1
+ if eval !slip
+  AttachModel item 3 "RBR\Read%.0f.nif" slot
+ endif
+ item.SetNifFlag "RBRReadSlip" 0 isOpen
+ let coverVisible := isOpen == 0
+ item.SetNifFlag "RBROpenRead" 0 coverVisible
+end

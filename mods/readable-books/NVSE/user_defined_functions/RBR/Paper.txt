@@ -1,0 +1,16 @@
+ref item
+int leftSpread
+int rightSpread
+int leafSpread
+int bookID
+int nextSheet
+begin Function {item leftSpread rightSpread leafSpread}
+ let bookID := player.AuxVarGetFlt "*_RBRSlot"
+ SwapTextureEx item "RBRInk-1_1_0" (sv_Construct "RBR\Print\%.0f_%.0f" bookID leftSpread) 0
+ SwapTextureEx item "RBRInk1_1_0" (sv_Construct "RBR\Print\%.0f_%.0f" bookID rightSpread) 0
+ if leafSpread
+  let nextSheet := leafSpread + 1
+  SwapTextureEx item "RBRInk1_1_1" (sv_Construct "RBR\Print\%.0f_%.0f" bookID leafSpread) 0
+  SwapTextureEx item "RBRInk1_2_1" (sv_Construct "RBR\Print\%.0f_%.0f" bookID nextSheet) 0
+ endif
+end

@@ -1,0 +1,94 @@
+ref item
+int slot
+int hand
+int freeHand
+int page
+int lastSpread
+int touch
+int menu
+int art
+int spreads
+int spent
+int latched
+int upcoming
+int granted
+float elapsed
+float dt
+array_var marker
+begin Function {item slot hand freeHand art spreads spent}
+ let menu := GetActiveMenuMode
+ if eval player.GetDead || (menu != 0 && menu != 1004)
+  if eval player.AuxVarGetRef "*_RBRWorld"
+   Call (CompileScript "RBR/Close.txt")
+  endif
+  return
+ endif
+ if eval (player.AuxVarGetRef "*_RBRWorld") != item
+  Call (CompileScript "RBR/Close.txt")
+  let marker := item.GetNifTrans "RBRCoverTap" 1
+  if eval !marker
+   AttachModel item 3 "RBR\World%.0f.nif" art
+   let marker := item.GetNifTrans "RBRCoverTap" 1
+   if eval !marker
+    return
+   endif
+  endif
+  player.AuxVarSetRef "*_RBRWorld" item
+  player.AuxVarSetFlt "*_RBRLast" spreads
+  player.AuxVarSetFlt "*_RBRSlot" slot
+  player.AuxVarSetFlt "*_RBRArt" art
+  player.AuxVarSetFlt "*_RBRPage" 0
+  player.AuxVarSetFlt "*_RBRLatch" 1
+  if eval spent || item.AuxVarGetFlt "_RBRFinished"
+   Call (CompileScript "RBR/Mark.txt") item slot 0
+  endif
+ endif
+ let page := player.AuxVarGetFlt "*_RBRPage"
+ let lastSpread := player.AuxVarGetFlt "*_RBRLast"
+ let elapsed := player.AuxVarGetFlt "*_RBRTime"
+ let dt := GetSecondsPassed
+ if eval dt > 0 && elapsed < 2
+  let elapsed += dt
+  player.AuxVarSetFlt "*_RBRTime" elapsed
+ endif
+ if eval player.AuxVarGetFlt "*_RBRMotion"
+  Call (CompileScript "RBR/Animate.txt") item page elapsed
+  return
+ endif
+ if eval page && page == lastSpread && elapsed >= 1.5 && slot < 100 && !spent && !(item.AuxVarGetFlt "_RBRFinished")
+  let granted := Call (CompileScript "RBR/Finish.txt") item slot
+  if granted
+   Call (CompileScript "RBR/Mark.txt") item slot 1
+   SetFunctionValue 1
+  endif
+  return
+ endif
+ if freeHand == 0
+  player.AuxVarSetFlt "*_RBRLatch" 1
+  return
+ endif
+ let touch := Call (CompileScript "RBR/Touch.txt") item hand page
+ if touch == 0
+  let upcoming := page + 1
+  if eval upcoming <= lastSpread && (player.AuxVarGetFlt "*_RBRWarmPage") != upcoming
+   ; The reverse of the turning leaf is hidden after the animation completes.
+   SwapTextureEx item "RBRInk1_2_1" (sv_Construct "RBR\Print\%.0f_%.0f" slot upcoming) 0
+   player.AuxVarSetFlt "*_RBRWarmPage" upcoming
+  endif
+  player.AuxVarSetFlt "*_RBRLatch" 0
+  return
+ endif
+ let latched := player.AuxVarGetFlt "*_RBRLatch"
+ if eval touch == 2 || latched
+  return
+ endif
+ player.AuxVarSetFlt "*_RBRLatch" 1
+ if eval touch == 1 && page && elapsed < 1.5
+  return
+ endif
+ if eval page && page == lastSpread && touch == 1
+  Call (CompileScript "RBR/Show.txt") item 0
+ else
+  Call (CompileScript "RBR/Show.txt") item (page+touch)
+ endif
+end

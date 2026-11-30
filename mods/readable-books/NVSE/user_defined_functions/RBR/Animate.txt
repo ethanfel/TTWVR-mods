@@ -1,0 +1,39 @@
+ref item
+int page
+float elapsed
+int previous
+float u
+float angle
+begin Function {item page elapsed}
+ let previous := player.AuxVarGetFlt "*_RBRFrom"
+ let u := elapsed / 0.38
+ if u >= 1
+  let u := 1
+ endif
+ let u := u*u*(3-2*u)
+ if eval previous && page
+  if page < previous
+   let u := 1-u
+  endif
+  let angle := 163*u
+  item.SetNifRot "RBRTurningLeaf" 0 angle 0
+ else
+  if page == 0
+   let u := 1-u
+  endif
+  let angle := -178 + 161*u
+  item.SetNifRot "RBRLeftHinge" 0 angle 0
+ endif
+ if elapsed < 0.38
+  return
+ endif
+ item.SetNifFlag "RBRTurningLeaf" 0 1
+ if page
+  Call (CompileScript "RBR/Paper.txt") item page page 0
+ else
+  item.SetNifFlag "RBRBinding" 0 1
+  Call (CompileScript "RBR/Shell.txt") item 0
+  item.SetNifFlag "RBRReadSlip" 0 0
+ endif
+ player.AuxVarErase "*_RBRMotion"
+end

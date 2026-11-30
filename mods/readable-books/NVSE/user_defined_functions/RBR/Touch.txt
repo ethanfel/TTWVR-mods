@@ -1,0 +1,55 @@
+ref item
+int hand
+int page
+array_var tip
+array_var point
+array_var back
+float nextDist
+float prevDist
+float diff
+int i
+begin Function {item hand page}
+ if hand == 0
+  let tip := player.GetNifTrans "Bip01 R Finger12" 1 1
+  if eval !tip
+   let tip := player.GetNifTrans "Bip01 R Finger12" 1 2
+  endif
+ else
+  let tip := player.GetNifTrans "Bip01 L Finger12" 1 1
+  if eval !tip
+   let tip := player.GetNifTrans "Bip01 L Finger12" 1 2
+  endif
+ endif
+ if page
+  let point := item.GetNifTrans "RBRNext" 1
+  let back := item.GetNifTrans "RBRPrevious" 1
+ else
+  let point := item.GetNifTrans "RBRCoverTap" 1
+ endif
+ if eval !tip || !point
+  SetFunctionValue 2
+  return
+ endif
+ let prevDist := 10000
+ if eval back
+  let prevDist := 0
+ endif
+ while i < 3
+  let diff := point[i] - tip[i]
+  let nextDist += diff * diff
+  if eval back
+   let diff := back[i] - tip[i]
+   let prevDist += diff * diff
+  endif
+  let i += 1
+ loop
+ if eval nextDist < 24 && nextDist < prevDist
+  SetFunctionValue 1
+ elseif prevDist < 24
+  SetFunctionValue -1
+ elseif eval nextDist < 42 || prevDist < 42
+  SetFunctionValue 2
+ else
+  SetFunctionValue 0
+ endif
+end

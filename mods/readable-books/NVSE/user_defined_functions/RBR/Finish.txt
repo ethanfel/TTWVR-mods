@@ -1,0 +1,45 @@
+ref item
+int slot
+ref lesson
+int existing
+float before
+float gain
+begin Function {item slot}
+ if eval item.AuxVarGetFlt "_RBRFinished"
+  return
+ endif
+ if eval slot == 1 && item.GetBaseObject == BookSkillScience
+  let before := player.GetAV Science
+  let lesson := RBRLesson1
+ elseif eval slot == 2 && item.GetBaseObject == BookSkillRepair
+  let before := player.GetAV Repair
+  let lesson := RBRLesson2
+ else
+  return
+ endif
+ let existing := player.GetItemCount lesson
+ player.AddItem lesson 1 1
+ if eval (player.GetItemCount lesson) != existing+1
+  return
+ endif
+ player.EquipItem lesson 0 1
+ if eval (player.GetItemCount lesson) > existing
+  player.RemoveItem lesson 1 1
+  return
+ endif
+ item.AuxVarSetFlt "_RBRFinished" 1
+ if slot == 1
+  let gain := (player.GetAV Science) - before
+ else
+  let gain := (player.GetAV Repair) - before
+ endif
+ if gain > 0
+  PlaySound UIPopUpExperienceUp
+  if slot == 1
+   MessageEx "Science +%.0f" gain
+  else
+   MessageEx "Repair +%.0f" gain
+  endif
+ endif
+ SetFunctionValue 1
+end

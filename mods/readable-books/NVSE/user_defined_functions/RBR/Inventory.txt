@@ -1,0 +1,7 @@
+ref item
+ref inventoryRef
+int allowed
+int hotkeyNum
+begin Function {item inventoryRef allowed hotkeyNum}
+ SetFunctionValue 0
+end

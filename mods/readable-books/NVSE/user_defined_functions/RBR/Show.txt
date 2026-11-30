@@ -1,0 +1,41 @@
+ref item
+int page
+int previous
+int leftSpread
+int rightSpread
+array_var slip
+begin Function {item page}
+ let previous := player.AuxVarGetFlt "*_RBRPage"
+ if previous == 0
+  Call (CompileScript "RBR/Shell.txt") item 1
+  let slip := item.GetNifTrans "RBRReadSlip" 1
+  if eval slip
+   item.SetNifFlag "RBRReadSlip" 0 1
+   item.SetNifFlag "RBROpenRead" 0 0
+  endif
+  item.SetNifRot "RBRLeftHinge" 0 -178 0
+  item.SetNifFlag "RBRBinding" 0 0
+ endif
+ if eval previous && page
+  item.PlaySound3D NPCHumanTestPaperReviewA
+  if page > previous
+   let leftSpread := previous
+   let rightSpread := page
+  else
+   let leftSpread := page
+   let rightSpread := previous
+  endif
+  Call (CompileScript "RBR/Paper.txt") item leftSpread rightSpread leftSpread
+  item.SetNifRot "RBRTurningLeaf" 0 (163 * (page < previous)) 0
+  item.SetNifFlag "RBRTurningLeaf" 0 0
+ elseif page
+  item.PlaySound3D NPCHumanTestPaperReviewB
+  Call (CompileScript "RBR/Paper.txt") item 1 1 0
+ else
+  item.PlaySound3D NPCHumanTestPaperDropOff
+ endif
+ player.AuxVarSetFlt "*_RBRFrom" previous
+ player.AuxVarSetFlt "*_RBRPage" page
+ player.AuxVarSetFlt "*_RBRMotion" 1
+ player.AuxVarSetFlt "*_RBRTime" 0
+end

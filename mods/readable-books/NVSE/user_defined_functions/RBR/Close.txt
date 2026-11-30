@@ -1,0 +1,21 @@
+ref item
+begin Function {}
+ let item := player.AuxVarGetRef "*_RBRWorld"
+ if eval item && IsFormValid item
+  item.SetNifFlag "RBRBinding" 0 1
+  item.SetNifFlag "RBRTurningLeaf" 0 1
+  Call (CompileScript "RBR/Shell.txt") item 0
+  item.SetNifFlag "RBRReadSlip" 0 0
+ endif
+ player.AuxVarErase "*_RBRWorld"
+ player.AuxVarErase "*_RBRPage"
+ player.AuxVarErase "*_RBRLatch"
+ player.AuxVarErase "*_RBRHidden"
+ player.AuxVarErase "*_RBRLast"
+ player.AuxVarErase "*_RBRWarmPage"
+ player.AuxVarErase "*_RBRSlot"
+ player.AuxVarErase "*_RBRArt"
+ player.AuxVarErase "*_RBRFrom"
+ player.AuxVarErase "*_RBRMotion"
+ player.AuxVarErase "*_RBRTime"
+end
