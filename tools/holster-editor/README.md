@@ -8,8 +8,8 @@ server, Python, Node, account or network connection is needed to use it.
 
 ## Open the tool
 
-Download the [standalone HTML](https://github.com/ethanfel/TTWVR-mods/releases/download/holster-editor-v1.7.0/TTWVR-Holster-Editor.html)
-and open it in Edge, Chrome or Firefox. The [portable ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/holster-editor-v1.7.0/TTWVR-Holster-Editor.zip)
+Download the [standalone HTML](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Holster-Editor.html)
+and open it in Edge, Chrome or Firefox. The [portable ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Holster-Editor.zip)
 also includes the offline instructions.
 
 1. **Load state file**: select your `TTWVR.state` file, or drop it onto the window.

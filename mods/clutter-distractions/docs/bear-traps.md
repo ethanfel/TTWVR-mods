@@ -1,6 +1,6 @@
 # Bear Traps
 
-Carry, set, disarm, and repair traps by hand. [Download Bear Traps 1.1.9-r1](https://github.com/ethanfel/TTWVR-mods/releases/download/v1.1.9-r1/TTWVRBearTraps-1.1.9-r1.zip).
+Carry, set, disarm, and repair traps by hand. [Download Bear Traps](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVRBearTraps.zip).
 
 ## Install
 

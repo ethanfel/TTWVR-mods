@@ -2,7 +2,7 @@
 
 Walk in place to move through Fallout. Point the **left stick** where you want to go and march. Your steps set the speed, including when moving sideways or backward. Center the stick to stop immediately.
 
-**[Download the installable ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/v1.1.9-r1/TTWVR-Physical-Walking-1.1.9-r1.zip)**
+**[Download the installable ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Physical-Walking.zip)**
 
 ## Install
 

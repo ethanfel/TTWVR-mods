@@ -2,7 +2,7 @@
 
 Developer test for native `NiSpotLight` support in Tale of Two Realities. In TTWVR 1.1.8, Fallout loads a green point light and a red spotlight from the same model. Only the green light reaches the ray tracer. Field Lights needs the red cone to follow a handheld torch across doors, walls and floors.
 
-**[Download the MO2 test mod](https://github.com/ethanfel/TTWVR-mods/releases/download/probe-v1/TTWVR-RT-Spotlight-Probe.zip)** · [Renderer change and acceptance checks](RENDERER.md)
+**[Download the MO2 test mod](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-RT-Spotlight-Probe.zip)** · [Renderer change and acceptance checks](RENDERER.md)
 
 ## Reproduce
 

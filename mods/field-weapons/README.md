@@ -5,7 +5,7 @@ Pick up a loose gun or melee weapon in Fallout: New Vegas VR and use it immediat
 ## Install
 
 1. Set up Tale of Two Realities VR **1.1.9** (1.1.7 and 1.1.8 also supported), xNVSE and JIP LN NVSE. NPC throws also use kNVSE Animation Plugin.
-2. Install the [Field Weapons release ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/v1.1.9-r1/TTWVR-Field-Weapons-1.1.9-r1.zip) through your mod manager, or extract it into the game’s `Data` folder. The DLL and settings file go in `Data/NVSE/Plugins/`.
+2. Install the [Field Weapons release ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Field-Weapons.zip) through your mod manager, or extract it into the game’s `Data` folder. The DLL and settings file go in `Data/NVSE/Plugins/`.
 
 To upgrade, replace the previous Field Weapons ZIP in your mod manager.
 

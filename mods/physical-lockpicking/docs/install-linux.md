@@ -1,6 +1,6 @@
 # Install on Linux
 
-1. Download the [ready-to-play 1.1.9-r1 ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/v1.1.9-r1/TTWVR-Physical-Lockpicking-1.1.9-r1-Ready-to-Play.zip).
+1. Download the [ready-to-play ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Physical-Lockpicking-Ready-to-Play.zip).
 2. In Fluorine, use **Install a mod from an archive** and select the ZIP. Enable the mod and **TTWVRLockKit.esp** in the profile you use for TTWVR 1.1.6, 1.1.7, 1.1.8 or 1.1.9.
 3. Start TTWVR with your usual headset and launcher.
 

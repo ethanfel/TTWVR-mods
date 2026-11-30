@@ -1,6 +1,6 @@
 # Clutter Audio
 
-Distract nearby enemies with the sound of thrown or struck objects. [Download Clutter Audio 1.1.9-r1](https://github.com/ethanfel/TTWVR-mods/releases/download/v1.1.9-r1/TTWVRClutterAudio-1.1.9-r1.zip).
+Distract nearby enemies with the sound of thrown or struck objects. [Download Clutter Audio](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVRClutterAudio.zip).
 
 ## Install
 

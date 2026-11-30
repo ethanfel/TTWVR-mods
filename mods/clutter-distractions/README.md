@@ -4,8 +4,8 @@ Two independent add-ons for Tale of Two Wastelands VR. Install either one or bot
 
 | Add-on | What it does | Download |
 | --- | --- | --- |
-| [Clutter Audio](docs/clutter-audio.md) | Throw a can, bump loose clutter, or tap a held object with a weapon. Nearby enemies can hear the impact where it happens. | [Clutter Audio 1.1.9-r1](https://github.com/ethanfel/TTWVR-mods/releases/download/v1.1.9-r1/TTWVRClutterAudio-1.1.9-r1.zip) |
-| [Bear Traps](docs/bear-traps.md) | Carry a repairable trap in a holster, open it with your hands, and place it on the ground. | [Bear Traps 1.1.9-r1](https://github.com/ethanfel/TTWVR-mods/releases/download/v1.1.9-r1/TTWVRBearTraps-1.1.9-r1.zip) |
+| [Clutter Audio](docs/clutter-audio.md) | Throw a can, bump loose clutter, or tap a held object with a weapon. Nearby enemies can hear the impact where it happens. | [Clutter Audio](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVRClutterAudio.zip) |
+| [Bear Traps](docs/bear-traps.md) | Carry a repairable trap in a holster, open it with your hands, and place it on the ground. | [Bear Traps](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVRBearTraps.zip) |
 
 ## Install
 
