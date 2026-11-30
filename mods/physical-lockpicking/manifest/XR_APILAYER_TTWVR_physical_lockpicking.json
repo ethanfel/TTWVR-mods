@@ -1,0 +1,12 @@
+{
+  "file_format_version": "1.0.0",
+  "api_layer": {
+    "name": "XR_APILAYER_TTWVR_physical_lockpicking",
+    "library_path": "../TTWVRPhysicalLockpicking.dll",
+    "api_version": "1.0",
+    "implementation_version": "1010901",
+    "description": "TTWVR Physical Lockpicking 1.1.9-r1",
+    "enable_environment": "TTWVR_LOCKPICK_CAPTURE_LAYER",
+    "disable_environment": "DISABLE_TTWVR_PHYSICAL_LOCKPICKING"
+  }
+}
