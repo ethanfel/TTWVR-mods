@@ -1,0 +1,2283 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<html lang="en" data-theme="green">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Field Kit · TTWVR Holster Editor</title>
+<style>/* SPDX-License-Identifier: GPL-3.0-only */
+:root{color-scheme:dark;--ink:#b0efb3;--muted:#779b7c;--accent:#a3f595;--bright:#c9ffc0;--line:#314e38;--dim:#1d3224;--panel:#101c15;--bg:#080e0b;--tint:rgba(163,245,149,.07);--alert:#edc58e;--red:#ffa5a1;font-family:Consolas,'Liberation Mono','Courier New',monospace;font-size:13px}
+:root[data-theme=amber]{--ink:#eed29d;--muted:#ad946b;--accent:#ffc467;--bright:#ffe3ad;--line:#514329;--dim:#352d1e;--panel:#1b1810;--bg:#100e08;--tint:rgba(255,196,103,.07)}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 0,var(--dim),transparent 65%),var(--bg);color:var(--ink);min-height:100vh}button,input,select{font:inherit}button{cursor:pointer;border:1px solid var(--line);background:transparent;color:var(--accent);padding:11px 16px;border-radius:3px;transition:background .12s,border-color .12s}button:hover:not(:disabled){background:var(--tint);border-color:var(--accent)}button:disabled{cursor:default;opacity:.35}button.primary{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:bold}button.primary:hover:not(:disabled){background:var(--bright)}button.quiet{border-color:transparent;color:var(--muted)}button.text-button{border:0;padding:2px 0;font-size:11px}button.icon-button{width:32px;height:32px;padding:0;font-size:19px}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,[role=button]:focus-visible{outline:2px solid var(--bright);outline-offset:4px}button,input,select{touch-action:manipulation}h1,h2,h3,p{margin:0}.app{max-width:1440px;padding:36px 36px 18px;margin:auto}.masthead{display:flex;justify-content:space-between;align-items:center;gap:28px;margin-bottom:28px}.identity{display:flex;align-items:center;gap:20px}.emblem{width:62px;fill:none;stroke:var(--accent);stroke-width:2;opacity:.9}.eyebrow{font-size:10px;letter-spacing:1.8px;color:var(--muted);line-height:1.5}.serial{color:var(--accent);margin-left:12px}h1{font-family:'Arial Narrow','Liberation Sans Narrow',Impact,sans-serif;font-stretch:condensed;font-size:49px;line-height:1.05;letter-spacing:5px;font-weight:700;color:var(--accent)}.cursor{opacity:.55;margin-left:5px}.subtitle{font-size:11px;letter-spacing:2.9px;margin-top:5px}.header-controls{display:flex;align-items:center;gap:16px}.local-badge{font-size:9px;letter-spacing:1.2px;white-space:nowrap}.local-badge i,.dot-key i,.status-light{display:inline-block;background:var(--accent);border-radius:50%;width:5px;height:5px;margin-right:8px}.themes{display:flex;border:1px solid var(--line);padding:3px;border-radius:3px;gap:3px}.themes button{border:0;padding:6px 9px;font-size:10px;color:var(--muted)}.themes button[aria-pressed=true]{background:var(--dim);color:var(--accent)}.file-bar{display:flex;justify-content:space-between;align-items:center;gap:24px;border:1px solid var(--line);border-left:3px solid var(--accent);padding:15px 18px;background:var(--panel);border-radius:3px}.file-info{display:flex;align-items:center;gap:14px;min-width:0}.file-info>div{min-width:0}.file-icon{font-size:24px;color:var(--accent)}#filename{margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:340px}.badge{font-size:9px;letter-spacing:1px;color:var(--muted);border:1px solid var(--line);padding:4px 6px;white-space:nowrap}.badge.changed{color:var(--alert);border-color:var(--alert)}.file-actions{display:flex;gap:9px;flex-shrink:0}.notice{font-size:11px;color:var(--muted);min-height:39px;display:flex;align-items:center;flex-wrap:wrap;gap:0 5px;padding:10px 1px;line-height:1.55}.notice.error{color:var(--red)}.notice.success{color:var(--accent)}.workspace{display:grid;grid-template-columns:246px minmax(290px,1fr) 330px;border:1px solid var(--line);background:var(--panel);border-radius:3px;overflow:hidden;position:relative}.workspace.dragover{outline:2px dashed var(--accent);outline-offset:4px}.panel-title{display:flex;justify-content:space-between;align-items:center;padding:17px 18px;border-bottom:1px solid var(--line);height:49px;gap:8px}.panel-title h2{font-size:10px;letter-spacing:1.7px;font-weight:normal;color:var(--accent)}.panel-title>span{color:var(--muted);font-size:9px;letter-spacing:.6px}.slots-panel{border-right:1px solid var(--line);display:flex;flex-direction:column}.slot-list{padding:10px}.slot{width:100%;padding:14px 9px;border:1px solid transparent;display:flex;align-items:center;gap:12px;text-align:left;border-radius:2px;position:relative;margin-bottom:3px;color:var(--muted)}.slot:disabled{opacity:.65}.slot.selected{background:var(--tint);border-color:var(--line);color:var(--accent)}.slot.selected:before{content:'';position:absolute;width:3px;inset:10px auto 10px -11px;background:var(--accent)}.slot-num{font-size:22px;line-height:1;border:1px solid var(--line);width:41px;height:41px;display:grid;place-items:center;flex-shrink:0}.slot.selected .slot-num{border-color:var(--accent);background:var(--accent);color:var(--bg)}.slot-text{display:flex;flex-direction:column;gap:6px;flex:1;min-width:0}.slot-label{font-size:11px;white-space:nowrap}.slot-detail{font-size:9px;letter-spacing:1px;opacity:.7}.slot-dot{width:5px;height:5px;border:1px solid var(--muted);border-radius:50%;align-self:flex-start;margin-top:5px;flex-shrink:0}.slot-dot.on{background:var(--accent);border-color:var(--accent)}.slot-footer{margin-top:auto;padding:15px 18px 18px;display:flex;flex-direction:column;gap:12px;font-size:9px;color:var(--muted);letter-spacing:.6px}.dot-key{color:var(--accent)}.map-panel{min-width:0;display:flex;flex-direction:column;background:linear-gradient(180deg,var(--tint),transparent)}.body-view{position:relative;flex:1;min-height:440px;display:flex;align-items:center;justify-content:center;overflow:hidden}#body-map{width:100%;max-height:540px;display:block;overflow:visible}.map-grid{color:var(--accent);opacity:.13}.guide-line{stroke:var(--accent);stroke-width:.6;stroke-dasharray:4 7;opacity:.25}.figure-fill{fill:var(--tint);stroke:var(--muted);stroke-width:1.4;stroke-linejoin:round}.figure-detail{fill:none;stroke:var(--muted);stroke-width:1;opacity:.6}.map-direction{font:9px Consolas,monospace;letter-spacing:1.3px;fill:var(--muted)}.map-corner{position:absolute;top:18px;color:var(--muted);font-size:8px;line-height:1.6;letter-spacing:1px}.top-left{left:18px}.top-right{right:18px;font-size:12px;word-spacing:10px}.top-right span{opacity:.3}.anchor-point{cursor:pointer;color:var(--muted)}.anchor-point .hit-area{fill:transparent;stroke:none}.anchor-point .ring{fill:var(--panel);stroke:currentColor;stroke-width:1}.anchor-point .core{fill:currentColor}.anchor-point .anchor-label{fill:currentColor;font-size:8px;letter-spacing:.2px}.anchor-point .leader{fill:none;stroke:currentColor;stroke-width:.6;opacity:.6}.anchor-point.selected,.anchor-point:hover{color:var(--accent)}.anchor-point.selected .ring{stroke-width:2;fill:var(--dim)}.anchor-point.selected .core{r:4}.anchor-point[aria-disabled=true]{pointer-events:none;opacity:.35}.slot-marker circle{fill:var(--bg);stroke:var(--accent);stroke-width:1}.slot-marker text{fill:var(--accent);font:9px Consolas,monospace;text-anchor:middle;dominant-baseline:central}.slot-marker.selected circle{fill:var(--accent)}.slot-marker.selected text{fill:var(--bg);font-weight:bold}.slot-marker.off{opacity:.3}.slot-marker path{stroke:var(--accent);stroke-width:.7;opacity:.6}.map-empty{position:absolute;top:42%;left:12%;width:76%;text-align:center;background:var(--panel);border:1px solid var(--line);padding:18px 10px;box-shadow:0 0 70px 50px var(--panel)}.map-empty span{font-size:10px;letter-spacing:1.6px}.map-empty p{font-size:11px;color:var(--muted);line-height:1.8;margin-top:10px}.map-caption{text-align:center;font-size:11px;color:var(--accent);padding:0 12px 9px;line-height:1.5}.map-note{text-align:center;font-size:9px;line-height:1.6;color:var(--muted);padding:0 16px 17px}.editor-panel{border-left:1px solid var(--line)}.selected-heading{display:flex;align-items:center;gap:13px;padding:23px 20px 22px}.large-slot{font-size:39px;font-weight:bold;line-height:1;color:var(--accent)}.selected-heading .eyebrow{font-size:8px;letter-spacing:1px}h3{font-size:14px;font-weight:normal;color:var(--ink);margin-top:4px}.switch{position:relative;margin-left:auto;display:flex;align-items:center;flex-shrink:0}.switch input{position:absolute;opacity:0;width:100%;height:100%;cursor:pointer;margin:0}.switch>span:first-of-type{display:block;width:33px;height:18px;border:1px solid var(--line);background:var(--bg);border-radius:3px;pointer-events:none}.switch>span:first-of-type:before{content:'';display:block;width:10px;height:10px;margin:3px;background:var(--muted);transition:transform .15s}.switch input:checked+span{border-color:var(--accent)}.switch input:checked+span:before{background:var(--accent);transform:translateX(14px)}.switch input:focus-visible+span{outline:2px solid var(--accent);outline-offset:4px}.switch input:disabled+span{opacity:.35}#editor-form{padding:0 20px}fieldset{border:0;padding:0;margin:0;min-width:0}fieldset:disabled{opacity:.38}.field-label{display:block;font-size:9px;letter-spacing:1.2px;color:var(--muted);line-height:1.5}.field-heading{display:flex;justify-content:space-between;align-items:center;margin-top:23px;margin-bottom:10px}.unit{font-size:9px;color:var(--muted)}select,input[type=number]{background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:10px 9px;border-radius:2px;width:100%;min-width:0}select{margin-top:8px;font-size:12px;line-height:1.5;cursor:pointer}input:invalid,input[aria-invalid=true]{border-color:var(--red)}.field-help{font-size:10px;color:var(--muted);line-height:1.7;margin-top:9px;min-height:33px}.radius-row{display:flex;align-items:center;gap:16px}.radius-row input[type=number]{width:70px;text-align:center;flex-shrink:0}.radius-row input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer;height:4px}.range-labels{display:flex;justify-content:space-between;font-size:8px;color:var(--muted);padding-right:86px;margin-top:7px}.offset-heading{margin-top:24px}.coordinate-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.coordinate-row label{font-size:9px;color:var(--muted);letter-spacing:.5px}.coordinate-row input{margin-top:6px;font-size:12px;padding:9px 6px}.coordinate-row.disabled{opacity:.45}.coordinate-row input:disabled{cursor:default}details{border-top:1px solid var(--line);margin-top:19px;padding-top:15px}summary{font-size:10px;cursor:pointer;line-height:1.8;list-style:disclosure-closed;color:var(--ink)}details[open] summary{list-style:disclosure-open;margin-bottom:14px}summary span{font-size:7px;color:var(--muted);float:right;letter-spacing:.6px;margin-top:3px}.visibility{display:flex;gap:10px;align-items:flex-start;font-size:10px;line-height:1.5;margin:21px 0;cursor:pointer}.visibility input{accent-color:var(--accent);margin:2px 0 0;width:13px;height:13px;flex-shrink:0}.visibility small{display:block;color:var(--muted);font-size:9px;margin-top:4px}.apply-note{border-top:1px solid var(--line);padding:15px 20px 18px}.apply-note .eyebrow{font-size:8px;letter-spacing:1.2px}.apply-note p{font-size:10px;color:var(--muted);line-height:1.8;margin-top:6px}.apply-note b{font-weight:normal;color:var(--ink)}.status-bar{display:flex;align-items:center;gap:18px;justify-content:space-between;border-bottom:1px solid var(--line);padding:14px 0 16px;min-height:59px}.status-bar>div:first-child{font-size:9px;letter-spacing:1px}.status-light{background:var(--muted)}.status-light.changed{background:var(--alert)}.history{display:flex;gap:14px;align-items:center}.history button{border:0;padding:3px 0;font-size:10px}.separator{height:15px;border-left:1px solid var(--line)}.footer-version{color:var(--muted);font-size:8px;letter-spacing:1px}.footer-version span{margin:0 7px}.bottom-note{font-size:9px;color:var(--muted);text-align:center;padding:15px 0;opacity:.7;line-height:1.7}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}dialog{background:var(--panel);color:var(--ink);border:1px solid var(--accent);border-radius:4px;padding:26px 32px;max-width:640px;width:calc(100% - 32px);max-height:88vh;line-height:1.8;box-shadow:0 24px 100px #000}dialog::backdrop{background:#000b}.dialog-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}dialog h2{font-size:23px;color:var(--accent);font-weight:normal}dialog h3{margin-top:22px;color:var(--accent);font-size:14px}dialog p,dialog li{font-size:12px;color:var(--muted);margin-top:10px}dialog li{padding-left:5px;margin-bottom:10px}dialog ol{padding-left:19px}dialog b{color:var(--ink);font-weight:normal}code{font-family:inherit;color:var(--ink)}code.path{display:block;padding:10px 12px;background:var(--bg);border:1px solid var(--line);font-size:11px;overflow-wrap:anywhere;margin-top:8px}[hidden]{display:none!important}
+@media(min-width:1500px){.app{padding-top:48px}.body-view{min-height:500px}.slot{padding-top:16px;padding-bottom:16px}}
+@media(max-width:1150px){.app{padding:24px 22px}.workspace{grid-template-columns:212px minmax(260px,1fr) 300px}.local-badge{display:none}.slot{gap:9px;padding-left:6px}.slot-num{width:34px;height:36px;font-size:19px}.slot-label{font-size:10px}.slot-list{padding:8px}.file-actions{gap:5px}.file-actions button{padding:10px 12px}.file-info{gap:9px}.file-info .badge{display:none}#filename{max-width:260px}}
+@media(max-width:940px){.workspace{grid-template-columns:minmax(280px,1fr) 330px}.slots-panel{grid-column:1/-1;border-right:0;border-bottom:1px solid var(--line)}.slot-list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}.slot{padding:9px 5px;margin:0}.slot.selected:before{inset:auto 10px -2px 10px;width:auto;height:2px}.slot-detail{font-size:8px}.slot-footer{display:none}.slot-dot{display:none}.masthead{gap:12px}.identity{gap:14px}.emblem{width:46px}.eyebrow{font-size:9px}h1{font-size:42px}.header-controls{gap:10px}.file-bar{gap:15px}.file-actions button.quiet{display:none}.footer-version{display:none}}
+@media(max-width:640px){.app{padding:20px 12px 8px}.masthead{align-items:flex-start;margin-bottom:20px}.emblem{display:none}.identity .eyebrow{font-size:7px;letter-spacing:1px}h1{font-size:34px}.subtitle{font-size:8px;letter-spacing:1.8px}.serial{display:none}.header-controls{gap:7px;padding-top:4px}.themes button{font-size:8px;padding:5px}.icon-button{flex-shrink:0}.file-bar{align-items:stretch;flex-direction:column;gap:14px;padding:13px}.file-actions{display:flex}.file-actions button{flex:1}.file-info .badge{display:block;margin-left:auto}.file-icon{font-size:21px}#filename{max-width:240px;font-size:12px}.workspace{grid-template-columns:1fr}.map-panel{border-bottom:1px solid var(--line)}.editor-panel{border-left:0}.slot-list{grid-template-columns:repeat(2,minmax(0,1fr))}.slot{gap:10px;padding:7px}.slot-label{font-size:11px}.slot-detail{font-size:8px}.body-view{min-height:0}.body-view svg{max-height:460px}.map-corner{font-size:7px}.status-bar{align-items:flex-start;gap:13px;flex-direction:column}.status-bar>div:first-child{font-size:8px}.history{width:100%;justify-content:flex-end}.notice{font-size:10px}.coordinate-row input{padding:12px 9px}.selected-heading{padding-top:18px;padding-bottom:18px}.apply-note p{font-size:11px}dialog{padding:20px}.slot-list .slot.selected:before{inset:7px auto 7px -3px;height:auto;width:2px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+
+/* Readable primary controls at desktop scale. */
+select{font-size:14px}.slot-label{font-size:12px}.coordinate-row input{font-size:13px}.field-help,.apply-note p{font-size:11px}.anchor-point .anchor-label{font-size:9px}
+
+/* Placement editor: reference figure and true-radius orthographic projections. */
+.view-tabs{display:flex;gap:3px}.view-tabs button{padding:5px 7px;font-size:9px;letter-spacing:.7px;border-color:transparent}.view-tabs button[aria-pressed=true]{background:var(--dim);border-color:var(--line);color:var(--bright)}.preview-toolbar{display:flex;justify-content:space-between;gap:10px;padding:13px 15px 0;font-size:8px;letter-spacing:.5px;color:var(--muted)}.preview-toolbar label{display:flex;gap:5px;align-items:center;white-space:nowrap}.preview-toolbar input{accent-color:var(--accent);margin:0;width:12px;height:12px}.body-view{min-height:0;flex:0 0 auto}#body-map{touch-action:none;user-select:none;overflow:hidden}.body-outline{fill:none;stroke:var(--muted);stroke-linecap:round;stroke-linejoin:round;opacity:.65}.body-limb{fill:none;stroke:var(--dim);stroke-linecap:round;stroke-linejoin:round}.body-bone{fill:none;stroke:var(--muted);opacity:.45}.body-torso{fill:var(--dim);stroke:var(--muted);stroke-width:1;stroke-linejoin:round}.holster-volume .grab-sphere{fill:var(--tint);stroke:var(--muted);stroke-width:1;stroke-dasharray:3 4;pointer-events:none}.holster-volume.selected .grab-sphere{fill:var(--tint);stroke:var(--accent);stroke-width:1.5;stroke-dasharray:none}.holster-volume.off{opacity:.4}.holster-volume.selected.off{opacity:.85}.holster-volume.off .grab-sphere{stroke-dasharray:5 4}.holster-centre{cursor:grab;touch-action:none}.holster-centre:active{cursor:grabbing}.holster-centre circle,.marker-disc{fill:var(--panel);stroke:var(--accent);stroke-width:1}.holster-centre text{fill:var(--accent);font:10px Consolas,monospace;text-anchor:middle;dominant-baseline:central;pointer-events:none}.selected .holster-centre circle,.selected .marker-disc{fill:var(--accent);stroke:var(--bright)}.selected .holster-centre text{fill:var(--bg);font-weight:bold}.offset-line{stroke:var(--accent);stroke-width:1;stroke-dasharray:3 3;opacity:.7;pointer-events:none}.radius-handle{fill:var(--bg);stroke:var(--bright);stroke-width:2;cursor:ew-resize;touch-action:none}.preview-readout{display:flex;justify-content:space-between;align-items:center;margin:0 18px 15px;padding:12px 0;border-top:1px solid var(--line);color:var(--accent);font-size:10px;gap:8px}.map-caption{font-size:10px}.map-note{font-size:10px;max-width:420px;margin:0 auto;padding-bottom:12px}.reference-note{color:var(--muted);font-size:9px;margin-top:auto;padding-bottom:18px}.mirror-panel{border-top:1px solid var(--line);margin-top:19px;padding-top:16px}.mirror-panel select{font-size:12px}.mirror-panel button{width:100%;margin-top:9px;border-color:var(--muted)}.mirror-panel .field-help{font-size:10px;min-height:0}.field-heading{margin-top:18px}.selected-heading{padding-top:18px;padding-bottom:18px}.visibility{margin:16px 0}.apply-note{padding-top:10px;padding-bottom:12px}.map-panel>.panel-title{padding-left:15px;padding-right:12px}.map-panel>.panel-title h2{font-size:9px;letter-spacing:1px}.anchor-point .ring{stroke-width:1}.anchor-point.selected .ring{stroke-width:2}
+@media(max-width:1150px){.preview-toolbar{font-size:7px;padding-left:10px;padding-right:10px}.map-panel>.panel-title{padding-left:10px;padding-right:7px}.map-panel>.panel-title h2{font-size:8px;letter-spacing:.3px}.view-tabs button{font-size:8px;padding:5px}.preview-readout{font-size:9px;margin-left:10px;margin-right:10px}}
+@media(max-width:640px){.body-view svg{max-height:540px}.preview-toolbar{font-size:8px}.map-panel>.panel-title h2{font-size:10px;letter-spacing:1px}.view-tabs button{font-size:10px;padding:5px 10px}}
+
+/* Preset library: compare layouts without changing the working state. */
+.preset-launch{margin:12px 10px 2px;text-align:left;border-color:var(--muted);font-size:12px}.preset-launch span{display:block;color:var(--muted);font-size:8px;letter-spacing:.6px;margin-top:6px}#presets{max-width:1040px;padding:24px 28px}#presets .dialog-heading h2{margin-top:4px}#presets .preset-intro{margin:0 0 20px}#presets .preset-browser{display:grid;grid-template-columns:190px minmax(0,1fr);gap:26px}.preset-list{display:flex;flex-direction:column;gap:8px}.preset-list button{text-align:left;padding:14px 12px;color:var(--muted)}.preset-list button[aria-pressed=true]{background:var(--tint);border-color:var(--accent);color:var(--accent)}.preset-card-title,.preset-card-tag{display:block}.preset-card-title{font-size:13px}.preset-card-tag{font-size:8px;letter-spacing:.4px;margin-top:7px;color:var(--muted)}#presets .preset-detail h3{margin:0;font-size:18px}#presets .preset-detail>p{margin-top:8px;font-size:11px}.preset-options{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin:15px 0}.preset-options label{font-size:8px;letter-spacing:.8px;color:var(--muted)}.preset-options select{font-size:11px;margin-top:5px;letter-spacing:0}.preset-projections{display:grid;grid-template-columns:1fr 1fr;gap:10px;background:var(--bg);border:1px solid var(--line);padding:12px 8px 0}.preset-projections figure{margin:0;min-width:0}.preset-projections figcaption{text-align:center;font-size:7px;letter-spacing:.7px;color:var(--muted)}.preset-projections svg{display:block;width:100%;height:auto;max-height:320px}.preset-volume .holster-centre{cursor:default}#presets .preset-metrics{color:var(--accent);font-size:10px}.preset-pairs{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;padding:0;list-style:none;margin:10px 0}#presets .preset-pairs li{font-size:9px;margin:0;padding:0}#presets .preset-caveat{font-size:10px;border-top:1px solid var(--line);padding-top:12px;margin-top:18px}#presets .preset-apply-row{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-top:16px}#presets .preset-apply-row p{font-size:10px;max-width:580px;margin:0}#presets .preset-apply-row button{flex-shrink:0}.preset-options select:focus-visible{outline-offset:2px}
+@media(max-width:700px){#presets{padding:18px}#presets .preset-browser{grid-template-columns:1fr;gap:20px}.preset-list{display:grid;grid-template-columns:1fr 1fr;gap:7px}.preset-list button{padding:10px}.preset-card-title{font-size:11px}.preset-card-tag{font-size:7px}.preset-options{grid-template-columns:1fr;gap:10px}.preset-pairs{grid-template-columns:1fr}#presets .preset-apply-row{flex-direction:column;align-items:stretch}.preset-projections{gap:0;padding:8px 0 0}.preset-projections figcaption{font-size:6px;letter-spacing:0}.preset-launch{margin-bottom:6px}}
+
+/* Waist reference and gear layout options. */
+.body-belt{fill:var(--panel);stroke:var(--muted);stroke-width:1.1;stroke-linejoin:round}.body-buckle{fill:var(--dim);stroke:var(--accent);stroke-width:1}.preset-options{grid-template-columns:1fr 1fr 1fr;gap:10px}.preset-options select:disabled{opacity:.45;cursor:default}
+@media(max-width:700px){.preset-options{grid-template-columns:1fr}}
+
+[hidden]{display:none!important}
+.pouch-button{display:flex;align-items:center;gap:12px;width:100%;text-align:left;margin-top:8px;padding:10px 12px}
+.pouch-button span{font-weight:bold}
+.pouch-button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+#pouch-panel{padding:0 18px 18px}
+#pouch-fields{border:0;margin:0;padding:0;min-width:0}
+
+/* Orthographic 3D reference and translation gizmo. */
+#body-map.orbit-view{cursor:grab}
+#body-map.orbit-view:active{cursor:grabbing}
+.orbit-view>.map-grid,.orbit-view>.guide-line{display:none}
+.orbit-floor{fill:none;stroke:var(--muted);stroke-width:.6;opacity:.36}
+.orbit-bone{fill:color-mix(in srgb,var(--muted) var(--light),var(--panel));stroke:color-mix(in srgb,var(--muted) var(--light),var(--panel));stroke-width:.4;stroke-linejoin:round}
+.axis{cursor:move;touch-action:none}
+.axis-right{color:#ef9c83}.axis-forward{color:#76d2b3}.axis-up{color:#8fc7ff}
+.axis-line{fill:none;stroke:currentColor;stroke-width:2.4}
+.axis-tip{fill:currentColor;stroke:var(--bg);stroke-width:.6}
+.axis text{fill:currentColor;stroke:var(--bg);stroke-width:3;paint-order:stroke;font-weight:bold;font-size:11px;text-anchor:middle;dominant-baseline:central}
+.axis-hit{fill:none;stroke:transparent;stroke-width:13;pointer-events:stroke}
+.axis:hover .axis-line,.axis:focus .axis-line{stroke-width:4}
+.pouch-side-choice{display:flex;align-items:center;gap:.8em;margin:0 0 12px;font-size:11px}
+.pouch-side-choice select{width:auto;margin:0;padding:5px 10px}
+[data-preset-pouch] .holster-centre circle{stroke-dasharray:2 1}
+
+.pouch-leader{fill:none;stroke:var(--accent);stroke-width:1}
+.pouch-pin{fill:var(--accent)}
+
+/* All sections fill once. Mask the inner half of the stroke to hide joint seams. */
+.skin-fill{fill:var(--accent);fill-opacity:.10}
+.skin-edge{fill:none;stroke:var(--accent);stroke-opacity:.70;stroke-width:2.8;stroke-linejoin:round}
+.preview-toolbar{flex-wrap:wrap;align-items:center;row-gap:6px}
+
+.weight-control{display:grid;grid-template-columns:auto minmax(65px,1fr) auto;align-items:center;gap:9px;margin:9px 15px 0;font-size:11px;color:var(--muted)}
+.weight-control input{min-width:0;width:100%;margin:0;accent-color:var(--accent);cursor:pointer}
+.weight-control output{color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:440px){.weight-control{grid-template-columns:1fr auto}.weight-control input{grid-column:1/-1;grid-row:2}}
+
+.preview-toolbar .pose-control{font-size:11px;letter-spacing:0;gap:7px}
+.pose-control select{width:auto;margin:0;padding:3px 5px;font-size:11px}
+.chair-outline{fill:none;stroke:var(--muted);stroke-width:1.25;stroke-linejoin:round;opacity:.66;pointer-events:none}
+
+.body-overlap{fill:url(#body-overlap-hatch);pointer-events:none}
+.preview-readout{flex-wrap:wrap}
+#overlap-key{color:var(--red);display:inline-flex;align-items:center;gap:6px}
+#overlap-key::before{content:"";width:12px;height:10px;background:repeating-linear-gradient(135deg,#a54240 0 3px,#ffd2cd 3px 4px)}
+
+.holster-volume .holster-centre .marker-hit{fill:transparent;stroke:none}
+
+.adapt-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:9px 15px 0}
+.adapt-controls select,.adapt-controls button{width:auto;margin:0;padding:5px 8px;font-size:11px}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="masthead">
+    <div class="identity">
+      <svg class="emblem" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/><path d="M17 21h26v24H17zM23 21v-6h14v6M30 26v14M23 33h14"/></svg>
+      <div><p class="eyebrow">PERSONAL EQUIPMENT TERMINAL <span class="serial">// 08</span></p><h1>FIELD KIT<span class="cursor">_</span></h1><p class="subtitle">TTWVR HOLSTER CONFIGURATOR</p></div>
+    </div>
+    <div class="header-controls"><span class="local-badge"><i></i> OFFLINE UTILITY</span><div class="themes" role="group" aria-label="Display color"><button type="button" id="green" aria-pressed="true">GREEN</button><button type="button" id="amber" aria-pressed="false">AMBER</button></div><button type="button" class="icon-button" id="help" aria-label="Open instructions">?</button></div>
+  </header>
+
+  <section class="file-bar" aria-label="Configuration file">
+    <div class="file-info"><span class="file-icon" aria-hidden="true">▤</span><div><p class="eyebrow" id="file-kind">CONFIGURATION FILE</p><p id="filename">No state file loaded</p></div><span id="file-badge" class="badge">STANDBY</span></div>
+    <div class="file-actions"><button type="button" id="demo" class="quiet">Try a sample</button><button type="button" id="load">↥ &nbsp; Load state file</button><button type="button" id="export" class="primary" disabled>↧ &nbsp; Export .state</button><input id="file-input" type="file" accept=".state,.txt,.bak,.ini" hidden></div>
+  </section>
+  <div id="notice" class="notice" role="status" aria-live="polite">Load <strong>TTWVR.state</strong> to configure your holsters. Your file stays on this device.</div>
+
+  <main class="workspace" id="drop-zone">
+    <section class="slots-panel" aria-labelledby="slots-title"><div class="panel-title"><h2 id="slots-title">HOLSTER SLOTS</h2><span id="enabled-count">— / 8</span></div><button type="button" id="open-presets" class="preset-launch">Preset layouts <span>7 MODELS · PREVIEW FIRST</span></button><div id="slot-list" class="slot-list"></div><div class="slot-footer"><span class="dot-key"><i></i> ENABLED</span><span>01–08 · GAME HOTKEYS</span></div>
+      <button type="button" id="select-pouch" class="pouch-button" aria-pressed="false" disabled><span>P</span> Ammo pouch</button>
+      <button type="button" id="select-stim" class="pouch-button" aria-pressed="false" hidden><span>S</span> Stimpak circle</button>
+    </section>
+
+    <section class="map-panel" aria-labelledby="map-title">
+      <div class="panel-title"><h2 id="map-title">PLACEMENT PREVIEW</h2><div class="view-tabs" role="group" aria-label="Preview direction"><button type="button" id="view-front" aria-pressed="true">FRONT</button><button type="button" id="view-side" aria-pressed="false">SIDE</button><button type="button" id="view-orbit" aria-pressed="false">3D</button></div></div>
+      <div class="preview-toolbar"><span>10 CM GRID</span><label class="pose-control">Pose <select id="preview-pose"><option value="standing">Standing</option><option value="seated">Seated · desk chair</option></select></label><button type="button" id="orbit-reset" class="text-button" hidden>Reset view</button><label id="skin-control"><input type="checkbox" id="show-skin" checked> Body outline</label><label><input type="checkbox" id="show-other" checked> Other placements</label></div>
+      <div id="weight-control" class="weight-control" hidden>
+        <label for="body-weight">Estimated body weight</label>
+        <input id="body-weight" type="range" step="1" aria-describedby="weight-note"/>
+        <output id="weight-value" for="body-weight"></output>
+      </div>
+      <div class="adapt-controls" id="adapt-controls" hidden>
+        <select id="adapt-scope" aria-label="Placements to auto adapt"><option value="selected">Selected placement</option><option value="layout">Enabled layout</option></select>
+        <button type="button" id="auto-adapt" title="Fit placements inward or outward to the current body outline">Auto adapt</button>
+      </div>
+      <div class="body-view">
+        <svg id="body-map" viewBox="0 0 440 540" role="group" aria-label="Holster placement preview. Drag the numbered centre to move; drag the square handle to resize.">
+          <defs><pattern id="grid" x="220" y="490" width="23" height="23" patternUnits="userSpaceOnUse"><path d="M23 0H0V23" fill="none" stroke="currentColor" stroke-width=".4"/></pattern>
+            <pattern id="body-overlap-hatch" patternUnits="userSpaceOnUse" width="6" height="6">
+              <rect width="6" height="6" fill="#c74340" fill-opacity=".65"/>
+              <path d="M-1 1L1 -1M0 6L6 0M5 7L7 5" fill="none" stroke="#ffd2cd" stroke-opacity=".78" stroke-width="1"/>
+            </pattern>
+            <path id="skin-shape" fill-rule="nonzero"></path>
+            <mask id="skin-exterior" maskUnits="userSpaceOnUse" x="0" y="0" width="440" height="540">
+              <rect width="440" height="540" fill="white"/><use href="#skin-shape" fill="black"/>
+            </mask>
+          </defs>
+          <rect width="440" height="520" fill="url(#grid)" class="map-grid"/>
+          <path class="guide-line" d="M220 15V500M15 490H425"/>
+          <g id="reference-body" aria-hidden="true"></g>
+          <g id="skin-surface" aria-hidden="true" pointer-events="none" hidden>
+            <use href="#skin-shape" class="skin-fill"/>
+            <use href="#skin-shape" class="skin-edge" mask="url(#skin-exterior)"/>
+          </g>
+          <g id="anchor-points"></g><g id="slot-markers"></g>
+          <g id="preview-handles"></g>
+          <text x="18" y="530" id="direction-left" class="map-direction">YOUR RIGHT</text><text x="422" y="530" id="direction-right" text-anchor="end" class="map-direction">YOUR LEFT</text>
+        </svg>
+        <div id="map-empty" class="map-empty"><span>AWAITING CONFIGURATION</span><p>Drop a state file here<br>or load one above.</p></div>
+      </div>
+      <div class="preview-readout"><span id="preview-measure">RADIUS —</span><span id="overlap-key" hidden>Inside body outline</span><button type="button" id="fit-preview" class="text-button">Fit selected</button></div>
+      <p class="map-caption" id="map-caption">Choose a slot, then click its body anchor.</p>
+      <p class="map-note" id="preview-hint">Drag centre to move · square handle to resize.<br>Use Side for depth. Arrow keys move 1 cm; Shift moves 5 cm.</p>
+      <p id="weight-note" class="map-note reference-note">Approximate reference body, not your live avatar.<br>Circles show grab spheres. Check final placement in VR.</p>
+    </section>
+
+    <section class="editor-panel" aria-labelledby="editor-title">
+      <div class="panel-title"><h2 id="editor-title">SLOT DETAILS</h2><button type="button" class="text-button" id="reset-slot" disabled>Reset slot</button></div>
+      <div class="selected-heading" id="holster-heading"><span class="large-slot" id="selected-number">01</span><div><p class="eyebrow" id="placement-type">SELECTED HOLSTER</p><h3 id="selected-name">Awaiting file</h3></div><label class="switch" title="Enable this holster"><input type="checkbox" id="enabled" disabled><span></span><span class="sr-only">Enable selected holster</span></label></div>
+      <form id="editor-form" novalidate>
+        <fieldset id="editor-fields" disabled>
+          <label class="field-label" for="anchor">BODY ANCHOR</label><select id="anchor"></select>
+          <p class="field-help" id="anchor-help">Pick an anchor on the map or from this list.</p>
+          <div class="field-heading"><label class="field-label" for="radius">GRAB RADIUS</label><span class="unit">CM</span></div>
+          <div class="radius-row"><input type="range" id="radius-slider" min="5" max="45" step="0.1" value="6.5" aria-label="Grab radius in centimetres"><input type="number" id="radius" min="5" max="45" step="any" value="6.5" aria-label="Grab radius in centimetres"></div><div class="range-labels"><span>5 CM</span><span>45 CM</span></div>
+          <div class="field-heading offset-heading"><span class="field-label">ANCHOR-LOCAL OFFSET</span><span class="unit">CM</span></div>
+          <div class="coordinate-row" id="offset-fields"><label>X<input type="number" id="offset-x" step="any" value="0" aria-label="Anchor-local X offset in centimetres"></label><label>Y<input type="number" id="offset-y" step="any" value="0" aria-label="Anchor-local Y offset in centimetres"></label><label>Z<input type="number" id="offset-z" step="any" value="0" aria-label="Anchor-local Z offset in centimetres"></label></div>
+          <p class="field-help" id="offset-help">Axes follow the chosen bone. Changing the anchor keeps these offsets.</p>
+          <div class="mirror-panel"><label class="field-label" for="mirror-target">MIRROR TO ANOTHER SLOT</label><select id="mirror-target" aria-describedby="mirror-description"></select><button type="button" id="mirror-slot">Mirror to opposite side</button><p class="field-help" id="mirror-description">Replaces the destination’s anchor, offset, radius and enabled state. Undo restores it.</p></div>
+          <details id="fallback-details"><summary>Body-relative position <span>ADVANCED</span></summary><div class="coordinate-row"><label>FORWARD<input type="number" id="position-f" step="any" value="0" aria-label="Body-relative forward position in centimetres"></label><label>RIGHT<input type="number" id="position-r" step="any" value="0" aria-label="Body-relative right position in centimetres"></label><label>UP<input type="number" id="position-u" step="any" value="0" aria-label="Body-relative up position in centimetres"></label></div><p class="field-help">Automatic anchoring uses this saved position to choose a nearby bone when the avatar is ready. A fixed bone anchor drives the position afterward.</p></details>
+          <label class="visibility"><input type="checkbox" id="show" checked><span>Always show enabled holsters<small>Applies to all eight slots.</small></span></label>
+        </fieldset>
+      </form>
+      <div id="pouch-panel" hidden>
+        <p id="pouch-status" class="field-help"></p>
+        <button type="button" id="place-pouch" hidden>Set initial position</button>
+        <button type="button" id="use-spots" hidden>Use 1.1.8 equipment spots</button>
+        <fieldset id="pouch-fields">
+          <label class="field-label" for="pouch-anchor">BODY ANCHOR</label>
+          <select id="pouch-anchor"><option value="body">Body-relative</option></select>
+          <div class="field-heading"><label class="field-label" for="pouch-radius">GRAB RADIUS</label><span class="unit">CM</span></div>
+          <div class="radius-row"><input type="range" id="pouch-radius-slider" min="5" max="45" step="0.1" aria-label="Ammo pouch grab radius in centimetres"><input type="number" id="pouch-radius" min="5" max="45" step="any" placeholder="Default" aria-label="Ammo pouch grab radius in centimetres"></div>
+          <div class="range-labels"><span>5 CM</span><span>45 CM</span></div>
+          <button type="button" class="text-button" id="pouch-default-radius">Use game radius</button>
+          <div class="field-heading"><span class="field-label">STANDING REFERENCE POSITION</span><span class="unit">CM</span></div>
+          <div class="coordinate-row">
+            <label>RIGHT<input id="pouch-right" type="number" step="any" aria-label="Ammo pouch right in centimetres"></label>
+            <label>FORWARD<input id="pouch-forward" type="number" step="any" aria-label="Ammo pouch forward in centimetres"></label>
+            <label>HEIGHT<input id="pouch-height" type="number" step="any" aria-label="Ammo pouch height above the floor in centimetres"></label>
+          </div>
+          <p class="field-help">Negative right moves left. Negative forward moves behind you.</p>
+        </fieldset>
+      </div>
+      <div class="apply-note"><span class="eyebrow">AFTER EXPORT</span><p>Close the game, back up your current file, and replace it with the exported <b>TTWVR.state</b>. Check the placement in VR.</p></div>
+    </section>
+  </main>
+  <footer class="status-bar"><div><span class="status-light" id="status-light"></span><span id="change-status">NO FILE LOADED</span></div><div class="history"><button type="button" id="undo" disabled>↶ Undo</button><button type="button" id="redo" disabled>↷ Redo</button><span class="separator"></span><button type="button" id="revert" disabled>Revert all</button></div><span class="footer-version">FIELD KIT 1.7.0</span></footer>
+  <p class="bottom-note">Independent community utility · Fallout-inspired interface · no game assets bundled</p>
+</div>
+<dialog id="presets" aria-labelledby="presets-title">
+  <div class="dialog-heading"><div><p class="eyebrow">EQUIPMENT LAYOUTS</p><h2 id="presets-title">Choose your reach.</h2></div><button type="button" id="close-presets" class="icon-button" aria-label="Close preset layouts">×</button></div>
+  <p class="preset-intro">Belt pouches, hip holsters and vest pockets. Choose a gear layout and adjust it to your reach.</p>
+  <div class="preset-browser">
+    <div id="preset-list" class="preset-list" role="group" aria-label="Preset layouts"></div>
+    <div class="preset-detail">
+      <h3 id="preset-name"></h3><p id="preset-description"></p>
+      <div class="preset-options"><label>PAIRED SLOT ORDER<select id="preset-side"><option value="right">Odd slots on your right</option><option value="left">Odd slots on your left</option></select></label><label>EXTRA FORWARD REACH<select id="preset-forward"><option value="0">Standard spacing</option><option value="5">5 cm farther forward</option><option value="10">10 cm farther forward</option></select></label><label>PIP-BOY ARM<select id="preset-pipboy" title="Choose the arm already carrying your Pip-Boy. This does not move it."><option value="right">Right — keep clear</option><option value="left">Left — keep clear</option></select></label></div>
+      <label class="pouch-side-choice">Ammo pouch <select id="preset-pouch-side"><option value="left">Left side</option><option value="right">Right side</option></select></label>
+      <div class="preset-projections"><figure><figcaption>FRONT · YOUR RIGHT | YOUR LEFT</figcaption><svg id="preset-front" viewBox="0 0 440 540" role="img" aria-label="Preset front preview"></svg></figure><figure><figcaption>SIDE · BEHIND | IN FRONT</figcaption><svg id="preset-side-view" viewBox="0 0 440 540" role="img" aria-label="Preset side preview"></svg></figure></div>
+      <p class="preset-metrics" id="preset-metrics"></p><ul id="preset-pairs" class="preset-pairs"></ul>
+      <p id="preset-note"></p>
+    </div>
+  </div>
+  <p class="preset-caveat">Reference pose only: spacing changes as you move. These are starting layouts, not headset-tested fits. Fine-tune with your equipment and wrist Pip-Boy in VR.</p>
+  <div class="preset-apply-row"><p id="preset-impact" aria-live="polite"></p><button type="button" id="apply-preset" class="primary" disabled>Apply layout</button></div>
+</dialog>
+<dialog id="instructions"><div class="dialog-heading"><p class="eyebrow">FIELD MANUAL</p><button type="button" id="close-help" class="icon-button" aria-label="Close instructions">×</button></div><h2>Configure. Export. Equip.</h2><ol><li><b>Quit Fallout and your mod manager.</b> This tool edits a copy; the game writes its state when it closes.</li><li><b>Load TTWVR.state.</b> It contains the numbered holsters and their anchors. A savegame or TTWVR.ini is a different file.</li><li><b>Choose a preview pose.</b> Select Seated · desk chair to check reach around the seat and armrests. Switching pose only changes the preview. Choose Selected placement or Enabled layout and press <b>Auto adapt</b> to fit grab spheres to the skin. After changing weight, press it again to bring loose placements in or push embedded placements out. One Undo restores the previous positions.</li><li><b>Choose a slot and an anchor.</b> Numbers match the game’s 1–8 hotkeys. Drag its numbered centre to position it; drag the square handle to resize its grab sphere. Use Front for left/right and Side for depth. Both views adjust height. Arrow keys move 1 cm (Shift: 5 cm). Numeric controls remain available.</li><li><b>Export the file.</b> Keep a backup of the original and replace it with the downloaded copy. Its filename must be <code>TTWVR.state</code>, without a browser-added “(1)”.</li><li><b>Launch the game and check the fit.</b> The preview uses an approximate reference body and pose. Fine placement depends on your avatar and calibration.</li></ol><h3>Ammo pouch</h3><p>Select <b>Ammo pouch</b> below the eight slots. In <b>3D</b>, <b>Body outline</b> shows the approximate skin surface around the skeleton. Use <b>Estimated body weight</b> to preview a slimmer or larger build at the same reference height. Drag the background to orbit and drag the R, F or U arrow to move right, forward or up. You can also drag <b>P</b> in Front and Side or enter its right, forward and floor height in centimetres. If your file has no saved pouch, choose <b>Set initial position</b> to place one. Undo or Reset pouch restores the loaded placement.</p><h3>Start from a preset</h3><p><b>Preset layouts</b> offers seven belt, vest and holster layouts, from four to eight enabled holsters. The P marks the ammo pouch. Choose its side and preview its reach before applying. One export saves the pouch and holsters together. Utility rig puts one forearm target opposite the selected Pip-Boy arm; this remains independent of pair order. One Undo restores your previous layout. Slots outside the chosen layout are disabled while their positions are retained. Visibility, calibration and other state sections stay as loaded. Export and check your reach in VR.</p><h3>Body holsters behind you?</h3><p>Field Kit 1.1–1.3 reversed front and back in the preview. If you exported body placements with those versions, this moves centres behind the reference body to the front. It affects pelvis, chest and leg anchors, including disabled slots; arms and Automatic slots stay unchanged. Intentionally rear-mounted body holsters would also move. Review the Side view, then export. One Undo restores the layout. Loading a file never repairs it automatically.</p><button type="button" id="repair-body" disabled>Repair old body placement</button><h3>Mirror a holster</h3><p>Choose a different destination slot under <b>Mirror to another slot</b>, then press the mirror button. Right upper arm becomes left upper arm, for example, with the matching local offset and grab radius. The destination is replaced in one undoable action. Subsequent edits are independent; this does not link the slots. Automatic slots show and mirror their saved position relative to the eyes. TTWVR chooses the nearest bone when the avatar loads.</p><h3>Where is the file?</h3><p><b>Windows</b> — your Documents folder, which may be redirected to OneDrive:</p><code class="path">My Games\FalloutNV\TTWVR.state</code><p><b>Linux / Proton</b> — inside the prefix used by your VR profile:</p><code class="path">drive_c/users/steamuser/Documents/My Games/FalloutNV/TTWVR.state</code><p>TTWVR stores this configuration in New Vegas’s <code>FalloutNV</code> folder. Place a holster in VR and quit once if the holster sections have not been created yet.</p><h3>What gets edited?</h3><p>Holsters use <code>[SavedSlots]</code> and <code>[SavedSlotsOn]</code>. TTWVR 1.1.8 stores its ammo pouch and Stimpak circle in <code>[SavedSpots]</code>. Older layouts use <code>[SavedPouch]</code>. To start using the new spots on an older layout, select the ammo pouch and choose <b>Use 1.1.8 equipment spots</b>. Select <b>Ammo pouch</b> to change its body anchor or grab radius. Other sections, encoding and line endings are preserved. This does not assign weapons to hotkeys or change a savegame.</p><p><b>Automatic</b> removes an explicit bone binding. TTWVR then chooses a nearby bone from the saved body-relative position. New explicit bindings start at a zero local offset; adjust the offset or finish placement in VR.</p><p class="field-help">Runs entirely offline. No installation, uploads, runtime libraries or network connection required. Original tool code: GPL-3.0-only.</p></dialog>
+<script>/* SPDX-License-Identifier: GPL-3.0-only */
+/* Lossless TTWVR state editor. No filesystem or network access. */
+(function (root) {
+  'use strict';
+  const ANCHORS = Object.freeze([
+    ['auto', 'Automatic'], ['head', 'Head-following (1.1.8)'], ['pelvis', 'Pelvis'], ['chest', 'Chest'],
+    ['left_upper_arm', 'Left upper arm'], ['right_upper_arm', 'Right upper arm'],
+    ['left_forearm', 'Left forearm'], ['right_forearm', 'Right forearm'],
+    ['left_thigh', 'Left thigh'], ['right_thigh', 'Right thigh'],
+    ['left_shin', 'Left shin'], ['right_shin', 'Right shin']
+  ].map(([id, label]) => Object.freeze({id, label})));
+  const names = new Set(ANCHORS.map(a => a.id));
+  const numberPattern = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
+  const clone = value => JSON.parse(JSON.stringify(value));
+  function number(value, label) {
+    if (!numberPattern.test(String(value)) || !Number.isFinite(Number(value)) || !Number.isFinite(Math.fround(Number(value)))) {
+      throw new Error(`${label} must be a finite number.`);
+    }
+    return Number(value);
+  }
+  function decode(bytes) {
+    if (!(bytes instanceof Uint8Array)) bytes = new Uint8Array(bytes);
+    if (bytes.length > 4 * 1024 * 1024) throw new Error('This file is larger than 4 MB. Choose the TTWVR.state configuration file.');
+    let encoding = 'utf-8', bom = 0;
+    if (bytes[0] === 0xff && bytes[1] === 0xfe) { encoding = 'utf-16le'; bom = 2; }
+    else if (bytes[0] === 0xfe && bytes[1] === 0xff) { encoding = 'utf-16be'; bom = 2; }
+    else if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) bom = 3;
+    let text;
+    try { text = new TextDecoder(encoding, {fatal: true, ignoreBOM: true}).decode(bytes.subarray(bom)); }
+    catch { throw new Error('Unsupported text encoding. Use the original UTF-8 or UTF-16 TTWVR.state file.'); }
+    if (text.includes('\0')) throw new Error('This looks like a binary file. Choose TTWVR.state, not a game save.');
+    return {text, encoding, bom: bytes.slice(0, bom)};
+  }
+  function encode(text, encoding, bom) {
+    let payload;
+    if (encoding === 'utf-8') payload = new TextEncoder().encode(text);
+    else {
+      payload = new Uint8Array(text.length * 2);
+      const view = new DataView(payload.buffer);
+      for (let i = 0; i < text.length; i++) view.setUint16(i * 2, text.charCodeAt(i), encoding === 'utf-16le');
+    }
+    const out = new Uint8Array(bom.length + payload.length); out.set(bom); out.set(payload, bom.length); return out;
+  }
+  function readPouch(section) {
+    const refs = {};
+    const pouch = {body: null, bone: null, offset: null, radius: null};
+    for (const r of section?.records || []) {
+      const t = r.value.split(/\s+/);
+      let field;
+      if (t[0] === 'anchor') {
+        field = 'anchor';
+        if (t.length !== 14 || !/^[0-3]$/.test(t[1])) throw new Error('Unrecognized ammo pouch anchor.');
+        pouch.bone = Number(t[1]);
+        pouch.offset = t.slice(2, 5).map(v => number(v, 'Pouch translation'));
+        pouch.rotation = t.slice(5).map(v => number(v, 'Pouch orientation'));
+      } else if (t[0] === 'radius') {
+        field = 'radius';
+        if (t.length !== 2) throw new Error('Unrecognized ammo pouch radius.');
+        pouch.radius = number(t[1], 'Pouch radius');
+      } else if (/^[+\-.\d]/.test(t[0])) {
+        field = 'body';
+        if (t.length !== 4) throw new Error('Unrecognized ammo pouch position.');
+        pouch.body = t.map(v => number(v, 'Pouch position'));
+      } else continue;
+      if (refs[field]) throw new Error('Duplicate ammo pouch record.');
+      refs[field] = r;
+    }
+    if (section?.records.length && !pouch.body) throw new Error('No saved ammo pouch position.');
+    return {pouch: pouch.body ? pouch : null, refs};
+  }
+  const spotIds = ['pouch', 'stim'];
+  function readPlacements(section, named, refs) {
+    const rows = {};
+    for (const r of section?.records || []) {
+      const tokens = r.value.split(/\s+/);
+      const type = tokens[0], binding = type === 'head' || type === 'bone';
+      if (!binding && !(named ? type === 'spot' : /^[+-]?\d/.test(type))) continue;
+      const key = binding || named ? tokens[1] : type;
+      if (named && !spotIds.includes(key)) continue; // Preserve future spot types.
+      if (!named && !/^[1-8]$/.test(key)) throw new Error(`Invalid holster number on line ${r.line + 1}.`);
+      const id = named ? key : Number(key);
+      const row = rows[id] ??= {id, anchor:'auto', offset:[0,0,0], position:null, radius:null};
+      if (binding) {
+        const head = type === 'head', anchor = head ? 'head' : tokens[2];
+        if (tokens.length !== (head ? 5 : 6)) throw new Error(`Invalid ${type} record on line ${r.line + 1}.`);
+        if (!head && (!names.has(anchor) || ['auto','head'].includes(anchor))) throw new Error(`Unsupported anchor "${anchor}" on line ${r.line + 1}.`);
+        const records = head ? refs.heads : refs.bones;
+        if (records[id]) throw new Error(`Duplicate ${type} record for ${id}.`);
+        records[id] = r;
+        const offset = tokens.slice(head ? 2 : 3).map(v => number(v, 'Anchor offset'));
+        // A 1.6.6 export can contain both. TTWVR uses the valid bone first.
+        if (!head || !refs.bones[id]) Object.assign(row, {anchor, offset});
+      } else {
+        if (tokens.length !== (named ? 6 : 5)) throw new Error(`Invalid position record on line ${r.line + 1}.`);
+        if (refs.positions[id]) throw new Error(`Placement ${id} has more than one position record.`);
+        refs.positions[id] = r;
+        const values = tokens.slice(named ? 2 : 1).map(v => number(v, 'Placement'));
+        row.position = values.slice(0,3); row.radius = values[3];
+      }
+    }
+    for (const row of Object.values(rows)) {
+      if (!row.position) throw new Error(`Missing position for ${row.id}.`);
+    }
+    return rows;
+  }
+  function parse(input) {
+    const bytes = typeof input === 'string' ? new TextEncoder().encode(input) : new Uint8Array(input);
+    const {text, encoding, bom} = decode(bytes);
+    const lines = (text.match(/[^\r\n]*(?:\r\n|\n|\r|$)/g) || []).filter(s => s !== '').map(raw => {
+      const eol = raw.match(/(?:\r\n|\n|\r)$/)?.[0] || ''; return {body: raw.slice(0, raw.length - eol.length), eol};
+    });
+    const newline = lines.find(l => l.eol)?.eol || '\r\n';
+    const sections = {}; let section = null, pouchIssue = '', eyeHeight = null;
+    lines.forEach((line, i) => {
+      const header = line.body.match(/^\s*\[([^\]]+)\]\s*(?:[;#].*)?$/);
+      if (header) {
+        if (section) section.end = i;
+        const name = header[1].trim().toLowerCase();
+        section = {name, start: i, end: lines.length, records: []};
+        if (name === 'savedslots' || name === 'savedslotson' || name === 'savedpouch' || name === 'savedspots') {
+          if (name === 'savedpouch' && sections[name]) { pouchIssue = 'Duplicate ammo pouch section.'; return; }
+          if (sections[name]) throw new Error(`Duplicate [${header[1]}] section. Resolve the duplicate before editing.`);
+          sections[name] = section;
+        }
+      } else if (section) {
+        if (section.name === 'savedheight') {
+          const head = line.body.match(/^\s*Head\s*=\s*([^;#\s]+)\s*(?:[;#].*)?$/i);
+          if (head && numberPattern.test(head[1])) {
+            const height = Number(head[1]);
+            if (height > 0 && Number.isFinite(Math.fround(height))) eyeHeight = height;
+          }
+        }
+        const entry = line.body.match(/^(\s*)(\d+)(\s*=\s*)(.*)$/);
+        if (entry) {
+          const parts = entry[4].match(/^(.*?)(\s+[;#].*)?$/);
+          section.records.push({line: i, key: Number(entry[2]), indent: entry[1], equals: entry[3], value: parts[1].trim(), suffix: parts[2] || ''});
+        } else if (line.body.trim() && !/^\s*[;#]/.test(line.body) && Object.values(sections).includes(section)) {
+          if (section === sections.savedpouch) { pouchIssue = 'Unrecognized ammo pouch record.'; return; }
+          throw new Error(`Unrecognized entry on line ${i + 1}. Holster records must use numbered INI keys.`);
+        }
+      }
+    });
+    let pouch = null, pouchRefs = {};
+    if (!pouchIssue) {
+      try {
+        assertKeys(sections.savedpouch);
+        ({pouch, refs: pouchRefs} = readPouch(sections.savedpouch));
+      } catch (e) { pouchIssue = e.message; }
+    }
+    const placementRefs = () => ({positions:{}, bones:{}, heads:{}});
+    const refs = {...placementRefs(), spots:placementRefs(), on:null, show:null, pouch:pouchRefs};
+    assertKeys(sections.savedspots);
+    const spots = sections.savedspots ? readPlacements(sections.savedspots, true, refs.spots) : null;
+    const pouchOnly = (!!pouch || !!spots) && !sections.savedslots && !sections.savedslotson;
+    if (!pouchOnly && !sections.savedslots) throw new Error('No [SavedSlots] section found. Open TTWVR.state after placing a holster in VR and quitting the game.');
+    function assertKeys(s) {
+      const keys = new Set();
+      for (const r of s?.records || []) {
+        if (keys.has(r.key)) throw new Error(`Duplicate record key ${r.key} on line ${r.line + 1}.`);
+        keys.add(r.key);
+      }
+    }
+    assertKeys(sections.savedslots); assertKeys(sections.savedslotson);
+    const numbered = readPlacements(sections.savedslots, false, refs);
+    const ids = Array.from({length:pouchOnly ? 0 : 8}, (_,i) => i + 1);
+    const missing = ids.filter(id => !numbered[id]);
+    if (missing.length) throw new Error(`Missing positions for holsters ${missing.join(', ')}. Let TTWVR save all eight holsters before editing this file.`);
+    const slots = ids.map(id => ({...numbered[id], enabled:false}));
+    let show = null;
+    for (const r of sections.savedslotson?.records || []) {
+      const t = r.value.split(/\s+/);
+      if (t[0] === 'on') {
+        if (refs.on || t.length !== 9 || t.slice(1).some(v => !/^[+-]?\d+$/.test(v))) throw new Error('Invalid or duplicate holster enabled flags.');
+        refs.on = r; slots.forEach((s, i) => { s.enabled = Number(t[i + 1]) !== 0; });
+      } else if (t[0] === 'show') {
+        if (refs.show || t.length !== 2 || !/^[+-]?\d+$/.test(t[1])) throw new Error('Invalid or duplicate holster visibility flag.');
+        refs.show = r; show = Number(t[1]) !== 0;
+      }
+    }
+    if (!pouchOnly && (!refs.on || !refs.show)) throw new Error('Missing [SavedSlotsOn] enabled/visibility flags. Toggle a holster in VR and quit so TTWVR writes the complete configuration.');
+    const model = {slots, show, pouch, spots};
+    return {bytes: bytes.slice(), text, lines, newline, encoding, bom, sections, refs, pouchIssue, eyeHeight, original: clone(model), model};
+  }
+  function validate(model) {
+    if (!model || !Array.isArray(model.slots) || !(model.slots.length === 8 && typeof model.show === 'boolean' || model.slots.length === 0 && model.show === null && (model.pouch || model.spots))) throw new Error('A configuration must contain eight holsters and a visibility flag.');
+    if (model.pouch) {
+      const {body, bone, offset, rotation, radius} = model.pouch;
+      if (radius !== null) number(radius, 'Pouch radius');
+      if (!Array.isArray(body) || body.length !== 4) throw new Error('Invalid ammo pouch position.');
+      body.forEach(v => number(v, 'Pouch position'));
+      if (bone !== null) {
+        if (!Number.isInteger(bone) || bone < 0 || bone > 3 || !Array.isArray(offset) || offset.length !== 3) throw new Error('Invalid ammo pouch attachment.');
+        offset.forEach(v => number(v, 'Pouch translation'));
+        if (!Array.isArray(rotation) || rotation.length !== 9) throw new Error('Invalid ammo pouch orientation.');
+        rotation.forEach(v => number(v, 'Pouch orientation'));
+      }
+    }
+    [...model.slots, ...Object.values(model.spots || {})].forEach((s, i) => {
+      const numbered = i < model.slots.length;
+      if ((numbered ? s.id !== i + 1 || typeof s.enabled !== 'boolean' : !spotIds.includes(s.id) || model.spots[s.id] !== s) || !names.has(s.anchor)) throw new Error(`Invalid holster ${i + 1}.`);
+      for (const field of ['position', 'offset']) {
+        if (!Array.isArray(s[field]) || s[field].length !== 3) throw new Error(`Invalid ${field} for holster ${s.id}.`);
+        s[field].forEach(v => number(v, `Holster ${s.id} ${field}`));
+      }
+      number(s.radius, `Holster ${s.id} radius`);
+    });
+  }
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  function format(n) {
+    number(n, 'Value');
+    if (Object.is(n, -0)) return '0';
+    // Keep the shortest decimal that round-trips the edited JavaScript value.
+    // Rounding a double to nine digits can cross a float32 midpoint after a drag.
+    // Unchanged records retain their original spelling in serialize().
+    return String(n);
+  }
+  function serialize(doc, model = doc.model) {
+    validate(model);
+    if (same(model, doc.original)) return doc.bytes.slice();
+    const replacements = new Map(), edits = new Map();
+    const payload = (r, value) => `${r.indent}${r.key}${r.equals}${value}${r.suffix}`;
+    function editPlacements(section, rows, previous, refs, named) {
+      const additions = [], removals = [];
+      for (const row of rows) {
+        const {id, position, radius, anchor, offset} = row;
+        const old = previous(id), r = refs.positions[id];
+        if (!old || !same(position, old.position) || radius !== old.radius) {
+          if (radius !== old?.radius && (radius < .05 || radius > .45)) throw new Error(`Placement ${id} radius must be between 5 and 45 cm.`);
+          const first = named ? 2 : 1;
+          const tokens = r ? r.value.split(/\s+/) : named ? ['spot', id] : [id];
+          [...position, radius].forEach((v, j) => {
+            if (!old || v !== (j === 3 ? old.radius : old.position[j])) tokens[first+j] = format(v);
+          });
+          if (r) replacements.set(r.line, payload(r, tokens.join(' ')));
+          else additions.push(tokens.join(' '));
+        }
+        const bone = refs.bones[id], head = refs.heads[id];
+        if (anchor === (old?.anchor ?? 'auto') && (anchor === 'auto' || same(offset,old?.offset))) continue;
+        if (bone && head) removals.push(head);
+        const binding = bone || head;
+        if (anchor === 'auto') {
+          if (binding) removals.push(binding);
+        } else {
+          const tokens = anchor === 'head' ? ['head',id] : ['bone',id,anchor];
+          const previousTokens = binding?.value.split(/\s+/).slice(-3);
+          offset.forEach((v,i) => tokens.push(binding && v === old?.offset[i] ? previousTokens[i] : format(v)));
+          if (binding) replacements.set(binding.line, payload(binding, tokens.join(' ')));
+          else additions.push(tokens.join(' '));
+        }
+      }
+      for (const r of removals) replacements.set(r.line, r.suffix ? r.indent + r.suffix.trimStart() : null);
+      if (removals.length || additions.length) edits.set(section, {additions});
+    }
+    editPlacements('savedslots', model.slots, id => doc.original.slots[id-1], doc.refs, false);
+    if (model.spots) editPlacements('savedspots', Object.values(model.spots), id => doc.original.spots?.[id], doc.refs.spots, true);
+    if (model.slots.some((s, i) => s.enabled !== doc.original.slots[i].enabled)) {
+      replacements.set(doc.refs.on.line, payload(doc.refs.on, `on ${model.slots.map(s => +s.enabled).join(' ')}`));
+    }
+    if (model.show !== doc.original.show) replacements.set(doc.refs.show.line, payload(doc.refs.show, `show ${+model.show}`));
+    const pouch = model.pouch, oldPouch = doc.original.pouch;
+    const pouchSection = doc.sections.savedpouch;
+    const pouchAdditions = [];
+    let pouchRemoved = false;
+    if (pouch && !same(pouch, oldPouch)) {
+      if (doc.pouchIssue) throw new Error('Cannot replace an unknown ammo pouch layout.');
+      if (pouch.radius !== null && pouch.radius !== oldPouch?.radius && (pouch.radius < .05 || pouch.radius > .45))
+        throw new Error('Ammo pouch radius must be between 5 and 45 cm.');
+      const anchorValues = p => p && p.bone !== null ? [p.bone, ...p.offset, ...p.rotation] : null;
+      const editRecord = (field, prefix, previous, values) => {
+        const record = doc.refs.pouch[field];
+        if (same(previous, values)) return;
+        if (!values) {
+          replacements.set(record.line, record.suffix ? record.indent + record.suffix.trimStart() : null);
+          pouchRemoved = true;
+        } else if (!record) {
+          pouchAdditions.push(prefix + values.map(format).join(' '));
+        } else {
+          // Preserve whitespace, inline comments and each untouched number.
+          let index = prefix ? -2 : -1;
+          const line = doc.lines[record.line].body.replace(/^(\s*\d+\s*=)(.*)$/, (_, key, rest) =>
+            key + rest.replace(/\S+/g, word => {
+              ++index;
+              return index >= 0 && index < values.length && values[index] !== previous[index] ? format(values[index]) : word;
+            }));
+          replacements.set(record.line, line);
+        }
+      };
+      editRecord('body', '', oldPouch?.body ?? null, pouch.body);
+      editRecord('anchor', 'anchor ', anchorValues(oldPouch), anchorValues(pouch));
+      editRecord('radius', 'radius ', oldPouch?.radius != null ? [oldPouch.radius] : null, pouch.radius !== null ? [pouch.radius] : null);
+    }
+    if (pouchAdditions.length || pouchRemoved) edits.set('savedpouch', {additions:pouchAdditions});
+    const titles = {savedslots:'SavedSlots', savedspots:'SavedSpots', savedpouch:'SavedPouch'};
+    const insertions = new Map(), keys = new Map();
+    // An existing final section receives its new rows before any new header.
+    const ordered = [...edits].sort(([a],[b]) => Number(!!doc.sections[b]) - Number(!!doc.sections[a]));
+    for (const [name, {additions}] of ordered) {
+      const section = doc.sections[name], end = section?.end ?? doc.lines.length;
+      let key = 1;
+      for (const record of section?.records || []) {
+        if (!replacements.has(record.line) || /^\s*\d+\s*=/.test(replacements.get(record.line) || '')) keys.set(record.line,key++);
+      }
+      if (!additions.length) continue;
+      const lines = insertions.get(end) || [];
+      if (!section) lines.push('[' + titles[name] + ']');
+      lines.push(...additions.map(value => (key++) + '=' + value));
+      insertions.set(end, lines);
+    }
+    let out = '';
+    for (let i = 0; i <= doc.lines.length; i++) {
+      if (insertions.has(i)) {
+        if (out && !/[\r\n]$/.test(out)) out += doc.newline;
+        out += insertions.get(i).join(doc.newline) + doc.newline;
+      }
+      if (i === doc.lines.length) break;
+      let body = replacements.has(i) ? replacements.get(i) : doc.lines[i].body;
+      if (body === null) continue;
+      if (keys.has(i)) body = body.replace(/^(\s*)\d+(\s*=)/, `$1${keys.get(i)}$2`);
+      out += body + doc.lines[i].eol;
+    }
+    if (!doc.lines.at(-1)?.eol) out = out.replace(/(?:\r\n|\n|\r)$/, '');
+    const bytes = encode(out, doc.encoding, doc.bom);
+    // Verify that exported bytes reload as the same editable state.
+    const expected = clone(model); expected.slots.forEach(s => { if (s.anchor === 'auto') s.offset = [0, 0, 0]; });
+    const actual = parse(bytes).model;
+    actual.slots.forEach((s, i) => {
+      for (const field of ['position', 'offset']) s[field].forEach((v, j) => {
+        if (Math.fround(v) !== Math.fround(expected.slots[i][field][j])) throw new Error(`Export verification failed for holster ${s.id} ${field}[${j}].`);
+      });
+      if (Math.fround(s.radius) !== Math.fround(expected.slots[i].radius) || s.anchor !== expected.slots[i].anchor || s.enabled !== expected.slots[i].enabled) throw new Error('Export verification failed for a holster.');
+    });
+    for (const id of spotIds) {
+      const wanted = expected.spots?.[id];
+      if (wanted?.anchor === 'auto') wanted.offset = [0,0,0];
+      const saved = actual.spots?.[id];
+      if (!!saved !== !!wanted || (saved && ['id','anchor','position','offset','radius'].some(k => !same(saved[k],wanted[k])))) throw new Error(`Export verification failed for ${id}.`);
+    }
+    if (!same(actual.pouch, expected.pouch)) throw new Error('Export verification failed for the ammo pouch.');
+    if (actual.show !== expected.show) throw new Error('Export verification failed for visibility.');
+    return bytes;
+  }
+  function demo() {
+    const rows = ['; Demonstration layout. Not a copy of a player configuration.', '[SavedHeight]', 'Head=1.700', 'Hips=0.000', '[SavedSlots]'];
+    for (let id = 1; id <= 8; id++) rows.push(`${id}=${id} 0.2500 ${[-0.225, -0.075, 0.075, 0.225][(id - 1) % 4].toFixed(4)} ${id <= 4 ? '-0.3500' : '-0.5000'} 0.0650`);
+    rows.push('9=bone 1 right_upper_arm 0.1000 0.0000 0.0000', '10=bone 2 left_upper_arm 0.1000 0.0000 0.0000', '11=bone 4 pelvis 0.1000 0.0000 0.1200', '12=bone 5 pelvis -0.1000 0.0000 0.1200', '[SavedSlotsOn]', '1=on 1 1 0 1 1 0 0 0', '2=show 1', '[SavedWristBoy]', '1=hud', '[SavedPouch]', '1=0.18 -0.12 0.47 1.23', '2=anchor 3 -6 13 8 1 0 0 0 1 0 0 0 1', '3=radius 0.1125');
+    return rows.join('\r\n') + '\r\n';
+  }
+  const api = {ANCHORS, parse, serialize, validate, clone, same, decode, encode, demo};
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.HolsterState = api;
+})(globalThis);
+</script>
+<script>/* SPDX-License-Identifier: GPL-3.0-only */
+// Reference coordinates: right, back, up (metres). Orthographic views, no perspective.
+// Source skeleton is right, FORWARD, up; convert its world basis below. See FORMAT.md.
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.HolsterGeometry = api;
+})(globalThis, () => {
+  'use strict';
+  const frames = {
+  "pelvis": {
+    "origin": [
+      0,
+      0.0093891,
+      0.968155
+    ],
+    "rotation": [
+      0,
+      0,
+      -1,
+      0.0,
+      1.0,
+      0,
+      1.0,
+      -0.0,
+      0
+    ]
+  },
+  "chest": {
+    "origin": [
+      0,
+      0.0301989,
+      1.2925516
+    ],
+    "rotation": [
+      0,
+      0,
+      -1,
+      -0.1825425,
+      0.983198,
+      0,
+      0.983198,
+      0.1825425,
+      0
+    ]
+  },
+  "right_upper_arm": {
+    "origin": [
+      0.1963387,
+      -0.0426637,
+      1.465648
+    ],
+    "rotation": [
+      0.8800016,
+      0.049624,
+      -0.4723716,
+      -0.0399402,
+      -0.9832735,
+      -0.1777022,
+      -0.4732887,
+      0.1752449,
+      -0.8633002
+    ]
+  },
+  "right_forearm": {
+    "origin": [
+      0.4146253,
+      -0.0525709,
+      1.3482477
+    ],
+    "rotation": [
+      0.844155,
+      0.2535108,
+      -0.4723716,
+      0.1905045,
+      -0.9654688,
+      -0.1777022,
+      -0.5011094,
+      0.0600194,
+      -0.8633002
+    ]
+  },
+  "right_thigh": {
+    "origin": [
+      0.0997215,
+      0.0093892,
+      0.968155
+    ],
+    "rotation": [
+      -0.0072024,
+      -0.0093097,
+      0.9999308,
+      0.0454339,
+      0.998921,
+      0.0096276,
+      -0.9989414,
+      0.0455001,
+      -0.0067716
+    ]
+  },
+  "right_shin": {
+    "origin": [
+      0.0964325,
+      0.0301365,
+      0.5119898
+    ],
+    "rotation": [
+      -0.00533,
+      -0.0104946,
+      0.9999308,
+      -0.1425826,
+      0.9897361,
+      0.0096276,
+      -0.9897686,
+      -0.1425214,
+      -0.0067716
+    ]
+  }
+};
+  const joints = {
+  "head": [
+    0.0,
+    0.0057433,
+    1.6116523
+  ],
+  "neck": [
+    1e-07,
+    -0.0130255,
+    1.5253366
+  ],
+  "right_hand": [
+    0.6332445,
+    -0.0032341,
+    1.2184703
+  ],
+  "right_toe": [0.1168718, 0.1371308, 0.0169413],
+  "right_foot": [
+    0.0942197,
+    -0.0290597,
+    0.101066
+  ]
+};
+  const dot = (a, b) => a.reduce((v, x, i) => v + x * b[i], 0);
+  const norm = v => { const n = Math.hypot(...v); return v.map(x => x / n); };
+  const cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+  const multiply = (r, v) => [0, 1, 2].map(i => dot(r.slice(i*3, i*3+3), v));
+  const transpose = r => [0,3,6,1,4,7,2,5,8].map(i => r[i]);
+  const reflect = p => [-p[0], p[1], p[2]];
+  function opposite(anchor) {
+    return anchor.startsWith('right_') ? anchor.replace('right_', 'left_') : anchor.startsWith('left_') ? anchor.replace('left_', 'right_') : anchor;
+  }
+  // Pouch bone IDs use the torso chain, independently of the holster anchor list.
+  const lowerSpine = {
+    origin: [0, .0323561, 1.0566253],
+    rotation: [0, 0, -1, .0180342, .9998374, 0, .9998375, -.0180342, 0]
+  };
+  const middleSpine = {
+    origin: [0, .0341797, 1.1634306],
+    rotation: [0, 0, -1, -.0293736, .9995685, 0, .9995686, .0293735, 0]
+  };
+  const referenceFrames = {...frames, lowerSpine, middleSpine};
+  for (const [key, f] of Object.entries(referenceFrames)) {
+    // Orthonormalize rounded reference data; transforms remain invertible.
+    const x = norm([f.rotation[0], f.rotation[3], f.rotation[6]]);
+    const z = norm(cross(x, [f.rotation[1], f.rotation[4], f.rotation[7]]));
+    const y = cross(z, x); f.rotation = [0,1,2].flatMap(i => [x[i],y[i],z[i]]);
+    if (key.startsWith('right_')) {
+      frames[opposite(key)] = {origin: reflect(f.origin), rotation: f.rotation.map((v,i) => v * (i < 3 ? -1 : 1) * (i % 3 === 2 ? -1 : 1))};
+    }
+  }
+  // NIF +Y points toward the toes. The UI uses +Y for BACK, so reflect the
+  // world basis AFTER orthonormalizing the source frames. This changes their
+  // determinant, not their inverse (transpose). Never reflect bone-local Y.
+  const toPreview = p => [p[0], -p[1], p[2]];
+  for (const [key, p] of Object.entries(joints)) joints[key] = toPreview(p);
+  for (const [key, f] of Object.entries({...frames, lowerSpine, middleSpine})) {
+    f.origin = toPreview(f.origin);
+    f.rotation = f.rotation.map((v, i) => i >= 3 && i < 6 ? -v : v);
+    joints[key] = f.origin;
+  }
+  for (const key of ['right_hand', 'right_foot', 'right_toe']) joints[opposite(key)] = reflect(joints[key]);
+  // 1.1.8 stores head-following offsets as forward, right, up from the neck.
+  // Set the neutral preview frame after converting the skeleton to right/back/up.
+  frames.head = {origin:[0,joints.neck[1],joints.neck[2]], rotation:[0,1,0,-1,0,0,0,0,1]};
+  const referenceEyeHeight = 1.67;
+  function world(slot, eyeHeight = referenceEyeHeight) {
+    if (slot.anchor === 'auto') {
+      const [forward, right, up] = slot.position;
+      return [right, -forward, eyeHeight + up];
+    }
+    const f = frames[slot.anchor]; if (!f) return null;
+    return multiply(f.rotation, slot.offset).map((v,i) => v + f.origin[i]);
+  }
+  function local(anchor, p) {
+    const f = frames[anchor]; if (!f) throw new Error('Choose an explicit anchor to position a holster.');
+    return multiply(transpose(f.rotation), p.map((v,i) => v - f.origin[i]));
+  }
+  const pouchFrames = [frames.pelvis, lowerSpine, middleSpine, frames.chest];
+  const pouchLabels = ['Pelvis', 'Lower spine', 'Middle spine', 'Upper spine'];
+  const unitsPerMetre = 70;
+  function pouchWorld(pouch) {
+    if (pouch.bone === null) return [pouch.body[1], -pouch.body[0], pouch.body[3]];
+    const frame = pouchFrames[pouch.bone];
+    return multiply(frame.rotation, pouch.offset).map((v, i) => frame.origin[i] + v / unitsPerMetre);
+  }
+  // Preserve the preview centre when moving a legacy pouch to the new slot format.
+  function pouchSpot(pouch, eyeHeight) {
+    const anchor = pouch.bone === null ? 'auto' : pouch.bone === 0 ? 'pelvis' : 'chest';
+    const point = pouchWorld(pouch);
+    return {id:'pouch', anchor, offset:anchor === 'auto' ? [0,0,0] : local(anchor,point),
+      position:[pouch.body[0],pouch.body[1],anchor === 'auto' ? point[2] - (eyeHeight ?? referenceEyeHeight) : -pouch.body[2]], radius:pouch.radius ?? .15};
+  }
+  function pouchLocal(bone, point) {
+    const frame = pouchFrames[bone];
+    return multiply(transpose(frame.rotation), point.map((v,i)=>(v-frame.origin[i])*unitsPerMetre));
+  }
+  // Native orientation records store a row-major matrix. Convert each column
+  // between torso frames, just as we convert a direction without translation.
+  function reanchorPouch(pouch, bone) {
+    if (bone === pouch.bone) return pouch;
+    const point = pouchWorld(pouch);
+    if (bone === null) {
+      const [right, back, up] = point;
+      const eyeHeight = pouch.body[2] + pouch.body[3];
+      const result = {...pouch, body: [-back, right, eyeHeight - up, up], bone: null, offset: null};
+      delete result.rotation;
+      return result;
+    }
+    const next = pouchFrames[bone], inverse = transpose(next.rotation);
+    const offset = pouchLocal(bone, point);
+    // A body-relative pouch has no saved rotation. Start it upright in the
+    // reference body's native right/forward/up basis.
+    const axes = pouch.bone === null ? [[1,0,0],[0,-1,0],[0,0,1]] :
+      [0,1,2].map(c => multiply(pouchFrames[pouch.bone].rotation, [0,1,2].map(r => pouch.rotation[r*3+c])));
+    const rotation = transpose(axes.flatMap(axis => multiply(inverse, axis)));
+    return {...pouch, bone, offset, rotation};
+  }
+  function shiftPouch(pouch, delta) {
+    // Both records describe the same move. Retain calibration differences
+    // between the fallback and the skeleton, including eye vs. floor height.
+    const [right, back, up] = delta;
+    const body = pouch.body.map((v, i) => v + [-back, right, -up, up][i]);
+    let offset = pouch.offset;
+    if (pouch.bone !== null) {
+      const localDelta = multiply(transpose(pouchFrames[pouch.bone].rotation), delta);
+      offset = offset.map((v, i) => v + localDelta[i] * unitsPerMetre);
+    }
+    return {...pouch, body, offset};
+  }
+  // Preserve the hidden dimension when dragging in either orthographic view.
+  function move(slot, view, horizontal, vertical) {
+    if (slot.anchor === 'auto') return slot.offset.slice();
+    const p = world(slot); if (!p) return slot.offset.slice();
+    p[view === 'side' ? 1 : 0] -= horizontal; p[2] += vertical;
+    return local(slot.anchor, p);
+  }
+  function moveSlot(slot, view, horizontal, vertical) {
+    if (slot.anchor !== 'auto') return {...slot, offset: move(slot, view, horizontal, vertical)};
+    const [forward, right, up] = slot.position;
+    return {...slot, position: [forward + (view === 'side' ? horizontal : 0),
+      right - (view === 'front' ? horizontal : 0), up + vertical]};
+  }
+  function mirror(slot, targetId) {
+    if (!Number.isInteger(targetId) || targetId < 1 || targetId > 8 || targetId === slot.id) throw new Error('Choose a different destination slot.');
+    // Bilateral bone frames mirror local Z, NOT local X. Central anchors also use Z laterally.
+    return {...slot, id: targetId, anchor: opposite(slot.anchor), offset: slot.anchor === 'auto' ? [0,0,0] : slot.offset.map((v,i) => i === (slot.anchor === 'head' ? 1 : 2) ? -v : v), position: [slot.position[0],-slot.position[1],slot.position[2]]};
+  }
+  function repairBodyPlacement(slot) {
+    // Explicit recovery for pre-1.4 editor exports. Leave arms and Automatic
+    // untouched. Only move centres behind the reference body's centre plane;
+    // repeating this operation therefore cannot send a repaired slot back.
+    if (!['pelvis','chest','left_thigh','right_thigh','left_shin','right_shin'].includes(slot.anchor)) return slot;
+    const p = world(slot);
+    if (p[1] <= 1e-6) return slot;
+    return {...slot, offset: local(slot.anchor, [p[0], -p[1], p[2]])};
+  }
+  const SCALE = 230;
+  const project = (p, view = 'front') => [220 - p[view === 'side' ? 1 : 0] * SCALE, 490 - p[2] * SCALE];
+  return {frames, joints, pouchWorld, pouchSpot, pouchLocal, shiftPouch, reanchorPouch, pouchFrames, pouchLabels, referenceEyeHeight, world, moveSlot, local, move, mirror, opposite, reflect, repairBodyPlacement, project, SCALE};
+});
+</script>
+<script>/* SPDX-License-Identifier: GPL-3.0-only */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./geometry.js'));
+  else root.HolsterPresets = factory(root.HolsterGeometry);
+})(globalThis, G => {
+  'use strict';
+  // Reference targets: right, back, up in cm. Negative back = forward.
+  // Belt pieces follow a shallow arc around the waist. Torso pockets use chest
+  // or pelvis frames; their offsets put the targets outside the reference body.
+  const frontBelt = {anchor:'pelvis', target:[9.5,-19,100], radius:6, label:'Front belt pouches'};
+  const hip = {anchor:'pelvis', target:[25,-7.5,100], radius:6.5, label:'Hip holsters'};
+  const chest = {anchor:'chest', target:[12,-18.5,135], radius:6.5, label:'Chest pockets'};
+  const lowerChest = {anchor:'chest', target:[10,-18.5,117], radius:6, label:'Lower vest pockets'};
+  const shoulder = {anchor:'chest', target:[22,-16,132], radius:6.5, label:'Underarm holsters'};
+  const thigh = {anchor:'right_thigh', target:[20,-13,80], radius:7, label:'Upper thigh holsters'};
+  const centre = {anchor:'chest', target:[0,-21,117], radius:6, label:'Centre vest pouch', single:true};
+  const forearm = {anchor:'free_forearm', target:[50,-18,129], radius:6, label:'Forearm utility', single:true};
+  const definitions = [
+    {id:'wasteland_rig', pouch:{label:'Side vest pocket', bone:2, cm:[28, -21, 117], radius:7.5}, name:'Wasteland rig', tag:'BELT + VEST', description:'Four belt positions and four vest pockets fill the waist and torso. A gear-style starting layout with no arm-mounted holsters.', note:'Belt pouches sit across the front; hip holsters wrap toward the sides. Vest pockets fill two rows on the torso.', parts:[frontBelt,hip,chest,lowerChest]},
+    {id:'gun_belt', pouch:{label:'Forward hip pouch', bone:0, cm:[27, -26, 99], radius:7.5}, name:'Gun belt', tag:'WAIST ONLY', description:'Two front pouches and a holster on each hip, arranged at one belt height.', note:'A compact belt layout. Use the side view to see the front pouches and hip holsters wrapping around the waist.', parts:[frontBelt,hip]},
+    {id:'chest_rig', pouch:{label:'Lower chest pocket', bone:2, cm:[11, -24, 117], radius:7.5}, name:'Chest rig', tag:'CHEST + BELT', description:'A pair of chest pockets above a four-position belt. All six slots follow the torso and waist.', note:'Leaves the arms free and uses distinct chest, front-belt and hip locations.', parts:[frontBelt,hip,chest]},
+    {id:'travel_vest', pouch:{label:'Side belt pouch', bone:0, cm:[26, -14, 100], radius:7.5}, name:'Travel vest', tag:'TORSO POCKETS', description:'Four vest pockets across the chest and abdomen, with two front-belt pouches below.', note:'A pocket-style layout without side hip holsters. Check lower vest and belt reach in VR.', parts:[frontBelt,chest,lowerChest]},
+    {id:'shoulder_rig', pouch:{label:'Front vest pouch', bone:2, cm:[10, -22, 116], radius:7.5}, name:'Shoulder rig', tag:'UNDERARM + BELT', description:'Two underarm holsters carried by the chest frame, plus the four-position belt.', note:'Reach across to the underarm targets. They follow the torso rather than moving with the upper arms.', parts:[frontBelt,hip,shoulder]},
+    {id:'field_rig', pouch:{label:'Lower vest pouch', bone:1, cm:[12, -22, 117], radius:7.5}, name:'Field rig', tag:'BELT + CHEST + THIGHS', description:'Four belt positions, two chest pockets and one upper-thigh holster on each leg.', note:'The thigh holsters sit below the belt. There is only one target on each leg.', parts:[frontBelt,hip,chest,thigh]},
+    {id:'utility_rig', pouch:{label:'Side vest pocket', bone:2, cm:[27, -21, 116], radius:7.5}, name:'Utility rig', tag:'BELT + VEST + UTILITY', description:'Four belt positions, two chest pockets, a centre vest pouch and one forearm utility target.', note:'The forearm target always goes opposite your selected Pip-Boy arm. Right is reserved by default, leaving the left forearm available.', parts:[frontBelt,hip,chest,centre,forearm]}
+  ];
+  function get(id) {
+    const preset=definitions.find(p=>p.id===id);
+    if(!preset)throw new Error('Unknown preset layout.');
+    return preset;
+  }
+  function checkPipBoy(side) {
+    if(!['right','left'].includes(side))throw new Error('Choose the arm carrying your Pip-Boy.');
+  }
+  function list(pipBoySide='right') {
+    checkPipBoy(pipBoySide);
+    return definitions.map(p=>{
+      let nextId=1;
+      const rows=p.parts.map(part=>{
+        const ids=part.single?[nextId++]:[nextId++,nextId++];
+        const label=part.anchor==='free_forearm'?`${pipBoySide==='right'?'Left':'Right'} forearm utility`:part.label;
+        return {ids,label,radius:part.radius};
+      });
+      return {id:p.id,name:p.name,tag:p.tag,description:p.description,note:p.note,count:nextId-1,rows,pouchLabel:p.pouch.label,usesForearm:p.parts.some(part=>part.anchor==='free_forearm')};
+    });
+  }
+  function slots(id,side='right',forwardCm=0,pipBoySide='right') {
+    if(!['right','left'].includes(side))throw new Error('Slot order must be right or left.');
+    if(![0,5,10].includes(forwardCm))throw new Error('Choose 0, 5 or 10 cm of extra forward reach.');
+    checkPipBoy(pipBoySide);
+    let nextId=1;
+    return get(id).parts.flatMap(part=>{
+      const point=part.target.map(v=>v/100);point[1]-=forwardCm/100;
+      let anchor=part.anchor;
+      if(anchor==='free_forearm') {
+        anchor=pipBoySide==='right'?'left_forearm':'right_forearm';
+        if(anchor==='left_forearm')point[0]*=-1;
+      }
+      const first={id:nextId++,anchor,offset:G.local(anchor,point),radius:part.radius/100,enabled:true,position:[0,0,0]};
+      if(part.single)return [first];
+      const second=G.mirror(first,nextId++);
+      if(side==='left')[first.id,second.id]=[second.id,first.id];
+      return [first,second];
+    }).sort((a,b)=>a.id-b.id);
+  }
+  function ammoPouch(id, forwardCm=0, side='left', previous=null, eyeHeight=null) {
+    if (!['left','right'].includes(side) || ![0,5,10].includes(forwardCm)) throw new Error('Invalid ammo pouch preset options.');
+    const {cm, bone, radius} = get(id).pouch;
+    const [right, back, height] = [cm[0]*(side==='left'?-1:1), cm[1]-forwardCm, cm[2]].map(v=>v/100);
+    const eyes = eyeHeight ?? (previous ? previous.body[2] + previous.body[3] : G.referenceEyeHeight);
+    const body = [-back, right, eyes-height, height];
+    const base = previous ?? {body, bone:null, offset:null, radius:null};
+    const anchored = G.reanchorPouch(base, bone);
+    return {...anchored, body, offset:G.pouchLocal(bone,[right,back,height]), radius:radius/100};
+  }
+  function apply(model,id,side='right',forwardCm=0,pipBoySide='right',options={}) {
+    const placements=slots(id,side,forwardCm,pipBoySide),next=JSON.parse(JSON.stringify(model));
+    // Slots outside the chosen layout are disabled without erasing their placement.
+    next.slots.forEach(s=>{s.enabled=false;});
+    for(const placement of next.slots.length ? placements : []) {
+      const target=next.slots[placement.id-1],position=target.position;
+      Object.assign(target,placement,{position});
+    }
+    if (options.includePouch !== false) {
+      const pouch = ammoPouch(id, forwardCm, options.pouchSide, model.pouch, options.eyeHeight);
+      if (next.spots) next.spots.pouch = G.pouchSpot(pouch,options.eyeHeight);
+      else next.pouch = pouch;
+    }
+    return next;
+  }
+  function metrics(placements, pouch=null) {
+    const volumes = placements.map(s => ({point:G.world(s), radius:s.radius}));
+    if (pouch) volumes.push({point:G.pouchWorld(pouch), radius:pouch.radius});
+    let gap=Infinity;
+    for(let i=0;i<volumes.length;i++)for(let j=0;j<i;j++) {
+      const a=volumes[i].point,b=volumes[j].point;
+      gap=Math.min(gap,Math.hypot(...a.map((v,k)=>v-b[k]))-volumes[i].radius-volumes[j].radius);
+    }
+    return {gap,minRadius:Math.min(...volumes.map(s=>s.radius)),maxRadius:Math.max(...volumes.map(s=>s.radius))};
+  }
+  return {list,slots,ammoPouch,apply,metrics};
+});
+</script>
+<script>/* SPDX-License-Identifier: GPL-3.0-only */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./geometry.js'));
+  else root.HolsterOrbit = factory(root.HolsterGeometry);
+})(globalThis, G => {
+  'use strict';
+  const axes = [
+    {label:'R', name:'right', vector:[1,0,0]},
+    {label:'F', name:'forward', vector:[0,-1,0]},
+    {label:'U', name:'up', vector:[0,0,1]}
+  ];
+  const add = (a,b) => a.map((v,i)=>v+b[i]);
+  const sub = (a,b) => a.map((v,i)=>v-b[i]);
+  const times = (v,f) => v.map(x=>x*f);
+  const dot = (a,b) => a.reduce((sum,v,i)=>sum+v*b[i],0);
+  const unit = v => times(v,1/(Math.hypot(...v)||1));
+  const cross = (a,b) => [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  function camera(yaw=.62,pitch=.22) {
+    pitch = Math.max(-1.25,Math.min(1.25,pitch));
+    const c=Math.cos(yaw), s=Math.sin(yaw), h=Math.cos(pitch), v=Math.sin(pitch);
+    return {yaw,pitch,right:[-c,-s,0],up:[-s*v,c*v,h],depth:[s*h,-c*h,v]};
+  }
+  function project(p,cam) {
+    const centered=[p[0],p[1],p[2]-.95];
+    return [220+G.SCALE*dot(centered,cam.right),490-G.SCALE*(.95+dot(centered,cam.up))];
+  }
+  // Project a pointer movement onto one world axis, independently of viewing angle.
+  function axisDelta(axis,dx,dy,cam) {
+    const x=dot(axis,cam.right), y=-dot(axis,cam.up), len2=x*x+y*y;
+    if (len2 < .035) return [0,0,0];
+    return times(axis,(dx*x+dy*y)/(G.SCALE*len2));
+  }
+  function planeDelta(dx,dy,cam) {
+    return times(add(times(cam.right,dx),times(cam.up,-dy)),1/G.SCALE);
+  }
+  // Rotate a bone from its standing direction to its seated direction. Applying
+  // the inverse to a drag keeps the file's offset in the original bone frame.
+  function seatTransforms() {
+    const j=G.joints, transforms={};
+    function bone(start,end,direction,origin) {
+      const span=sub(j[end],j[start]), from=unit(span), to=unit(direction);
+      const axis=cross(from,to), divisor=1+dot(from,to);
+      function rotate(v,inverse=false) {
+        const first=cross(axis,v);
+        return add(add(v,times(first,inverse?-1:1)),times(cross(axis,first),1/divisor));
+      }
+      transforms[start]={origin,rest:j[start],rotate};
+      return add(origin,times(to,Math.hypot(...span)));
+    }
+    // Solve upward from a level foot so the sole keeps its original floor height.
+    const thigh=[.13,-1,-.095], shin=[.035,-.085,-1];
+    const legDrop=(name,end,direction)=>Math.hypot(...sub(j['right_'+end],j['right_'+name]))*unit(direction)[2];
+    const hipZ=j.right_foot[2]-legDrop('thigh','shin',thigh)-legDrop('shin','foot',shin);
+    const lower=[0,0,hipZ-j.pelvis[2]], identity=v=>v;
+    transforms.torso={origin:add(j.pelvis,lower),rest:j.pelvis,rotate:identity};
+    for(const [side,sign] of [['right',1],['left',-1]]) {
+      const key=name=>side+'_'+name;
+      const direction=([x,y,z])=>[sign*x,y,z];
+      const thighAt=add(j[key('thigh')],lower);
+      const knee=bone(key('thigh'),key('shin'),direction(thigh),thighAt);
+      const ankle=bone(key('shin'),key('foot'),direction(shin),knee);
+      transforms[key('foot')]={origin:ankle,rest:j[key('foot')],rotate:identity};
+      const shoulder=add(j[key('upper_arm')],lower);
+      const elbow=bone(key('upper_arm'),key('forearm'),direction([.30,.06,-1]),shoulder);
+      bone(key('forearm'),key('hand'),direction([-.13,-1,.04]),elbow);
+    }
+    return transforms;
+  }
+  const seated=seatTransforms();
+  function seatPoint(point,anchor) {
+    const t=seated[anchor] || seated.torso;
+    return add(t.origin,t.rotate(sub(point,t.rest)));
+  }
+  function equipmentWorld(row,isPouch,pose,eyeHeight=G.referenceEyeHeight) {
+    if(pose==='seated') {
+      // The reference figure has a known seated eye height. Use below-eye
+      // offsets directly, including for files calibrated while already seated.
+      if(isPouch && row.bone===null)
+        return seatPoint([row.body[1],-row.body[0],G.referenceEyeHeight-row.body[2]]);
+      if(!isPouch) return seatPoint(G.world(row),row.anchor);
+      return seatPoint(G.pouchWorld(row));
+    }
+    return isPouch ? G.pouchWorld(row) : G.world(row,eyeHeight);
+  }
+  function move(row,isPouch,delta,pose) {
+    if(pose==='seated' && !isPouch && seated[row.anchor]) delta=seated[row.anchor].rotate(delta,true);
+    if (isPouch) return G.shiftPouch(row,delta);
+    if (row.anchor==='auto') {
+      const [forward,right,up]=row.position;
+      return {...row, position:[forward-delta[1],right+delta[0],up+delta[2]]};
+    }
+    return {...row, offset:G.local(row.anchor,add(G.world(row),delta))};
+  }
+
+  // Build the reference skeleton once. All geometry is in the same metre-space
+  // as the holsters. Closed rings give the bones volume from every camera angle.
+  function skeleton(pose) {
+    const faces=[], j=G.joints;
+    let anchor='torso';
+    function shell(rings, tone=1) {
+      if(pose==='seated') rings=rings.map(ring=>ring.map(p=>seatPoint(p,anchor)));
+      const count=rings[0].length;
+      for (let r=1;r<rings.length;r++) for(let i=0;i<count;i++) {
+        const k=(i+1)%count;
+        const points=[rings[r-1][i],rings[r-1][k],rings[r][k],rings[r][i]];
+        const centre=times(points.reduce(add),.25);
+        const normal=unit(cross(sub(points[1],points[0]),sub(points[3],points[0])));
+        if (Math.hypot(...normal)>.5) faces.push({points,centre,normal,tone});
+      }
+    }
+    function bone(a,b,radius) {
+      const length=sub(b,a), axis=unit(length);
+      const u=unit(cross(Math.abs(axis[2])>.9?[0,1,0]:[0,0,1],axis)), v=cross(axis,u);
+      const rings=[[0,.22],[.09,1],[.45,.60],[.86,.76],[.97,1],[1,.18]].map(([h,r]) =>
+        Array.from({length:6},(_,i)=>{
+          const t=2*Math.PI*i/6;
+          return add(add(a,times(length,h)),times(add(times(u,Math.cos(t)),times(v,Math.sin(t))),r*radius));
+        }));
+      shell(rings);
+    }
+    function oval(centre,dimensions,tone=1) {
+      shell([-.99,-.72,-.28,.28,.72,.99].map(h=>Array.from({length:12},(_,i)=>{
+        const t=2*Math.PI*i/12, r=Math.sqrt(1-h*h);
+        return add(centre,[dimensions[0]*r*Math.cos(t),dimensions[1]*r*Math.sin(t),dimensions[2]*h]);
+      })),tone);
+    }
+    const skull=add(j.head,[0,0,.055]);
+    oval(skull,[.082,.097,.105]);
+    oval(add(skull,[0,-.04,-.073]),[.064,.064,.045]);
+    bone(add(skull,[0,-.075,.012]),add(skull,[0,-.108,-.038]),.017);
+    bone(j.pelvis,j.neck,.031);
+    for (let i=0;i<11;i++) {
+      const vertebra=add(j.pelvis,times(sub(j.neck,j.pelvis),i/11));
+      oval(vertebra,[.035,.033,.016]);
+    }
+    bone(j.neck,j.head,.034);
+    for(const [side,sign] of [['right',1],['left',-1]]) {
+      const at=k=>j[side+'_'+k];
+      oval(add(skull,[sign*.037,-.080,.001]),[.024,.014,.020],.24);
+      bone(add(skull,[sign*.014,-.094,.024]),add(skull,[sign*.061,-.063,.022]),.012);
+      oval(add(j.pelvis,[sign*.071,0,0]),[.096,.091,.070]);
+      bone(j.neck,at('upper_arm'),.025);
+      anchor=side+'_upper_arm';
+      bone(at('upper_arm'),at('forearm'),.036);
+      anchor=side+'_forearm';
+      bone(at('forearm'),at('hand'),.024);
+      bone(add(at('forearm'),[0,.015,-.008]),add(at('hand'),[0,.022,0]),.015);
+      oval(at('hand'),[.045,.027,.031]);
+      for(let i=0;i<4;i++) {
+        const knuckle=add(at('hand'),[sign*.027,(i-1.5)*.014,-.008]);
+        const tip=add(knuckle,[sign*(.039-.006*Math.abs(i-1)),(i-1.5)*.004,-.020]);
+        bone(knuckle,tip,.007);
+      }
+      anchor=side+'_thigh';
+      bone(at('thigh'),at('shin'),.049);
+      anchor=side+'_shin';
+      bone(at('shin'),at('foot'),.034);
+      anchor=side+'_foot';
+      bone(at('foot'),at('toe'),.037);
+      for(const [name,r] of [['upper_arm',.041],['forearm',.029],['thigh',.049],['shin',.043]]) {
+        anchor=side+'_'+name; oval(at(name),[r,r,r]);
+      }
+      anchor='torso';
+      // Ribs wrap from the spine to the sternum. Each arc is visible when orbited.
+      for(let i=0;i<6;i++) {
+        const z=j.chest[2]-.075+i*.036, width=.138+.033*Math.sin(i*Math.PI/6);
+        const arc=[[0,.038,z],[sign*.62*width,.062,z+.015],[sign*width,0,z],
+          [sign*.78*width,-.081,z-.023],[sign*.10,-.106,z-.028],[0,-.099,z-.008]];
+        for(let k=1;k<arc.length;k++) bone(arc[k-1],arc[k],.011);
+      }
+    }
+    return faces;
+  }
+  const skeletons=new Map();
+  function shadedFaces(cam,pose='standing') {
+    if(!skeletons.has(pose)) skeletons.set(pose,skeleton(pose));
+    const faces=skeletons.get(pose);
+    const light=unit(add(cam.depth,add(times(cam.right,-.55),times(cam.up,.75))));
+    return faces.filter(f=>dot(f.normal,cam.depth)>0).sort((a,b)=>dot(a.centre,cam.depth)-dot(b.centre,cam.depth)).map(f=>{
+      const shade=Math.round((23+Math.max(0,dot(f.normal,light))*54)*f.tone);
+      return {shade, path:'M'+f.points.map(p=>project(p,cam).map(v=>v.toFixed(2)).join(' ')).join('L')+'Z'};
+    });
+  }
+  // Each part is a series of elliptical cross-sections in the skeleton's metre space.
+  // The outside of their combined projection stays continuous across joints.
+  const buildRange = {minKg:45, referenceKg:75, maxKg:180};
+  function bodySections(weightKg,pose) {
+    // Model a change in cross-section at a fixed skeleton height. These are
+    // illustrative regional proportions, not an anthropometric prediction.
+    const size = Math.sqrt(weightKg/buildRange.referenceKg)-1;
+    const change = size<0 ? size*.68 : size;
+    const j=G.joints, parts=[];
+    let anchor='torso';
+    const circle=Array.from({length:24},(_,i)=>{
+      const a=2*Math.PI*i/24;
+      return [Math.cos(a),Math.sin(a)];
+    });
+    function sections(rows,u,v) {
+      const rings=rows.map(([centre,ru,rv])=>circle.map(([c,s])=>{
+        const point=add(centre,add(times(u,ru*c),times(v,rv*s)));
+        return pose==='seated' ? seatPoint(point,anchor) : point;
+      }));
+      const transform=pose==='seated' && (seated[anchor] || seated.torso);
+      if(transform) { u=transform.rotate(u); v=transform.rotate(v); }
+      parts.push({rings,u,v});
+    }
+    function upright(origin,rows) {
+      sections(rows.map(([z,back,width,depth,fullness=0])=>{
+        const gain=change*fullness;
+        const depthDelta=depth*gain*1.16;
+        return [add(origin,[0,back-depthDelta*.35,z]),width*(1+gain),depth+depthDelta];
+      }),[1,0,0],[0,1,0]);
+    }
+    function limb(a,b,rows) {
+      const span=sub(b,a), axis=unit(span);
+      const back=unit(sub([0,1,0],times(axis,axis[1])));
+      const across=cross(axis,back);
+      sections(rows.map(([t,depth,width,fullness=0])=>{
+        const scale=1+change*fullness;
+        return [add(a,times(span,t)),depth*scale,width*scale];
+      }),back,across);
+    }
+    upright(j.pelvis,[
+      [-.11,.008,.08,.066,.50],[-.065,.017,.147,.106,.85],[.005,.020,.177,.124,1.05],
+      [.085,.012,.159,.115,1.38],[.15,.006,.15,.108,1.55],[.23,0,.17,.12,1.25],
+      [.34,-.002,.195,.132,.82],[.43,.010,.208,.12,.53],[.49,.027,.189,.09,.34],[.55,.023,.063,.062,.30]
+    ]);
+    upright(j.neck,[[-.041,.001,.073,.070,.35],[.012,0,.058,.056,.30],[.088,-.007,.056,.060,.16]]);
+    upright(j.head,[
+      [-.041,-.043,.037,.051],[-.012,-.029,.066,.078],[.023,-.012,.084,.093],
+      [.069,0,.092,.104],[.114,.005,.088,.099],[.15,.009,.065,.077],[.166,.01,.028,.033]
+    ]);
+    upright(j.head,[[.014,-.093,.014,.020],[.030,-.103,.017,.024],[.065,-.094,.010,.012]]);
+    for(const [side,sign] of [['right',1],['left',-1]]) {
+      const at=name=>j[side+'_'+name];
+      anchor=side+'_upper_arm';
+      limb(at('upper_arm'),at('forearm'),[
+        [-.19,.045,.049,.33],[.04,.073,.072,.49],[.32,.063,.060,.76],[.59,.052,.054,.75],[.90,.043,.042,.43],[1.06,.039,.04,.22]
+      ]);
+      anchor=side+'_forearm';
+      limb(at('forearm'),at('hand'),[
+        [-.09,.04,.04,.22],[.12,.05,.047,.43],[.36,.047,.045,.48],[.69,.034,.034,.32],[1.02,.027,.026,.12]
+      ]);
+      const hand=at('hand');
+      limb(hand,add(hand,[sign*.083,-.006,-.032]),[
+        [-.18,.025,.025],[.24,.041,.027],[.55,.038,.024],[.90,.029,.018],[1.03,.013,.012]
+      ]);
+      limb(add(hand,[sign*.009,-.025,0]),add(hand,[sign*.052,-.055,-.023]),[
+        [0,.019,.016],[.51,.016,.014],[1,.009,.010]
+      ]);
+      anchor=side+'_thigh';
+      limb(at('thigh'),at('shin'),[
+        [-.10,.079,.076,.72],[.09,.112,.097,1.03],[.31,.104,.089,.95],[.61,.083,.072,.82],[.83,.063,.056,.54],[1.05,.056,.055,.36]
+      ]);
+      anchor=side+'_shin';
+      limb(at('shin'),at('foot'),[
+        [-.08,.050,.052,.36],[.12,.060,.055,.43],[.32,.070,.057,.60],[.50,.060,.051,.49],[.76,.038,.035,.29],[1.04,.034,.032,.14]
+      ]);
+      anchor=side+'_foot';
+      const ankle=at('foot'), toe=at('toe');
+      const sole=[(ankle[0]+toe[0])/2,(ankle[1]+toe[1])/2,0];
+      upright(sole,[[.004,0,.047,.113],[.021,-.002,.052,.124],[.043,.002,.050,.118],
+        [.067,.024,.043,.089],[.092,.050,.035,.051],[.114,.065,.030,.033]]);
+    }
+    return parts;
+  }
+  let skin, cachedWeight, cachedPose;
+  function convexOutline(points) {
+    const sorted=points.sort((a,b)=>a[0]-b[0] || a[1]-b[1]);
+    function chain(sequence) {
+      const hull=[];
+      for(const p of sequence) {
+        while(hull.length>=2) {
+          const a=hull[hull.length-2], b=hull[hull.length-1];
+          if((b[0]-a[0])*(p[1]-a[1])>(b[1]-a[1])*(p[0]-a[0])) break;
+          hull.pop();
+        }
+        hull.push(p);
+      }
+      hull.pop();
+      return hull;
+    }
+    const lower=chain(sorted);
+    return lower.concat(chain(sorted.reverse()));
+  }
+  function skinFor(weightKg,pose) {
+    if(!Number.isFinite(weightKg) || weightKg<buildRange.minKg || weightKg>buildRange.maxKg)
+      throw new RangeError('Body weight outside the reference range.');
+    if(weightKg!==cachedWeight || pose!==cachedPose) {
+      skin=bodySections(weightKg,pose);
+      cachedPose=pose;
+      cachedWeight=weightKg;
+    }
+    return skin;
+  }
+  function skinPath(cam,weightKg=buildRange.referenceKg,pose='standing') {
+    const polygons=[];
+    for(const {rings} of skinFor(weightKg,pose)) {
+      let last=null;
+      for(const ring of rings) {
+        const current=ring.map(p=>project(p,cam));
+        if(last) {
+          const hull=convexOutline(last.concat(current));
+          polygons.push('M'+hull.map(([x,y])=>x.toFixed(2)+' '+y.toFixed(2)).join('L')+'Z');
+        }
+        last=current;
+      }
+    }
+    return polygons.join('');
+  }
+  // The outline is a union of convex volumes between adjacent skin rings.
+  // Slice each volume in its own ring planes, where a sphere cuts a circle.
+  // A side of either end polygon supplies a supporting plane for the volume.
+  function sectionPlanes(a,b) {
+    const planes=[];
+    for(const ring of [a,b]) for(let i=0;i<ring.length;i++) {
+      const p=ring[i], q=ring[(i+1)%ring.length];
+      const nx=q[1]-p[1], ny=p[0]-q[0];
+      const support=r=>Math.max(...r.map(([x,y])=>nx*x+ny*y));
+      const start=support(a);
+      planes.push({nx,ny,start,change:support(b)-start});
+    }
+    return planes;
+  }
+  function collisionSections(part) {
+    const {u,v,rings}=part, normal=cross(u,v);
+    const flat=rings.map(ring=>ring.map(p=>[dot(u,p),dot(v,p)]));
+    const sections=[];
+    for(let i=1;i<rings.length;i++) {
+      const a=flat[i-1], b=flat[i], points=a.concat(b);
+      const xs=points.map(p=>p[0]), ys=points.map(p=>p[1]);
+      sections.push({a,b,z0:dot(normal,rings[i-1][0]),z1:dot(normal,rings[i][0]),
+        minX:Math.min(...xs),maxX:Math.max(...xs),minY:Math.min(...ys),maxY:Math.max(...ys)});
+    }
+    return {normal,sections};
+  }
+  function clipDisk(polygon,{nx,ny,start,change},fraction) {
+    const limit=start+fraction*change, clipped=[];
+    let a=polygon[polygon.length-1], da=nx*a[0]+ny*a[1]-limit;
+    for(const b of polygon) {
+      const db=nx*b[0]+ny*b[1]-limit;
+      if((da<=0)!==(db<=0)){
+        const t=da/(da-db);
+        clipped.push([a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])]);
+      }
+      if(db<=0) clipped.push(b);
+      a=b; da=db;
+    }
+    return clipped;
+  }
+  const diskEdge=Array.from({length:40},(_,i)=>[Math.cos(i*Math.PI/20),Math.sin(i*Math.PI/20)]);
+  // Without a camera, stop at the first clipped disk with nonzero area.
+  // Fitting and drawing therefore check the same body volume.
+  function skinIntersection(centre,radius,cam,weightKg,pose) {
+    if(!(radius>0) || !Number.isFinite(radius) || !centre.every(Number.isFinite)) return '';
+    const paths=[];
+    for(const part of skinFor(weightKg,pose)) {
+      const {normal,sections}=part.collision ??= collisionSections(part);
+      const cx=dot(part.u,centre), cy=dot(part.v,centre), cz=dot(normal,centre);
+      for(const segment of sections) {
+        const {minX,maxX,minY,maxY,z0,z1}=segment;
+        const dx=Math.max(minX-cx,0,cx-maxX), dy=Math.max(minY-cy,0,cy-maxY);
+        const dz=Math.max(z0-cz,0,cz-z1);
+        if(dx*dx+dy*dy+dz*dz>=radius*radius) continue;
+        const planes=segment.planes ??= sectionPlanes(segment.a,segment.b);
+        const low=Math.max(z0,cz-radius), high=Math.min(z1,cz+radius);
+        if(high<=low) continue;
+        const angle=z=>Math.asin(Math.max(-1,Math.min(1,(z-cz)/radius)));
+        const angle0=angle(low), angle1=angle(high);
+        const steps=Math.max(2,Math.ceil((angle1-angle0)*24/Math.PI));
+        const points=[];
+        for(let i=0;i<=steps;i++) {
+          const t=angle0+(angle1-angle0)*i/steps;
+          const z=i===0 ? low : i===steps ? high : cz+radius*Math.sin(t);
+          const r=radius*Math.cos(t);
+          let disk=diskEdge.map(([x,y])=>[cx+r*x,cy+r*y]);
+          for(const plane of planes) {
+            disk=clipDisk(disk,plane,(z-z0)/(z1-z0));
+            if(!disk.length) break;
+          }
+          if(!cam) {
+            if(disk.length>=3 && Math.abs(disk.reduce((area,a,k)=>{
+              const b=disk[(k+1)%disk.length];
+              return area+a[0]*b[1]-a[1]*b[0];
+            },0))>1e-14) return true;
+            continue;
+          }
+          for(const [x,y] of disk) {
+            const point=normal.map((n,k)=>part.u[k]*x+part.v[k]*y+n*z);
+            points.push(project(point,cam));
+          }
+        }
+        if(points.length<3) continue;
+        const hull=convexOutline(points);
+        if(hull.length>=3) paths.push('M'+hull.map(p=>p.map(v=>v.toFixed(2)).join(' ')).join('L')+'Z');
+      }
+    }
+    return cam ? paths.join('') : false;
+  }
+  function overlapPath(centre,radius,cam,weightKg=buildRange.referenceKg,pose='standing') {
+    return skinIntersection(centre,radius,cam,weightKg,pose);
+  }
+
+  const limbEnds={upper_arm:'forearm',forearm:'hand',thigh:'shin',shin:'foot'};
+  function fitAxis(centre,anchor,pose) {
+    const joint=(name,bone)=>pose==='seated' ? seatPoint(G.joints[name],bone) : G.joints[name];
+    const torso=joint(anchor==='chest'?'chest':'pelvis','pelvis');
+    let axis=[0,0,1], radial=[centre[0],centre[1]-torso[1],0], fallback=[0,-1,0];
+    let nearest=Math.hypot(...sub(centre,[0,torso[1],Math.max(torso[2],Math.min(centre[2],joint('neck','chest')[2]))]));
+    for(const side of ['left','right']) for(const [bone,end] of Object.entries(limbEnds)) {
+      const name=side+'_'+bone;
+      if(anchor!==name && anchor!=='auto') continue;
+      const start=joint(name,name), span=sub(joint(side+'_'+end,name),start);
+      const offset=sub(centre,start), fraction=dot(offset,span)/dot(span,span);
+      const distance=Math.hypot(...sub(offset,times(span,Math.max(0,Math.min(1,fraction)))));
+      if(anchor==='auto' && distance>=nearest) continue;
+      nearest=distance;
+      axis=unit(span);
+      radial=sub(offset,times(span,fraction));
+      const lateral=[side==='left'?-1:1,0,0];
+      fallback=sub(lateral,times(axis,dot(lateral,axis)));
+    }
+    const reach=Math.hypot(...radial);
+    return {axis,outward:unit(reach<.003 ? fallback : radial),reach};
+  }
+  function skinExtent(skin,dir) {
+    let min=Infinity, max=-Infinity;
+    for(const part of skin) for(const ring of part.rings) for(const vertex of ring) {
+      const t=dot(vertex,dir); min=Math.min(min,t); max=Math.max(max,t);
+    }
+    return {min,max};
+  }
+  function clearBoundary(blocked,clear,inside) {
+    for(let i=0;i<10;i++) {
+      const mid=(clear+inside)/2;
+      if(blocked(mid)) inside=mid; else clear=mid;
+    }
+    return clear;
+  }
+  function inwardFit(centre,outward,reach,skin,padded,step,hits) {
+    // March toward the anchor and stop at the first surface. World-space ray
+    // coordinates bound the search to the skin even for distant imported slots.
+    const along=dot(centre,outward), base=sub(centre,times(outward,along));
+    const point=t=>add(base,times(outward,t));
+    const blocked=t=>hits(point(t),padded);
+    const bounds=skinExtent(skin,outward);
+    let end=Math.max(along-reach,bounds.min-padded);
+    if(centre[0]*outward[0]>0) end=Math.max(end,along-centre[0]/outward[0]);
+    let clear=Math.min(along,bounds.max+padded+step);
+    while(clear>end) {
+      const probe=Math.max(end,clear-step);
+      if(blocked(probe)) return point(clearBoundary(blocked,clear,probe));
+      clear=probe;
+    }
+    return null;
+  }
+  function adaptPlacement(row,isPouch,weightKg,pose,eyeHeight) {
+    if(!row || !(row.radius>0)) return row;
+    const centre=equipmentWorld(row,isPouch,pose,eyeHeight), radius=row.radius;
+    const hits=(p,r)=>skinIntersection(p,r,null,weightKg,pose);
+    const step=Math.max(.012,radius/6), padded=radius*1.006+.002;
+    const skin=skinFor(weightKg,pose);
+    const anchor=isPouch?'pelvis':row.anchor;
+    if(!hits(centre,radius)) {
+      // A half-millimetre contact band avoids creeping on repeated clicks and
+      // absorbs rounding when a fitted placement is exported and loaded again.
+      if(hits(centre,padded+.0005)) return row;
+      // Automatic slots store an eye-relative height. Keep it when closing
+      // a gap, then try the nearest limb if that horizontal ray misses the skin.
+      for(const candidate of anchor==='auto' ? ['pelvis','auto'] : [anchor]) {
+        const {outward,reach}=fitAxis(centre,candidate,pose);
+        const target=inwardFit(centre,outward,reach,skin,padded,step,hits);
+        if(!target) continue;
+        const fitted=move(row,isPouch,sub(target,centre),pose);
+        const actual=equipmentWorld(fitted,isPouch,pose,eyeHeight);
+        if(Math.hypot(...sub(actual,target))<.0005 && !hits(actual,radius)) return fitted;
+      }
+      return row;
+    }
+    const {axis,outward}=fitAxis(centre,anchor,pose);
+    // Search across the bone, retaining the position along it (belt height for
+    // the torso). Try nearby directions if there is another limb in the way.
+    const tangent=times(cross(axis,outward),centre[0]<0?-1:1);
+    let best=null, bestScore=Infinity;
+    for(const degrees of [0,30,-30,60,-60,90,-90]) {
+      const angle=degrees*Math.PI/180;
+      const dir=add(times(outward,Math.cos(angle)),times(tangent,Math.sin(angle)));
+      const point=d=>add(centre,times(dir,d));
+      // The extremal skin vertex bounds the search even for imported radii.
+      const limit=Math.max(0,skinExtent(skin,dir).max-dot(centre,dir))+padded+step;
+      const blocked=d=>hits(point(d),padded);
+      const penalty=1+.25*(1-Math.cos(angle));
+      let low=0, high=step;
+      while(low<limit && low*penalty<bestScore) {
+        if(!blocked(high)) {
+          high=clearBoundary(blocked,high,low);
+          // Keep a side-mounted placement on its own side of the body.
+          if(centre[0]*point(high)[0]>=0 && high*penalty<bestScore) {
+            bestScore=high*penalty; best=times(dir,high);
+          }
+          break;
+        }
+        low=high; high+=step;
+      }
+    }
+    return best ? move(row,isPouch,best,pose) : row;
+  }
+  function chairPath(cam) {
+    const lines=[];
+    function cushion(top,bottom) {
+      lines.push([...top,top[0]],[...bottom,bottom[0]]);
+      for(let i=0;i<top.length;i+=2) lines.push([bottom[i],top[i]]);
+    }
+    const rim=[[-.195,-.37],[.195,-.37],[.245,-.32],[.245,.12],
+      [.20,.17],[-.20,.17],[-.245,.12],[-.245,-.32]];
+    const seatZ=seated.torso.origin[2]-.098;
+    cushion(rim.map(([x,y])=>[x,y,seatZ]),rim.map(([x,y])=>[x,y,seatZ-.042]));
+    const back=[[-.175,.04],[.175,.04],[.21,.09],[.21,.44],
+      [.17,.49],[-.17,.49],[-.21,.44],[-.21,.09]];
+    const pad=depth=>back.map(([x,h])=>[x,.14+h*.16+depth,seatZ+h]);
+    cushion(pad(0),pad(.03));
+    for(const sign of [-1,1]) {
+      const x=sign*.274;
+      lines.push([[sign*.22,.026,seatZ-.02],[x,.026,seatZ+.207]]);
+      const arm=[[x,-.19,seatZ+.215],[x,.08,seatZ+.215],[x,.08,seatZ+.196],[x,-.19,seatZ+.196]];
+      lines.push([...arm,arm[0]]);
+    }
+    lines.push([[0,0,.10],[0,0,seatZ-.042]]);
+    for(let i=0;i<5;i++){
+      const a=i*Math.PI*2/5, x=.28*Math.cos(a), y=.28*Math.sin(a);
+      lines.push([[0,0,.10],[x,y,.050],[x,y,.031]]);
+      const wheel=Array.from({length:13},(_,k)=>{
+        const t=k*Math.PI/6;
+        return [x+.026*Math.cos(t)*Math.cos(a),y+.026*Math.cos(t)*Math.sin(a),.027+.026*Math.sin(t)];
+      });
+      lines.push(wheel);
+    }
+    return lines.map(line=>'M'+line.map(p=>project(p,cam).map(v=>v.toFixed(2)).join(' ')).join('L')).join('');
+  }
+  return {axes,camera,project,axisDelta,planeDelta,move,seatPoint,equipmentWorld,chairPath,shadedFaces,skinPath,overlapPath,adaptPlacement,buildRange,dot,add,times};
+});
+</script>
+<script>/* SPDX-License-Identifier: GPL-3.0-only */
+(() => {
+  'use strict';
+  const H = globalThis.HolsterState, G = globalThis.HolsterGeometry, P = globalThis.HolsterPresets, $ = id => document.getElementById(id);
+  const O = globalThis.HolsterOrbit;
+  let camera = O.camera(), lastBodyCamera = null, orbitDrag = null;
+  let lastSkinCamera = null, lastSkinWeight = null;
+  const flatCameras={front:O.camera(0,0),side:O.camera(Math.PI/2,0)};
+  const previewCamera=()=>flatCameras[view] || camera;
+  let pose='standing';
+  const defaultBox=()=>pose==='seated' ? '20 95 400 491' : '0 0 440 540';
+  const overlapPaths=new Map();
+  const weightControl = $('body-weight');
+  Object.assign(weightControl,{min:O.buildRange.minKg,max:O.buildRange.maxKg,value:O.buildRange.referenceKg});
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const labels = Object.fromEntries(H.ANCHORS.map(a => [a.id, a.label]));
+  let doc = null, model = null, selected = 1, filename = '', history = [], historyIndex = 0, exported = null, loading = 0, demoMode = false;
+  let view = 'front', mirrorTarget = 2, drag = null, presetId = 'wasteland_rig';
+  const errors = new Map(), drafts = new Map(), numericFields = new Map();
+  const dirty = () => model && (drafts.size > 0 || !H.same(model, exported || doc.original));
+  const changedCount = () => model ? model.slots.filter((s, i) => !H.same(s, doc.original.slots[i])).length : 0;
+  function notify(text, type = '') { $('notice').textContent = text; $('notice').className = `notice ${type}`; }
+  function element(tag, attrs = {}, text = '') {
+    const el = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+    el.textContent = text; return el;
+  }
+  function svg(tag, attrs) {
+    const el = document.createElementNS(svgNS, tag);
+    for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+    return el;
+  }
+  for (const a of H.ANCHORS) $('anchor').append(element('option', {value: a.id}, a.label));
+  G.pouchLabels.forEach((label, bone) => $('pouch-anchor').append(element('option', {value: bone}, label)));
+  const pouchId = 'pouch';
+  const pouchInputs = ['pouch-right', 'pouch-forward', 'pouch-height'];
+  const spotNames = {pouch:'Ammo pouch', stim:'Stimpak circle'};
+  const marker = id => id === 'pouch' ? 'P' : id === 'stim' ? 'S' : String(id).padStart(2,'0');
+  const legacyPouch = id => id === pouchId && !model?.spots;
+  const activeRow = (m,id) => typeof id === 'number' ? m?.slots[id-1] : m?.spots ? m.spots[id] : id === pouchId ? m?.pouch : null;
+  const originalRow = id => model?.spots && typeof id === 'string' ? doc.original.spots?.[id] : activeRow(doc.original,id);
+  const equipmentIds = m => m?.spots ? Object.keys(m.spots) : m?.pouch ? [pouchId] : [];
+  const rowWorld = (row, id) => O.equipmentWorld(row,legacyPouch(id),pose,doc?.eyeHeight ?? G.referenceEyeHeight);
+  function assignRow(m, id, row) {
+    if (typeof id === 'string' && m.spots) {
+      if (row) m.spots[id] = row;
+      else delete m.spots[id];
+      if (!doc.original.spots && !Object.keys(m.spots).length) m.spots = null;
+    } else if (id === pouchId) m.pouch = row;
+    else m.slots[id - 1] = row;
+  }
+  function moveRow(row, id, horizontal, vertical) {
+    const shift=view==='front' ? [-horizontal,0,vertical] : [0,-horizontal,vertical];
+    return O.move(row,legacyPouch(id),shift,pose);
+  }
+  function selectRow(id) {
+    if (errors.size) { notify('Correct the highlighted value before switching equipment.', 'error'); return; }
+    if (drafts.size) commit(() => {});
+    selected = id;
+    if (activeRow(model, id)?.anchor === 'auto') $('fallback-details').open = true;
+    render();
+  }
+  $('select-pouch').addEventListener('click', () => selectRow(pouchId));
+  $('select-stim').addEventListener('click', () => selectRow('stim'));
+  function initialSpot(m,id) {
+    if (id === pouchId && m.pouch) return G.pouchSpot(m.pouch,doc.eyeHeight);
+    const eyes = doc.eyeHeight ?? G.referenceEyeHeight;
+    return {id, anchor:'auto', offset:[0,0,0], position:[.18,id === pouchId ? -.12 : .12,-eyes/3], radius:.15};
+  }
+  $('use-spots').addEventListener('click', () => commit(m => { m.spots = {pouch:initialSpot(m,pouchId)}; }));
+  $('place-pouch').addEventListener('click', () => {
+    if (model?.spots) {
+      if (!activeRow(model,selected)) commit(m => { m.spots[selected] = initialSpot(m,selected); });
+      return;
+    }
+    if (!doc || model.pouch || doc.pouchIssue) return;
+    // A proposed front-waist position, created only on an explicit click.
+    const eyes = doc.eyeHeight ?? G.referenceEyeHeight;
+    const height = eyes * 2 / 3;
+    commit(m => { m.pouch = {body: [.18, -.12, eyes - height, height], bone: null, offset: null, radius: null}; });
+  });
+  function numberDisplay(n) { return String(Number((n * 100).toFixed(5))); }
+  function render() {
+    const focus = document.activeElement;
+    const focusSlot = focus?.dataset?.slot;
+    if (selected === 'stim' && !model?.spots) selected = model?.slots.length ? 1 : pouchId;
+    const named = !!model?.spots && typeof selected === 'string';
+    const isLegacy = legacyPouch(selected);
+    const s = isLegacy ? null : activeRow(model,selected);
+    $('slot-list').replaceChildren();
+    for (let id = 1; id <= 8; id++) {
+      const row = model?.slots[id - 1];
+      const button = element('button', {type: 'button', class: `slot${id === selected ? ' selected' : ''}`, 'data-slot': id, 'aria-pressed': String(id === selected), 'aria-label': `Holster ${id}${row ? `, ${labels[row.anchor]}, ${row.enabled ? 'enabled' : 'disabled'}` : ''}`});
+      button.disabled = !row;
+      button.append(element('span', {class: 'slot-num'}, String(id).padStart(2, '0')));
+      const text = element('span', {class: 'slot-text'});
+      text.append(element('span', {class: 'slot-label'}, row ? labels[row.anchor] : `Holster ${id}`), element('span', {class: 'slot-detail'}, row ? `${row.enabled ? 'ON' : 'OFF'}${row.anchor === 'auto' ? ' / AUTO-ASSIGN' : row.anchor === 'head' ? ' / HEAD-FOLLOWING' : ' / BONE ANCHOR'}` : 'NO CONFIGURATION'));
+      button.append(text, element('i', {class: `slot-dot${row?.enabled ? ' on' : ''}`, 'aria-hidden': 'true'}));
+      button.addEventListener('click', () => selectRow(id));
+      $('slot-list').append(button);
+    }
+    if (focusSlot) document.querySelector(`[data-slot="${focusSlot}"]`)?.focus({preventScroll: true});
+    $('enabled-count').textContent = model ? `${model.slots.filter(x => x.enabled).length} / 8` : '— / 8';
+    const pouchSelected = selected === pouchId;
+    $('select-pouch').disabled = !doc;
+    $('select-pouch').setAttribute('aria-pressed', String(pouchSelected));
+    $('select-stim').hidden = !model?.spots;
+    $('select-stim').setAttribute('aria-pressed', String(selected === 'stim'));
+    const pouchPanel = isLegacy || (named && !s);
+    $('pouch-panel').hidden = !pouchPanel;
+    $('use-spots').hidden = !isLegacy;
+    $('mirror-slot').closest('.mirror-panel').hidden = named;
+    $('enabled').closest('label').hidden = named;
+    $('show').closest('label').hidden = named;
+    $('placement-type').textContent = named ? 'EQUIPMENT SPOT' : 'SELECTED HOLSTER';
+    $('holster-heading').hidden = $('editor-form').hidden = pouchPanel;
+    $('editor-title').textContent = spotNames[selected]?.toUpperCase() || 'SLOT DETAILS';
+    $('reset-slot').textContent = named ? 'Reset spot' : pouchSelected ? 'Reset pouch' : 'Reset slot';
+    if (pouchPanel) {
+      const pouch = isLegacy && model.pouch;
+      $('place-pouch').hidden = !!pouch || (isLegacy && !!doc.pouchIssue);
+      $('pouch-fields').hidden = !pouch;
+      $('pouch-status').hidden = !!pouch;
+      $('pouch-status').textContent = (isLegacy && doc.pouchIssue) || 'No saved position for this placement.';
+      if (pouch) displayPouch(pouch);
+    }
+    $('map-empty').hidden = !!doc;
+    renderPreview();
+    const targetSelect = $('mirror-target');
+    if (mirrorTarget === selected) mirrorTarget = selected === 1 ? 2 : 1;
+    targetSelect.replaceChildren();
+    for (const row of model?.slots || []) {
+      if (row.id === selected) continue;
+      targetSelect.append(element('option', {value: row.id}, `${String(row.id).padStart(2,'0')} · ${labels[row.anchor]} · ${row.enabled ? 'ON' : 'OFF'}`));
+    }
+    targetSelect.value = String(mirrorTarget);
+    $('mirror-slot').disabled = !doc || !!errors.size;
+    $('mirror-slot').textContent = `Mirror ${String(selected).padStart(2,'0')} → ${String(mirrorTarget).padStart(2,'0')}`;
+    $('mirror-description').textContent = s ? `${labels[s.anchor]} → ${labels[G.opposite(s.anchor)]}. Replaces slot ${mirrorTarget} (position, radius, enabled). Undo restores it; later edits stay independent.` : 'Copy to the opposite side in a different slot.';
+    $('selected-number').textContent = marker(selected);
+    $('selected-name').textContent = named ? spotNames[selected] : s ? labels[s.anchor] : 'Awaiting file';
+    $('enabled').disabled = !s; $('enabled').checked = !!s?.enabled;
+    $('editor-fields').disabled = !s;
+    $('anchor').options[0].text = named ? 'Body-relative' : 'Automatic';
+    $('anchor').value = s?.anchor || 'auto';
+    $('radius').value = s ? numberDisplay(s.radius) : '6.5'; $('radius-slider').value = $('radius').value;
+    for (const [i, id] of ['offset-x', 'offset-y', 'offset-z'].entries()) {
+      $(id).value = s ? numberDisplay(s.offset[i]) : '0'; $(id).disabled = !s || s.anchor === 'auto';
+    }
+    for (const [i, id] of ['position-f', 'position-r', 'position-u'].entries()) $(id).value = s ? numberDisplay(s.position[i]) : '0';
+    $('offset-fields').classList.toggle('disabled', !s || s.anchor === 'auto');
+    $('anchor-help').textContent = s?.anchor === 'auto' ? 'The game chooses a nearby bone from the saved body-relative position.' : 'Click a body joint to change this anchor.';
+    $('offset-help').textContent = s?.anchor === 'auto' ? 'Move the saved position on the map or enter its body-relative coordinates below.' : 'Drag the preview to position this holster. X/Y/Z follow the chosen bone.';
+    $('map-caption').textContent = s ? s.anchor === 'auto' ? `HOLSTER ${selected} / AUTOMATIC · SAVED POSITION` : `HOLSTER ${selected} / ${labels[s.anchor].toUpperCase()}${s.enabled ? '' : ' · DISABLED'}` : 'Choose a slot, then click its body anchor.';
+    $('show').checked = model ? model.show : true;
+    if (spotNames[selected]) $('map-caption').textContent = spotNames[selected].toUpperCase();
+    if (s?.anchor === 'head') $('offset-help').textContent = 'From the neck, facing forward: X is forward, Y is right and Z is up.';
+    if (named && s?.anchor === 'auto') {
+      $('anchor-help').textContent = 'This spot uses the body-relative position.';
+      $('offset-help').textContent = 'Drag its marker or edit the body-relative position below.';
+    }
+    $('reset-slot').disabled = !doc || H.same(activeRow(model, selected), originalRow(selected));
+    for (const [id, value] of drafts) { $(id).value = value; if (errors.has(id)) $(id).setAttribute('aria-invalid', 'true'); }
+    updateStatus();
+  }
+  function updateStatus() {
+    const count = changedCount(), changed = model && !H.same(model, doc.original);
+    $('export').disabled = !doc || demoMode || !!errors.size;
+    $('mirror-slot').disabled = !doc || !!errors.size;
+    const repairCount = model?.slots.filter(s => G.repairBodyPlacement(s) !== s).length || 0;
+    $('repair-body').disabled = !repairCount || !!errors.size;
+    $('repair-body').textContent = `Repair old body placement${repairCount ? ` (${repairCount} slots)` : ''}`;
+    $('export').title = demoMode ? 'Load your own state file to export changes' : 'Download a copy of TTWVR.state';
+    $('undo').disabled = historyIndex <= 0; $('redo').disabled = historyIndex >= history.length - 1;
+    $('revert').disabled = !changed && !errors.size;
+    const changes = [];
+    if (count) changes.push(`${count} HOLSTER${count === 1 ? '' : 'S'}`);
+    for (const [id,name] of Object.entries(spotNames)) {
+      if (!H.same(model?.spots?.[id], doc?.original.spots?.[id])) changes.push(name.toUpperCase());
+    }
+    if (model && !H.same(model.pouch, doc.original.pouch)) changes.push('AMMO POUCH');
+    if (model && model.show !== doc.original.show) changes.push('VISIBILITY');
+    $('change-status').textContent = !doc ? 'NO FILE LOADED' : errors.size ? 'CORRECT THE HIGHLIGHTED VALUE' : changed ? `${changes.join(' + ')} MODIFIED${dirty() ? '' : ' · COPY EXPORTED'}` : 'CONFIGURATION LOADED · NO CHANGES';
+    $('status-light').classList.toggle('changed', !!dirty() || !!errors.size);
+    $('file-badge').textContent = !doc ? 'STANDBY' : errors.size ? 'CHECK INPUT' : dirty() ? 'EDITED' : exported ? 'EXPORTED' : 'LOADED';
+    $('file-badge').classList.toggle('changed', !!dirty() || !!errors.size);
+  }
+  function clearErrors() { for (const id of errors.keys()) $(id).removeAttribute('aria-invalid'); errors.clear(); drafts.clear(); }
+  function commit(change, discardDrafts = false) {
+    if (!doc) return;
+    if (discardDrafts) clearErrors();
+    if (errors.size) { notify('Correct the highlighted value before changing other settings.', 'error'); render(); return; }
+    const next = H.clone(model);
+    if (drafts.size) assignRow(next, selected, rowWithDrafts(activeRow(next, selected)));
+    change(next);
+    try { H.validate(next); }
+    catch (e) { notify(e.message, 'error'); return; }
+    if (!H.same(next, model)) {
+      history = history.slice(0, historyIndex + 1); history.push(H.clone(next));
+      if (history.length > 100) history.shift();
+      historyIndex = history.length - 1; model = next;
+      notify('Changes stay in this tab until you export a copy.');
+    }
+    clearErrors(); render();
+    return true;
+  }
+  function confirmReplace() { return demoMode || !(dirty() || errors.size) || confirm('Replace the current edits? Export a copy first if you want to keep them.'); }
+  function install(bytes, name, isDemo = false) {
+    const parsed = H.parse(bytes);
+    drag = null; $('body-map').setAttribute('viewBox', defaultBox());
+    doc = parsed; demoMode = isDemo; model = H.clone(doc.model); filename = name; selected = model.slots.length ? 1 : (equipmentIds(model)[0] || pouchId); history = [H.clone(model)]; historyIndex = 0; exported = null;
+    clearErrors(); $('filename').textContent = name; $('file-kind').textContent = isDemo ? 'DEMONSTRATION FILE' : 'CONFIGURATION FILE';
+    $('fallback-details').open = activeRow(model, selected)?.anchor === 'auto'; render();
+    notify(isDemo ? 'Sample mode: try the controls, then load your own state file to export changes.' : `Loaded ${name}. Select a holster or the ammo pouch.`, 'success');
+  }
+  async function loadFile(file) {
+    if (!file) return;
+    const request = ++loading;
+    try {
+      if (file.size > 4 * 1024 * 1024) throw new Error('This file is larger than 4 MB. Choose TTWVR.state.');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (request !== loading) return;
+      install(bytes, file.name);
+    } catch (e) { if (request === loading) notify(`Could not load ${file.name}: ${e.message}${doc ? ' Your current configuration is still open.' : ''}`, 'error'); }
+  }
+  $('load').addEventListener('click', () => { if (confirmReplace()) { $('file-input').value = ''; $('file-input').click(); } });
+  $('file-input').addEventListener('change', e => { loadFile(e.target.files[0]); });
+  $('demo').addEventListener('click', () => { if (confirmReplace()) { ++loading; install(H.demo(), 'Sample TTWVR.state', true); } });
+  document.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); $('drop-zone').classList.add('dragover'); } });
+  document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('drop-zone').classList.remove('dragover'); });
+  document.addEventListener('drop', e => {
+    e.preventDefault(); $('drop-zone').classList.remove('dragover');
+    if (e.dataTransfer.files.length !== 1) { notify('Load one TTWVR.state file at a time.', 'error'); return; }
+    if (confirmReplace()) loadFile(e.dataTransfer.files[0]);
+  });
+  // Preview uses a reference skeleton only; it never changes calibration data.
+  function displayPouch(pouch) {
+    $('pouch-anchor').value = pouch.bone === null ? 'body' : String(pouch.bone);
+    $('pouch-radius').value = pouch.radius === null ? '' : numberDisplay(pouch.radius);
+    $('pouch-radius-slider').value = pouch.radius === null ? '15' : numberDisplay(pouch.radius);
+    $('pouch-radius-slider').setAttribute('aria-valuetext', pouch.radius === null ? 'Game default' : numberDisplay(pouch.radius) + ' cm');
+    $('pouch-default-radius').disabled = pouch.radius === null;
+    const [right, back, height] = G.pouchWorld(pouch);
+    [right, -back, height].forEach((v, i) => { $(pouchInputs[i]).value = numberDisplay(v); });
+  }
+  function rowWithDrafts(row) {
+    if (!row || errors.size || !drafts.size) return row;
+    if (legacyPouch(selected)) {
+      const point = G.pouchWorld(row);
+      const delta = pouchInputs.map((id, i) => drafts.has(id) ? Number(drafts.get(id)) / 100 * (i === 1 ? -1 : 1) - point[i] : 0);
+      const updated = G.shiftPouch(row, delta);
+      if (drafts.has('pouch-radius')) updated.radius = Number(drafts.get('pouch-radius')) / 100;
+      return updated;
+    }
+    const copy = H.clone(row);
+    for (const [id, value] of drafts) numericFields.get(id).mutate(copy, Number(value) / 100);
+    return copy;
+  }
+  function previewSlot() {
+    return drag ? drag.slot : rowWithDrafts(activeRow(model, selected));
+  }
+  function project(point) { return view === 'orbit' ? O.project(point,camera) : G.project(point,view); }
+  function drawSkeleton(body) {
+    const cam=previewCamera();
+    if (lastBodyCamera===cam) return;
+    lastBodyCamera=cam;
+    const layer=document.createDocumentFragment();
+    const line=(a,b)=>'M'+project(a).join(' ')+'L'+project(b).join(' ');
+    let grid='';
+    for (let i=-7;i<=7;i++) {
+      grid+=line([i/10,-.7,0],[i/10,.7,0])+line([-.7,i/10,0],[.7,i/10,0]);
+    }
+    if(view==='orbit') layer.append(svg('path',{d:grid,class:'orbit-floor'}));
+    if(pose==='seated') layer.append(svg('path',{d:O.chairPath(cam),class:'chair-outline'}));
+    // Keep the far-to-near order while batching adjacent equally lit faces.
+    let path='', shade=null;
+    const flush=()=>{ if(path) layer.append(svg('path',{d:path,class:'orbit-bone',style:'--light:'+shade+'%'})); };
+    for(const face of O.shadedFaces(cam,pose)) {
+      if (face.shade!==shade) { flush(); path=''; shade=face.shade; }
+      path+=face.path;
+    }
+    flush();
+    body.replaceChildren(layer);
+  }
+  function drawGizmo(point,id) {
+    const [x,y]=project(point);
+    O.axes.forEach(({label,name,vector},i)=>{
+      const end=project(O.add(point,O.times(vector,.32)));
+      const dx=end[0]-x, dy=end[1]-y, size=Math.hypot(dx,dy);
+      if(size<14) return; // Orbit to expose an axis pointing into the screen.
+      const u=dx/size, v=dy/size, [ex,ey]=end;
+      const g=svg('g',{'data-axis':name,class:'axis axis-'+name,role:'button',tabindex:'0','aria-label':'Move '+name+'. Drag or use arrow keys.'});
+      const title=svg('title',{});title.textContent='Move '+name;
+      const shaft='M'+(x+u*15)+' '+(y+v*15)+'L'+ex+' '+ey;
+      const arrow=svg('path',{d:`M${ex} ${ey}l${-10*u-4*v} ${-10*v+4*u}l${8*v} ${-8*u}Z`,class:'axis-tip'});
+      const text=svg('text',{x:ex+u*9,y:ey+v*9});text.textContent=label;
+      g.append(title,svg('path',{d:shaft,class:'axis-line'}),arrow,text,svg('path',{d:shaft,class:'axis-hit'}));
+      g.addEventListener('pointerdown',e=>beginDrag(e,id,'axis',i));
+      g.addEventListener('keydown',e=>keyboardMove(e,id,'axis',i));
+      $('preview-handles').append(g);
+    });
+  }
+  function drawBody(body = $('reference-body'), projection = view) {
+    if (projection==='orbit' || (pose==='seated' && body===$('reference-body'))) { drawSkeleton(body); return; }
+    if (body===$('reference-body')) lastBodyCamera=null;
+    body.replaceChildren();
+    const projected = p => G.project(p, projection);
+    const shape = points => points.map((p,i) => `${i ? 'L' : 'M'}${projected(p).join(' ')}`).join(' ');
+    const j = G.joints;
+    const path = (points, width, className) => body.append(svg('path', {d: shape(points), 'stroke-width': width * G.SCALE, class: className}));
+    // Original vector schematic, no mesh assets. Capsules follow the reference joints.
+    const limb = (a,b,width) => {
+      path([j[a],j[b]], width + .008, 'body-outline');
+      path([j[a],j[b]], width, 'body-limb');
+      path([j[a],j[b]], .003, 'body-bone');
+    };
+    for (const side of ['left','right']) {
+      limb(`${side}_thigh`,`${side}_shin`,.13);
+      limb(`${side}_shin`,`${side}_foot`,.095);
+      limb(`${side}_upper_arm`,`${side}_forearm`,.10);
+      limb(`${side}_forearm`,`${side}_hand`,.075);
+      path([j[`${side}_foot`],j[`${side}_toe`]],.08,'body-limb');
+    }
+    if (projection === 'front') {
+      const torso = ['right_upper_arm','chest','left_upper_arm','left_thigh','pelvis','right_thigh'].map(k=>j[k]);
+      // Shoulder-to-hip silhouette, with a short neck.
+      torso[1] = j.neck;
+      body.append(svg('path',{d:shape(torso)+'Z',class:'body-torso'}));
+    } else {
+      path([j.neck,j.chest,j.pelvis],.22,'body-outline');
+      path([j.neck,j.chest,j.pelvis],.21,'body-limb');
+    }
+    path([j.neck,j.head],.09,'body-limb');
+    path([j.pelvis,j.chest,j.neck],.003,'body-bone');
+    const head = projected([j.head[0],j.head[1],j.head[2]+.055]);
+    body.append(svg('ellipse',{cx:head[0],cy:head[1],rx:.084*G.SCALE,ry:.118*G.SCALE,class:'body-torso'}));
+    if (projection === 'side') body.append(svg('path',{d:`M${head[0]+17} ${head[1]-6}l9 8-9 3`,class:'body-torso'}));
+    // A waist band makes the belt row legible in front and side projections.
+    const band=projection==='front'?[[-.18,-.12,1.025],[.18,-.12,1.025],[.18,-.12,.975],[-.18,-.12,.975]]:[[0,-.12,1.025],[0,.12,1.025],[0,.12,.975],[0,-.12,.975]];
+    body.append(svg('path',{d:shape(band)+'Z',class:'body-belt'}));
+    if(projection==='front')body.append(svg('path',{d:shape([[-.025,-.125,1.025],[.025,-.125,1.025],[.025,-.125,.975],[-.025,-.125,.975]])+'Z',class:'body-buckle'}));
+    const floor = svg('text',{x:18,y:506,class:'map-direction'}); floor.textContent='REFERENCE / ~1.8 M'; body.append(floor);
+  }
+  function grabOverlap(id,point,radius) {
+    const cam=previewCamera(), kg=weightControl.valueAsNumber;
+    const last=overlapPaths.get(id);
+    if(last && last.cam===cam && last.kg===kg && last.pose===pose &&
+       last.radius===radius && point.every((v,i)=>v===last.point[i])) return last.path;
+    const path=O.overlapPath(point,radius,cam,kg,pose);
+    overlapPaths.set(id,{cam,kg,pose,point,radius,path});
+    return path;
+  }
+  function renderPreview() {
+    drawBody();
+    const current = previewSlot();
+    const orbit=view==='orbit';
+    $('body-map').classList.toggle('orbit-view',orbit);
+    $('body-map').setAttribute('tabindex',orbit?'0':'-1');
+    $('body-map').setAttribute('aria-label',orbit?'3D skeleton. Drag the background or use the arrow keys to orbit. Drag a gizmo to move equipment.':'Holster placement preview. Drag the centre to move and the square to resize.');
+    $('orbit-reset').hidden=!orbit;
+    const skinVisible=updateSkin();
+    $('adapt-controls').hidden=!model || !skinVisible;
+    $('auto-adapt').disabled=!model || !!errors.size;
+    let hasOverlap=false;
+    $('direction-left').textContent = orbit ? '' : view === 'front' ? 'YOUR RIGHT' : 'BEHIND';
+    $('direction-right').textContent = orbit ? '' : view === 'front' ? 'YOUR LEFT' : 'IN FRONT';
+    $('anchor-points').replaceChildren();
+    const editingPouch = legacyPouch(selected);
+    const activeAnchor = editingPouch ? current?.bone : current?.anchor;
+    const anchors = editingPouch
+      ? (current ? G.pouchFrames.map((frame, bone) => [bone, frame]) : [])
+      : doc && !current ? [] : Object.entries(G.frames);
+    anchors.sort(([a],[b]) => Number(a === activeAnchor) - Number(b === activeAnchor));
+    for (const [anchor, frame] of anchors) {
+      const [x,y] = project(pose==='seated' ? O.seatPoint(frame.origin,anchor) : frame.origin);
+      const label = editingPouch ? G.pouchLabels[anchor] : labels[anchor];
+      const g = svg('g',{class:`anchor-point${anchor === activeAnchor ? ' selected' : ''}`, 'data-anchor':anchor, role:'button', tabindex:doc ? '0' : '-1', 'aria-label':`Assign ${label} anchor`, 'aria-disabled':String(!doc), 'aria-pressed':String(anchor === activeAnchor)});
+      const title=svg('title',{}); title.textContent=label; g.append(title);
+      g.append(svg('circle',{cx:x,cy:y,r:7,class:'ring'}), svg('circle',{cx:x,cy:y,r:2,class:'core'}),svg('circle',{cx:x,cy:y,r:11,class:'hit-area'}));
+      const assign = () => {
+        if (doc && !errors.size) commit(m => {
+          if (editingPouch) m.pouch = G.reanchorPouch(m.pouch, anchor);
+          else changeAnchor(m,anchor);
+        });
+      };
+      g.addEventListener('click',assign);
+      g.addEventListener('keydown',e => { if (['Enter',' '].includes(e.key)) { e.preventDefault();assign();document.querySelector(`[data-anchor="${anchor}"]`)?.focus({preventScroll:true}); } });
+      $('anchor-points').append(g);
+    }
+    $('slot-markers').replaceChildren(); $('preview-handles').replaceChildren();
+    const ids = model?.slots.map(s => s.id) || [];
+    ids.push(...equipmentIds(model));
+    ids.sort((a,b)=>{
+      const selectionOrder=Number(a===selected)-Number(b===selected);
+      if (selectionOrder || !orbit) return selectionOrder;
+      return O.dot(rowWorld(activeRow(model,a),a),camera.depth)-O.dot(rowWorld(activeRow(model,b),b),camera.depth);
+    });
+    for (const id of ids) {
+      const chosen = id === selected, isPouch = legacyPouch(id);
+      const row = chosen ? current : activeRow(model, id);
+      const world = rowWorld(row, id);
+      if (!world || (!chosen && !$('show-other').checked)) continue;
+      const name = spotNames[id] || 'Holster ' + id;
+      const [x,y]=project(world), radius=(row.radius ?? 0)*G.SCALE;
+      // Non-finite SVG geometry is never emitted, even for extreme but valid float32 state values.
+      if (![x,y,radius].every(Number.isFinite)) continue;
+      const g=svg('g',{class:`holster-volume${chosen ? ' selected' : ''}${row.enabled === false ? ' off' : ''}`, 'data-preview-slot':id});
+      const attachment = isPouch ? G.pouchFrames[row.bone] : G.frames[row.anchor];
+      if (chosen && attachment) {
+        const [ax,ay]=project(pose==='seated' ? O.seatPoint(attachment.origin,row.anchor) : attachment.origin);
+        g.append(svg('path',{d:`M${ax} ${ay}L${x} ${y}`,class:'offset-line'}));
+      }
+      if (radius > 0) g.append(svg('circle',{cx:x,cy:y,r:radius,class:'grab-sphere'}));
+      const overlap=skinVisible && radius>0 ? grabOverlap(id,world,row.radius) : '';
+      const warning=overlap ? ' · Grab sphere intersects the body' : '';
+      const centre=svg('g',{class:'holster-centre',role:'button',tabindex:'0','data-handle':'move','aria-label':`${name}${warning}. Drag to position; arrow keys move 1 centimetre, Shift 5.`});
+      const title=svg('title',{});title.textContent=(isPouch ? name : `${name} · ${labels[row.anchor]} · ${numberDisplay(row.radius)} cm radius`)+warning;centre.append(title);
+      g.append(svg('circle',{cx:x,cy:y,r:12,class:'marker-disc','pointer-events':'none'}));
+      centre.append(svg('circle',{cx:x,cy:y,r:12,class:'marker-hit'}));
+      if(overlap) {
+        g.append(svg('path',{d:overlap,class:'body-overlap','pointer-events':'none','aria-hidden':'true'}));
+        hasOverlap=true;
+      }
+      const text=svg('text',{x,y});text.textContent=marker(id);centre.append(text);
+      centre.addEventListener('pointerdown',e=>beginDrag(e,id,'move'));
+      centre.addEventListener('keydown',e=>keyboardMove(e,id));
+      g.append(centre); $('slot-markers').append(g);
+      if (chosen && orbit) drawGizmo(world,id);
+      if (chosen && row.radius !== null && !orbit) {
+        const h=svg('rect',{x:x+radius-6,y:y-6,width:12,height:12,class:'radius-handle',role:'button',tabindex:'0','data-handle':'radius','aria-label':'Grab radius. Drag to resize; arrow keys adjust 1 centimetre, Shift 5.'});
+        h.addEventListener('pointerdown',e=>beginDrag(e,id,'radius'));
+        h.addEventListener('keydown',e=>keyboardMove(e,id,'radius'));
+        $('preview-handles').append(h);
+      }
+    }
+    $('overlap-key').hidden=!hasOverlap;
+    $('preview-measure').textContent = current?.radius != null ? `R ${numberDisplay(current.radius)} CM · Ø ${numberDisplay(current.radius*2)} CM` : 'RADIUS —';
+    $('fit-preview').disabled = !current;
+    $('preview-hint').textContent = current?.anchor === 'auto' ? 'Automatic · drag the saved position. TTWVR chooses the nearest bone in VR.' : 'Drag centre to move · square handle to resize. Use Side for depth. Arrow keys: 1 cm; Shift: 5 cm.';
+    if (model?.spots && typeof selected === 'string' && current?.anchor === 'auto') $('preview-hint').textContent = 'Drag the marker to move the saved spot.';
+    if (legacyPouch(selected)) $('preview-hint').textContent = current ? 'Drag P to move the pouch. Set the grab radius in cm or drag its square handle. Use Side for depth.' : '';
+    if (orbit) $('preview-hint').textContent = 'Drag the background to orbit. Drag R (right), F (forward) or U (up) to move. Scroll to zoom.';
+    const p=current && rowWorld(current, selected);
+    if (p) {
+      const [x,y]=project(p), box=$('body-map').viewBox.baseVal;
+      if (x<box.x || y<box.y || x>box.x+box.width || y>box.y+box.height) $('preview-hint').textContent='Placement is outside this view. Use Fit selected to see it, then drag it closer.';
+    }
+  }
+  function renderPreset() {
+    const pipBoySide=$('preset-pipboy').value;
+    const profile=P.list(pipBoySide).find(p=>p.id===presetId);
+    $('preset-pipboy').disabled=!profile.usesForearm;
+    const side=$('preset-side').value, forward=Number($('preset-forward').value);
+    const pouchSide=$('preset-pouch-side').value;
+    const pouch=P.ammoPouch(presetId,forward,pouchSide,model?.pouch,doc?.eyeHeight);
+    const placements=P.slots(presetId,side,forward,pipBoySide), metrics=P.metrics(placements,pouch);
+    $('preset-name').textContent=`${profile.name} · ${profile.count} holsters`;
+    $('preset-description').textContent=profile.description;
+    $('preset-note').textContent=profile.note;
+    $('preset-pairs').replaceChildren();
+    profile.rows.forEach(row=>$('preset-pairs').append(element('li',{},`${row.ids.join(' / ')} · ${row.label} · ${row.radius} cm radius`)));
+    $('preset-pairs').append(element('li',{},`P · ${profile.pouchLabel} · ${pouchSide} · ${numberDisplay(pouch.radius)} cm radius`));
+    for(const button of document.querySelectorAll('[data-preset]'))button.setAttribute('aria-pressed',String(button.dataset.preset===presetId));
+    for(const direction of ['front','side']) {
+      const drawing=$(direction==='front'?'preset-front':'preset-side-view');drawing.replaceChildren();
+      const body=svg('g',{});drawing.append(body);drawBody(body,direction);
+      const groups=new Map();
+      for(const row of placements) {
+        const [x,y]=G.project(G.world(row),direction);
+        const key=direction==='side'?`${x.toFixed(5)},${y.toFixed(5)},${row.radius}`:String(row.id);
+        if(groups.has(key))groups.get(key).ids.push(row.id);
+        else groups.set(key,{x,y,radius:row.radius,ids:[row.id]});
+      }
+      const [px,py]=G.project(G.pouchWorld(pouch),direction);
+      const overlaps=[...groups.values()].some(g=>Math.hypot(g.x-px,g.y-py)<29);
+      const labelX=overlaps?Math.max(px,...[...groups.values()].map(g=>g.x))+35:px;
+      groups.set('pouch',{x:px,y:py,radius:pouch.radius,ids:['P'],labelX});
+      for(const {x,y,radius,ids,labelX=x} of groups.values()) {
+        const group=svg('g',{class:'holster-volume selected preset-volume',[ids[0]==='P'?'data-preset-pouch':'data-preset-slot']:ids.join(',')});
+        group.append(svg('circle',{cx:x,cy:y,r:radius*G.SCALE,class:'grab-sphere'}));
+        if(labelX!==x) {
+          group.append(svg('path',{d:`M${x} ${y}L${labelX} ${y}`,class:'pouch-leader'}),svg('circle',{cx:x,cy:y,r:2.5,class:'pouch-pin'}));
+        }
+        const label=svg('g',{class:'holster-centre'});label.append(svg('circle',{cx:labelX,cy:y,r:ids.length>1?15:12}));
+        const text=svg('text',{x:labelX,y});text.textContent=ids.length>1?ids.join('/'):ids[0]==='P'?'P':String(ids[0]).padStart(2,'0');label.append(text);group.append(label);drawing.append(group);
+      }
+    }
+    const radius=metrics.minRadius===metrics.maxRadius ? `${numberDisplay(metrics.minRadius)} cm` : `${numberDisplay(metrics.minRadius)}–${numberDisplay(metrics.maxRadius)} cm`;
+    $('preset-metrics').textContent=`Radii ${radius} · nearest sphere gap ${(metrics.gap*100).toFixed(1)} cm in this pose`;
+    $('apply-preset').disabled=!doc || !!errors.size;
+    $('apply-preset').textContent=`Apply ${profile.name}`;
+    const impact=!model?.slots.length ? 'Places the ammo pouch in this pouch-only file.' :
+      `Updates slots 1–${profile.count}${doc?.pouchIssue && !model?.spots?' and preserves the unreadable pouch section':' and places the ammo pouch'}.${profile.count<8 ? ` Disables ${profile.count+1}–8, retaining their positions.` : ''}`;
+    $('preset-impact').textContent=!doc ? 'Load your TTWVR.state file before applying a layout.' : errors.size ? 'Close this preview and correct the highlighted value before applying.' : impact+' One Undo restores your previous layout.';
+  }
+  for(const profile of P.list()) {
+    const button=element('button',{type:'button','data-preset':profile.id,'aria-pressed':String(profile.id===presetId)});
+    button.append(element('span',{class:'preset-card-title'},profile.name),element('span',{class:'preset-card-tag'},`${profile.tag} · ${profile.count} SLOTS`));
+    button.addEventListener('click',()=>{presetId=profile.id;renderPreset();});$('preset-list').append(button);
+  }
+  $('open-presets').addEventListener('click',()=>{renderPreset();$('presets').showModal();});
+  $('close-presets').addEventListener('click',()=>$('presets').close());
+  $('preset-side').addEventListener('change',renderPreset);
+  $('preset-forward').addEventListener('change',renderPreset);
+  $('preset-pipboy').addEventListener('change',renderPreset);
+  $('preset-pouch-side').addEventListener('change',renderPreset);
+  $('apply-preset').addEventListener('click',()=>{
+    if(!doc || errors.size)return;
+    const profile=P.list().find(p=>p.id===presetId);
+    commit(m=>Object.assign(m,P.apply(m,presetId,$('preset-side').value,Number($('preset-forward').value),$('preset-pipboy').value,
+      {pouchSide:$('preset-pouch-side').value,eyeHeight:doc.eyeHeight,includePouch:!!model.spots || !doc.pouchIssue})));
+    $('presets').close();$('body-map').setAttribute('viewBox',defaultBox());
+    selected=model.slots.length?1:pouchId;$('show-other').checked=true;render();
+    notify(`${profile.name} applied. ${doc.pouchIssue && !model.spots?'Original pouch section preserved. ':''}Undo restores your previous layout.`, 'success');
+  });
+  function mousePoint(e) {
+    const p=new DOMPoint(e.clientX,e.clientY).matrixTransform($('body-map').getScreenCTM().inverse());
+    return [p.x,p.y];
+  }
+  function beginDrag(e,id,kind,axis) {
+    if (e.button !== 0 || drag || orbitDrag || !doc || errors.size) return;
+    e.preventDefault();
+    if (id !== selected) { if (drafts.size) commit(()=>{}); selected=id; render(); }
+    const row=previewSlot(); if (!row || !rowWorld(row, id)) return;
+    drag={kind,axis,point:mousePoint(e),start:H.clone(row),slot:H.clone(row),pointer:e.pointerId};
+    $('body-map').setPointerCapture(e.pointerId);
+  }
+  function keyboardMove(e,id,kind='move',axis) {
+    const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];
+    if (['Enter',' '].includes(e.key)) { e.preventDefault(); if (!errors.size) { if(drafts.size)commit(()=>{});selected=id;render(); } return; }
+    if (!delta || errors.size || !doc) return;
+    e.preventDefault();e.stopPropagation();
+    if (selected!==id) { if(drafts.size)commit(()=>{});selected=id; }
+    const step=e.shiftKey ? .05 : .01;
+    commit(m=>{const row=activeRow(m, id); if(kind==='radius')row.radius=Math.max(.05,Math.min(.45,row.radius+(delta[0]+delta[1])*step));
+      else if (view==='orbit') {
+        const shift=kind==='axis' ? O.times(O.axes[axis].vector,(delta[0]+delta[1])*step) : O.planeDelta(delta[0]*step*G.SCALE,-delta[1]*step*G.SCALE,camera);
+        assignRow(m,id,O.move(row,legacyPouch(id),shift,pose));
+      } else assignRow(m, id, moveRow(row, id, delta[0]*step, delta[1]*step));});
+    const selector=kind==='axis' ? `[data-axis="${O.axes[axis].name}"]` : kind==='radius' ? '.radius-handle' : `[data-preview-slot="${id}"] .holster-centre`;
+    document.querySelector(selector)?.focus({preventScroll:true});
+  }
+  const map=$('body-map');
+  map.addEventListener('pointerdown',e=>{
+    if(view!=='orbit' || drag || orbitDrag || e.button!==0 || e.target.closest('[role="button"]')) return;
+    e.preventDefault(); map.focus({preventScroll:true});
+    orbitDrag={pointer:e.pointerId,x:e.clientX,y:e.clientY,camera};
+    map.setPointerCapture(e.pointerId);
+  });
+  map.addEventListener('pointermove',e=>{
+    if (orbitDrag?.pointer===e.pointerId) {
+      camera=O.camera(orbitDrag.camera.yaw+(e.clientX-orbitDrag.x)*.009,orbitDrag.camera.pitch+(e.clientY-orbitDrag.y)*.008);
+      renderPreview(); return;
+    }
+    if (!drag || e.pointerId!==drag.pointer) return;
+    const p=mousePoint(e);
+    if (view==='orbit') {
+      const dx=p[0]-drag.point[0],dy=p[1]-drag.point[1];
+      const shift=drag.kind==='axis' ? O.axisDelta(O.axes[drag.axis].vector,dx,dy,camera) : O.planeDelta(dx,dy,camera);
+      drag.slot=O.move(drag.start,legacyPouch(selected),shift,pose);
+    } else if (drag.kind==='move') drag.slot=moveRow(drag.start,selected,(p[0]-drag.point[0])/G.SCALE,(drag.point[1]-p[1])/G.SCALE);
+    else { const centre=project(rowWorld(drag.slot, selected)); drag.slot.radius=Math.max(.05,Math.min(.45,Math.hypot(p[0]-centre[0],p[1]-centre[1])/G.SCALE)); }
+    const row = drag.slot;
+    if (legacyPouch(selected)) displayPouch(row);
+    else {
+      for (const [i,id] of ['position-f','position-r','position-u'].entries()) $(id).value = numberDisplay(row.position[i]);
+      for(const [i,id] of ['offset-x','offset-y','offset-z'].entries())$(id).value=numberDisplay(row.offset[i]);
+      $('radius').value=numberDisplay(row.radius);$('radius-slider').value=numberDisplay(row.radius);
+    }
+    renderPreview();
+  });
+  function endDrag(cancel=false) {
+    if(!drag)return;
+    const {slot,pointer}=drag;drag=null;
+    if($('body-map').hasPointerCapture(pointer))$('body-map').releasePointerCapture(pointer);
+    if(cancel)render();else commit(m => assignRow(m, selected, slot));
+  }
+  function finishPointer(e,cancel) {
+    if (orbitDrag?.pointer===e.pointerId) {
+      const old=orbitDrag; orbitDrag=null;
+      if (cancel) {camera=old.camera;renderPreview();}
+      if (map.hasPointerCapture(e.pointerId)) map.releasePointerCapture(e.pointerId);
+    } else if(drag?.pointer===e.pointerId) endDrag(cancel);
+  }
+  map.addEventListener('pointerup',e=>finishPointer(e,false));
+  map.addEventListener('pointercancel',e=>finishPointer(e,true));
+  map.addEventListener('lostpointercapture',e=>finishPointer(e,true));
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape' && (drag || orbitDrag)) {e.preventDefault();finishPointer({pointerId:(drag || orbitDrag).pointer},true);}
+  });
+  map.addEventListener('keydown',e=>{
+    if(view!=='orbit' || e.target!==map || drag || orbitDrag) return;
+    const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];
+    if(delta) {e.preventDefault();camera=O.camera(camera.yaw+delta[0]*.15,camera.pitch+delta[1]*.12);renderPreview();}
+  });
+  map.addEventListener('wheel',e=>{
+    if(view!=='orbit' || drag || orbitDrag) return;
+    e.preventDefault();
+    const box=map.viewBox.baseVal, [x,y]=mousePoint(e);
+    const width=Math.max(140,Math.min(700,box.width*(e.deltaY>0?1.12:1/1.12)));
+    const ratio=width/box.width;
+    map.setAttribute('viewBox',`${x+(box.x-x)*ratio} ${y+(box.y-y)*ratio} ${width} ${box.height*ratio}`);
+    renderPreview();
+  },{passive:false});
+  function updateSkin() {
+    const cam=previewCamera();
+    const skinVisible=$('show-skin').checked;
+    $('skin-surface').toggleAttribute('hidden',!skinVisible);
+    $('weight-control').hidden=!skinVisible;
+    if (!skinVisible) return false;
+    const kg=weightControl.valueAsNumber;
+    if (lastSkinWeight!==kg) {
+      const value=kg+' kg · '+Math.round(kg*2.20462262)+' lb';
+      $('weight-value').value=value;
+      weightControl.setAttribute('aria-valuetext',value);
+    }
+    if (lastSkinCamera!==cam || lastSkinWeight!==kg) {
+      $('skin-shape').setAttribute('d',O.skinPath(cam,kg,pose));
+      lastSkinCamera=cam;
+      lastSkinWeight=kg;
+    }
+    return true;
+  }
+  $('preview-pose').addEventListener('change',e=>{
+    if (drag || orbitDrag) finishPointer({pointerId:(drag || orbitDrag).pointer},true);
+    pose=e.target.value;
+    lastBodyCamera=null; lastSkinCamera=null;
+    map.setAttribute('viewBox',defaultBox());
+    renderPreview();
+  });
+  $('auto-adapt').addEventListener('click',()=>{
+    if(!doc || errors.size || drag || orbitDrag) return;
+    const layout=$('adapt-scope').value==='layout';
+    const ids=layout ? model.slots.filter(s=>s.enabled).map(s=>s.id) : [selected];
+    if(layout) ids.push(...equipmentIds(model));
+    let moved=0, checked=0, unknownRadius=false, stillInside=0;
+    const applied=commit(m=>{
+      for(const id of ids) {
+        const row=activeRow(m,id);
+        if(!row) continue;
+        if(!(row.radius>0)) { unknownRadius=true; continue; }
+        checked++;
+        const adapted=O.adaptPlacement(row,legacyPouch(id),weightControl.valueAsNumber,pose,doc.eyeHeight ?? G.referenceEyeHeight);
+        if(adapted!==row) { assignRow(m,id,adapted); moved++; }
+        else if(grabOverlap(id,rowWorld(row,id),row.radius)) stillInside++;
+      }
+    });
+    if(!applied) return;
+    const result=moved ? `Auto adapt moved ${moved} placement${moved===1?'':'s'}. Undo restores the previous position${moved===1?'':'s'}.` :
+      stillInside ? 'Auto adapt could not clear this placement.' : checked ? 'No adjustment needed at this pose and weight.' : '';
+    const skipped=unknownRadius ? 'Set a grab radius to include placements that use the game default.' : '';
+    const pending=moved && stillInside ? `${stillInside} still intersect the outline.` : '';
+    notify([result,pending,skipped].filter(Boolean).join(' ') || 'There are no placements to adapt.',stillInside?'error':'');
+  });
+  weightControl.addEventListener('input',renderPreview);
+  $('show-skin').addEventListener('change',renderPreview);
+  $('orbit-reset').addEventListener('click',()=>{
+    camera=O.camera();map.setAttribute('viewBox',defaultBox());renderPreview();
+  });
+  const views=['front','side','orbit'];
+  for(const v of views) $(`view-${v}`).addEventListener('click',()=>{
+    if (drag || orbitDrag) finishPointer({pointerId:(drag || orbitDrag).pointer},true);
+    view=v;map.setAttribute('viewBox',defaultBox());
+    for(const choice of views) $(`view-${choice}`).setAttribute('aria-pressed',String(v===choice));
+    renderPreview();
+  });
+  $('show-other').addEventListener('change',renderPreview);
+  $('fit-preview').addEventListener('click',()=>{
+    const row=previewSlot(),p=row && rowWorld(row, selected);if(!p)return;
+    const [x,y]=project(p), r=(row.radius ?? 0)*G.SCALE+25;
+    const width=Math.max(440,2*r),height=width*540/440;
+    $('body-map').setAttribute('viewBox',`${x-width/2} ${y-height/2} ${width} ${height}`);renderPreview();
+  });
+  $('mirror-target').addEventListener('change',e=>{mirrorTarget=Number(e.target.value);render();});
+  $('mirror-slot').addEventListener('click',()=>{
+    if(!doc || errors.size)return;
+    commit(m=>{m.slots[mirrorTarget-1]=G.mirror(m.slots[selected-1],mirrorTarget);});
+    notify(`Mirrored holster ${selected} to ${mirrorTarget} (${labels[model.slots[mirrorTarget-1].anchor]}). Undo restores the previous destination.`, 'success');
+  });
+  $('enabled').addEventListener('change', e => commit(m => { m.slots[selected - 1].enabled = e.target.checked; }));
+  function changeAnchor(m,anchor) {
+    const row = activeRow(m, selected);
+    if (!row || row.anchor === anchor) return;
+    // Head offsets are forward/right/up from the neck. Convert across that
+    // frame (and for named spots) so the placement stays where it was.
+    if (row.anchor === 'head' || anchor === 'head' || typeof selected === 'string') {
+      const eyes = doc.eyeHeight ?? G.referenceEyeHeight;
+      const point = G.world(row,eyes);
+      if (anchor === 'auto') {
+        row.position = [-point[1],point[0],point[2]-eyes];
+        row.offset = [0,0,0];
+      } else row.offset = G.local(anchor,point);
+    }
+    row.anchor = anchor;
+  }
+  $('anchor').addEventListener('change', e => commit(m => changeAnchor(m,e.target.value)));
+  $('show').addEventListener('change', e => commit(m => { m.show = e.target.checked; }));
+  function numeric(id, mutate, min = -Infinity, max = Infinity) {
+    const el = $(id);
+    function valid(n) {
+      const factor = pouchInputs.includes(id) && model?.pouch?.bone != null ? 70 : 1;
+      return Number.isFinite(n) && n >= min && n <= max && Number.isFinite(Math.fround(n / 100 * factor));
+    }
+    numericFields.set(id, {mutate, min, max});
+    el.addEventListener('input', () => {
+      drafts.set(id, el.value);
+      const n = el.valueAsNumber;
+      if (!valid(n)) {
+        errors.set(id, true); el.setAttribute('aria-invalid', 'true'); updateStatus();
+      } else { errors.delete(id); el.removeAttribute('aria-invalid'); updateStatus(); }
+      if ((id === 'radius' || id === 'pouch-radius') && !errors.has(id)) $(id + '-slider').value = el.value;
+      renderPreview();
+    });
+    el.addEventListener('change', () => {
+      const n = el.valueAsNumber;
+      if (!valid(n)) {
+        errors.set(id, true); el.setAttribute('aria-invalid', 'true'); updateStatus();
+        notify(id.endsWith('radius') ? 'Grab radius must be between 5 and 45 cm.' : 'Enter a finite number for the highlighted position.', 'error'); return;
+      }
+      drafts.set(id, el.value);
+      commit(() => {});
+    });
+  }
+  pouchInputs.forEach(id => numeric(id, null));
+  $('pouch-anchor').addEventListener('change', e => {
+    const bone = e.target.value === 'body' ? null : Number(e.target.value);
+    commit(m => { m.pouch = G.reanchorPouch(m.pouch, bone); });
+  });
+  $('pouch-default-radius').addEventListener('click', () => {
+    drafts.delete('pouch-radius'); errors.delete('pouch-radius'); $('pouch-radius').removeAttribute('aria-invalid');
+    commit(m => { m.pouch.radius = null; });
+  });
+  numeric('pouch-radius', null, 5, 45);
+  numeric('radius', (s, v) => { s.radius = v; }, 5, 45);
+  ['offset-x', 'offset-y', 'offset-z'].forEach((id, i) => numeric(id, (s, v) => { s.offset[i] = v; }));
+  ['position-f', 'position-r', 'position-u'].forEach((id, i) => numeric(id, (s, v) => { s.position[i] = v; }));
+  for (const id of ['radius', 'pouch-radius']) {
+    $(id + '-slider').addEventListener('input', e => {
+      $(id).value = e.target.value;
+      $(id).dispatchEvent(new Event('input'));
+    });
+    $(id + '-slider').addEventListener('change', e => commit(m => { activeRow(m, selected).radius = Number(e.target.value) / 100; }));
+  }
+  $('reset-slot').addEventListener('click', () => commit(m => assignRow(m, selected, H.clone(originalRow(selected) ?? null)), true));
+  function travel(delta) {
+    const next = historyIndex + delta;
+    if (next < 0 || next >= history.length) return;
+    clearErrors(); historyIndex = next; model = H.clone(history[historyIndex]); render(); notify(delta < 0 ? 'Change undone.' : 'Change restored.');
+  }
+  $('undo').addEventListener('click', () => travel(-1)); $('redo').addEventListener('click', () => travel(1));
+  $('revert').addEventListener('click', () => { if (confirm('Revert all changes to the loaded file?')) commit(m => Object.assign(m, H.clone(doc.original)), true); });
+  $('export').addEventListener('click', () => {
+    if (!doc || demoMode || errors.size) return;
+    if (drafts.size) { commit(() => {}); if (drafts.size) return; }
+    try {
+      const bytes = H.serialize(doc, model); const blob = new Blob([bytes], {type: 'application/octet-stream'});
+      const url = URL.createObjectURL(blob); const link = element('a', {href: url, download: 'TTWVR.state'});
+      document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 15000);
+      exported = H.clone(model); updateStatus();
+      notify('Export requested: TTWVR.state. After the download finishes, replace the original with the game closed.', 'success');
+    } catch (e) { notify(`Export stopped: ${e.message}`, 'error'); }
+  });
+  for (const color of ['green', 'amber']) $(color).addEventListener('click', () => {
+    document.documentElement.dataset.theme = color;
+    for (const c of ['green', 'amber']) $(c).setAttribute('aria-pressed', String(c === color));
+    try { localStorage.setItem('ttwvr-holster-theme', color); } catch { /* File URLs may disallow storage. */ }
+  });
+  try { if (localStorage.getItem('ttwvr-holster-theme') === 'amber') $('amber').click(); } catch { /* optional preference */ }
+  $('repair-body').addEventListener('click', () => {
+    if (!doc || errors.size) return;
+    let count = 0;
+    commit(m => { m.slots = m.slots.map(s => { const fixed = G.repairBodyPlacement(s); if (fixed !== s) count++; return fixed; }); });
+    $('instructions').close(); $('view-side').click();
+    notify(`Moved ${count} body holster${count === 1 ? '' : 's'} from behind to in front of the reference body. Arm placements are unchanged. Review, then export; Undo restores the layout.`, 'success');
+  });
+  $('help').addEventListener('click', () => $('instructions').showModal());
+  $('close-help').addEventListener('click', () => $('instructions').close());
+  $('instructions').addEventListener('click', e => { if (e.target === $('instructions')) {
+    const r = $('instructions').getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) $('instructions').close();
+  } });
+  $('editor-form').addEventListener('submit', e => e.preventDefault());
+  document.addEventListener('keydown', e => {
+    if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) || $('instructions').open || $('presets').open) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); travel(e.shiftKey ? 1 : -1); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); travel(1); }
+  });
+  window.addEventListener('beforeunload', e => { if (!demoMode && (dirty() || errors.size)) { e.preventDefault(); e.returnValue = ''; } });
+  render();
+})();
+</script>
+</body></html>

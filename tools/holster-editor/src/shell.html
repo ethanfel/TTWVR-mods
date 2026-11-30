@@ -1,0 +1,143 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<html lang="en" data-theme="green">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Field Kit · TTWVR Holster Editor</title>
+<style>{{STYLE}}</style>
+</head>
+<body>
+<div class="app">
+  <header class="masthead">
+    <div class="identity">
+      <svg class="emblem" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/><path d="M17 21h26v24H17zM23 21v-6h14v6M30 26v14M23 33h14"/></svg>
+      <div><p class="eyebrow">PERSONAL EQUIPMENT TERMINAL <span class="serial">// 08</span></p><h1>FIELD KIT<span class="cursor">_</span></h1><p class="subtitle">TTWVR HOLSTER CONFIGURATOR</p></div>
+    </div>
+    <div class="header-controls"><span class="local-badge"><i></i> OFFLINE UTILITY</span><div class="themes" role="group" aria-label="Display color"><button type="button" id="green" aria-pressed="true">GREEN</button><button type="button" id="amber" aria-pressed="false">AMBER</button></div><button type="button" class="icon-button" id="help" aria-label="Open instructions">?</button></div>
+  </header>
+
+  <section class="file-bar" aria-label="Configuration file">
+    <div class="file-info"><span class="file-icon" aria-hidden="true">▤</span><div><p class="eyebrow" id="file-kind">CONFIGURATION FILE</p><p id="filename">No state file loaded</p></div><span id="file-badge" class="badge">STANDBY</span></div>
+    <div class="file-actions"><button type="button" id="demo" class="quiet">Try a sample</button><button type="button" id="load">↥ &nbsp; Load state file</button><button type="button" id="export" class="primary" disabled>↧ &nbsp; Export .state</button><input id="file-input" type="file" accept=".state,.txt,.bak,.ini" hidden></div>
+  </section>
+  <div id="notice" class="notice" role="status" aria-live="polite">Load <strong>TTWVR.state</strong> to configure your holsters. Your file stays on this device.</div>
+
+  <main class="workspace" id="drop-zone">
+    <section class="slots-panel" aria-labelledby="slots-title"><div class="panel-title"><h2 id="slots-title">HOLSTER SLOTS</h2><span id="enabled-count">— / 8</span></div><button type="button" id="open-presets" class="preset-launch">Preset layouts <span>7 MODELS · PREVIEW FIRST</span></button><div id="slot-list" class="slot-list"></div><div class="slot-footer"><span class="dot-key"><i></i> ENABLED</span><span>01–08 · GAME HOTKEYS</span></div>
+      <button type="button" id="select-pouch" class="pouch-button" aria-pressed="false" disabled><span>P</span> Ammo pouch</button>
+      <button type="button" id="select-stim" class="pouch-button" aria-pressed="false" hidden><span>S</span> Stimpak circle</button>
+    </section>
+
+    <section class="map-panel" aria-labelledby="map-title">
+      <div class="panel-title"><h2 id="map-title">PLACEMENT PREVIEW</h2><div class="view-tabs" role="group" aria-label="Preview direction"><button type="button" id="view-front" aria-pressed="true">FRONT</button><button type="button" id="view-side" aria-pressed="false">SIDE</button><button type="button" id="view-orbit" aria-pressed="false">3D</button></div></div>
+      <div class="preview-toolbar"><span>10 CM GRID</span><label class="pose-control">Pose <select id="preview-pose"><option value="standing">Standing</option><option value="seated">Seated · desk chair</option></select></label><button type="button" id="orbit-reset" class="text-button" hidden>Reset view</button><label id="skin-control"><input type="checkbox" id="show-skin" checked> Body outline</label><label><input type="checkbox" id="show-other" checked> Other placements</label></div>
+      <div id="weight-control" class="weight-control" hidden>
+        <label for="body-weight">Estimated body weight</label>
+        <input id="body-weight" type="range" step="1" aria-describedby="weight-note"/>
+        <output id="weight-value" for="body-weight"></output>
+      </div>
+      <div class="adapt-controls" id="adapt-controls" hidden>
+        <select id="adapt-scope" aria-label="Placements to auto adapt"><option value="selected">Selected placement</option><option value="layout">Enabled layout</option></select>
+        <button type="button" id="auto-adapt" title="Fit placements inward or outward to the current body outline">Auto adapt</button>
+      </div>
+      <div class="body-view">
+        <svg id="body-map" viewBox="0 0 440 540" role="group" aria-label="Holster placement preview. Drag the numbered centre to move; drag the square handle to resize.">
+          <defs><pattern id="grid" x="220" y="490" width="23" height="23" patternUnits="userSpaceOnUse"><path d="M23 0H0V23" fill="none" stroke="currentColor" stroke-width=".4"/></pattern>
+            <pattern id="body-overlap-hatch" patternUnits="userSpaceOnUse" width="6" height="6">
+              <rect width="6" height="6" fill="#c74340" fill-opacity=".65"/>
+              <path d="M-1 1L1 -1M0 6L6 0M5 7L7 5" fill="none" stroke="#ffd2cd" stroke-opacity=".78" stroke-width="1"/>
+            </pattern>
+            <path id="skin-shape" fill-rule="nonzero"></path>
+            <mask id="skin-exterior" maskUnits="userSpaceOnUse" x="0" y="0" width="440" height="540">
+              <rect width="440" height="540" fill="white"/><use href="#skin-shape" fill="black"/>
+            </mask>
+          </defs>
+          <rect width="440" height="520" fill="url(#grid)" class="map-grid"/>
+          <path class="guide-line" d="M220 15V500M15 490H425"/>
+          <g id="reference-body" aria-hidden="true"></g>
+          <g id="skin-surface" aria-hidden="true" pointer-events="none" hidden>
+            <use href="#skin-shape" class="skin-fill"/>
+            <use href="#skin-shape" class="skin-edge" mask="url(#skin-exterior)"/>
+          </g>
+          <g id="anchor-points"></g><g id="slot-markers"></g>
+          <g id="preview-handles"></g>
+          <text x="18" y="530" id="direction-left" class="map-direction">YOUR RIGHT</text><text x="422" y="530" id="direction-right" text-anchor="end" class="map-direction">YOUR LEFT</text>
+        </svg>
+        <div id="map-empty" class="map-empty"><span>AWAITING CONFIGURATION</span><p>Drop a state file here<br>or load one above.</p></div>
+      </div>
+      <div class="preview-readout"><span id="preview-measure">RADIUS —</span><span id="overlap-key" hidden>Inside body outline</span><button type="button" id="fit-preview" class="text-button">Fit selected</button></div>
+      <p class="map-caption" id="map-caption">Choose a slot, then click its body anchor.</p>
+      <p class="map-note" id="preview-hint">Drag centre to move · square handle to resize.<br>Use Side for depth. Arrow keys move 1 cm; Shift moves 5 cm.</p>
+      <p id="weight-note" class="map-note reference-note">Approximate reference body, not your live avatar.<br>Circles show grab spheres. Check final placement in VR.</p>
+    </section>
+
+    <section class="editor-panel" aria-labelledby="editor-title">
+      <div class="panel-title"><h2 id="editor-title">SLOT DETAILS</h2><button type="button" class="text-button" id="reset-slot" disabled>Reset slot</button></div>
+      <div class="selected-heading" id="holster-heading"><span class="large-slot" id="selected-number">01</span><div><p class="eyebrow" id="placement-type">SELECTED HOLSTER</p><h3 id="selected-name">Awaiting file</h3></div><label class="switch" title="Enable this holster"><input type="checkbox" id="enabled" disabled><span></span><span class="sr-only">Enable selected holster</span></label></div>
+      <form id="editor-form" novalidate>
+        <fieldset id="editor-fields" disabled>
+          <label class="field-label" for="anchor">BODY ANCHOR</label><select id="anchor"></select>
+          <p class="field-help" id="anchor-help">Pick an anchor on the map or from this list.</p>
+          <div class="field-heading"><label class="field-label" for="radius">GRAB RADIUS</label><span class="unit">CM</span></div>
+          <div class="radius-row"><input type="range" id="radius-slider" min="5" max="45" step="0.1" value="6.5" aria-label="Grab radius in centimetres"><input type="number" id="radius" min="5" max="45" step="any" value="6.5" aria-label="Grab radius in centimetres"></div><div class="range-labels"><span>5 CM</span><span>45 CM</span></div>
+          <div class="field-heading offset-heading"><span class="field-label">ANCHOR-LOCAL OFFSET</span><span class="unit">CM</span></div>
+          <div class="coordinate-row" id="offset-fields"><label>X<input type="number" id="offset-x" step="any" value="0" aria-label="Anchor-local X offset in centimetres"></label><label>Y<input type="number" id="offset-y" step="any" value="0" aria-label="Anchor-local Y offset in centimetres"></label><label>Z<input type="number" id="offset-z" step="any" value="0" aria-label="Anchor-local Z offset in centimetres"></label></div>
+          <p class="field-help" id="offset-help">Axes follow the chosen bone. Changing the anchor keeps these offsets.</p>
+          <div class="mirror-panel"><label class="field-label" for="mirror-target">MIRROR TO ANOTHER SLOT</label><select id="mirror-target" aria-describedby="mirror-description"></select><button type="button" id="mirror-slot">Mirror to opposite side</button><p class="field-help" id="mirror-description">Replaces the destination’s anchor, offset, radius and enabled state. Undo restores it.</p></div>
+          <details id="fallback-details"><summary>Body-relative position <span>ADVANCED</span></summary><div class="coordinate-row"><label>FORWARD<input type="number" id="position-f" step="any" value="0" aria-label="Body-relative forward position in centimetres"></label><label>RIGHT<input type="number" id="position-r" step="any" value="0" aria-label="Body-relative right position in centimetres"></label><label>UP<input type="number" id="position-u" step="any" value="0" aria-label="Body-relative up position in centimetres"></label></div><p class="field-help">Automatic anchoring uses this saved position to choose a nearby bone when the avatar is ready. A fixed bone anchor drives the position afterward.</p></details>
+          <label class="visibility"><input type="checkbox" id="show" checked><span>Always show enabled holsters<small>Applies to all eight slots.</small></span></label>
+        </fieldset>
+      </form>
+      <div id="pouch-panel" hidden>
+        <p id="pouch-status" class="field-help"></p>
+        <button type="button" id="place-pouch" hidden>Set initial position</button>
+        <button type="button" id="use-spots" hidden>Use 1.1.8 equipment spots</button>
+        <fieldset id="pouch-fields">
+          <label class="field-label" for="pouch-anchor">BODY ANCHOR</label>
+          <select id="pouch-anchor"><option value="body">Body-relative</option></select>
+          <div class="field-heading"><label class="field-label" for="pouch-radius">GRAB RADIUS</label><span class="unit">CM</span></div>
+          <div class="radius-row"><input type="range" id="pouch-radius-slider" min="5" max="45" step="0.1" aria-label="Ammo pouch grab radius in centimetres"><input type="number" id="pouch-radius" min="5" max="45" step="any" placeholder="Default" aria-label="Ammo pouch grab radius in centimetres"></div>
+          <div class="range-labels"><span>5 CM</span><span>45 CM</span></div>
+          <button type="button" class="text-button" id="pouch-default-radius">Use game radius</button>
+          <div class="field-heading"><span class="field-label">STANDING REFERENCE POSITION</span><span class="unit">CM</span></div>
+          <div class="coordinate-row">
+            <label>RIGHT<input id="pouch-right" type="number" step="any" aria-label="Ammo pouch right in centimetres"></label>
+            <label>FORWARD<input id="pouch-forward" type="number" step="any" aria-label="Ammo pouch forward in centimetres"></label>
+            <label>HEIGHT<input id="pouch-height" type="number" step="any" aria-label="Ammo pouch height above the floor in centimetres"></label>
+          </div>
+          <p class="field-help">Negative right moves left. Negative forward moves behind you.</p>
+        </fieldset>
+      </div>
+      <div class="apply-note"><span class="eyebrow">AFTER EXPORT</span><p>Close the game, back up your current file, and replace it with the exported <b>TTWVR.state</b>. Check the placement in VR.</p></div>
+    </section>
+  </main>
+  <footer class="status-bar"><div><span class="status-light" id="status-light"></span><span id="change-status">NO FILE LOADED</span></div><div class="history"><button type="button" id="undo" disabled>↶ Undo</button><button type="button" id="redo" disabled>↷ Redo</button><span class="separator"></span><button type="button" id="revert" disabled>Revert all</button></div><span class="footer-version">FIELD KIT 1.7.0</span></footer>
+  <p class="bottom-note">Independent community utility · Fallout-inspired interface · no game assets bundled</p>
+</div>
+<dialog id="presets" aria-labelledby="presets-title">
+  <div class="dialog-heading"><div><p class="eyebrow">EQUIPMENT LAYOUTS</p><h2 id="presets-title">Choose your reach.</h2></div><button type="button" id="close-presets" class="icon-button" aria-label="Close preset layouts">×</button></div>
+  <p class="preset-intro">Belt pouches, hip holsters and vest pockets. Choose a gear layout and adjust it to your reach.</p>
+  <div class="preset-browser">
+    <div id="preset-list" class="preset-list" role="group" aria-label="Preset layouts"></div>
+    <div class="preset-detail">
+      <h3 id="preset-name"></h3><p id="preset-description"></p>
+      <div class="preset-options"><label>PAIRED SLOT ORDER<select id="preset-side"><option value="right">Odd slots on your right</option><option value="left">Odd slots on your left</option></select></label><label>EXTRA FORWARD REACH<select id="preset-forward"><option value="0">Standard spacing</option><option value="5">5 cm farther forward</option><option value="10">10 cm farther forward</option></select></label><label>PIP-BOY ARM<select id="preset-pipboy" title="Choose the arm already carrying your Pip-Boy. This does not move it."><option value="right">Right — keep clear</option><option value="left">Left — keep clear</option></select></label></div>
+      <label class="pouch-side-choice">Ammo pouch <select id="preset-pouch-side"><option value="left">Left side</option><option value="right">Right side</option></select></label>
+      <div class="preset-projections"><figure><figcaption>FRONT · YOUR RIGHT | YOUR LEFT</figcaption><svg id="preset-front" viewBox="0 0 440 540" role="img" aria-label="Preset front preview"></svg></figure><figure><figcaption>SIDE · BEHIND | IN FRONT</figcaption><svg id="preset-side-view" viewBox="0 0 440 540" role="img" aria-label="Preset side preview"></svg></figure></div>
+      <p class="preset-metrics" id="preset-metrics"></p><ul id="preset-pairs" class="preset-pairs"></ul>
+      <p id="preset-note"></p>
+    </div>
+  </div>
+  <p class="preset-caveat">Reference pose only: spacing changes as you move. These are starting layouts, not headset-tested fits. Fine-tune with your equipment and wrist Pip-Boy in VR.</p>
+  <div class="preset-apply-row"><p id="preset-impact" aria-live="polite"></p><button type="button" id="apply-preset" class="primary" disabled>Apply layout</button></div>
+</dialog>
+<dialog id="instructions"><div class="dialog-heading"><p class="eyebrow">FIELD MANUAL</p><button type="button" id="close-help" class="icon-button" aria-label="Close instructions">×</button></div><h2>Configure. Export. Equip.</h2><ol><li><b>Quit Fallout and your mod manager.</b> This tool edits a copy; the game writes its state when it closes.</li><li><b>Load TTWVR.state.</b> It contains the numbered holsters and their anchors. A savegame or TTWVR.ini is a different file.</li><li><b>Choose a preview pose.</b> Select Seated · desk chair to check reach around the seat and armrests. Switching pose only changes the preview. Choose Selected placement or Enabled layout and press <b>Auto adapt</b> to fit grab spheres to the skin. After changing weight, press it again to bring loose placements in or push embedded placements out. One Undo restores the previous positions.</li><li><b>Choose a slot and an anchor.</b> Numbers match the game’s 1–8 hotkeys. Drag its numbered centre to position it; drag the square handle to resize its grab sphere. Use Front for left/right and Side for depth. Both views adjust height. Arrow keys move 1 cm (Shift: 5 cm). Numeric controls remain available.</li><li><b>Export the file.</b> Keep a backup of the original and replace it with the downloaded copy. Its filename must be <code>TTWVR.state</code>, without a browser-added “(1)”.</li><li><b>Launch the game and check the fit.</b> The preview uses an approximate reference body and pose. Fine placement depends on your avatar and calibration.</li></ol><h3>Ammo pouch</h3><p>Select <b>Ammo pouch</b> below the eight slots. In <b>3D</b>, <b>Body outline</b> shows the approximate skin surface around the skeleton. Use <b>Estimated body weight</b> to preview a slimmer or larger build at the same reference height. Drag the background to orbit and drag the R, F or U arrow to move right, forward or up. You can also drag <b>P</b> in Front and Side or enter its right, forward and floor height in centimetres. If your file has no saved pouch, choose <b>Set initial position</b> to place one. Undo or Reset pouch restores the loaded placement.</p><h3>Start from a preset</h3><p><b>Preset layouts</b> offers seven belt, vest and holster layouts, from four to eight enabled holsters. The P marks the ammo pouch. Choose its side and preview its reach before applying. One export saves the pouch and holsters together. Utility rig puts one forearm target opposite the selected Pip-Boy arm; this remains independent of pair order. One Undo restores your previous layout. Slots outside the chosen layout are disabled while their positions are retained. Visibility, calibration and other state sections stay as loaded. Export and check your reach in VR.</p><h3>Body holsters behind you?</h3><p>Field Kit 1.1–1.3 reversed front and back in the preview. If you exported body placements with those versions, this moves centres behind the reference body to the front. It affects pelvis, chest and leg anchors, including disabled slots; arms and Automatic slots stay unchanged. Intentionally rear-mounted body holsters would also move. Review the Side view, then export. One Undo restores the layout. Loading a file never repairs it automatically.</p><button type="button" id="repair-body" disabled>Repair old body placement</button><h3>Mirror a holster</h3><p>Choose a different destination slot under <b>Mirror to another slot</b>, then press the mirror button. Right upper arm becomes left upper arm, for example, with the matching local offset and grab radius. The destination is replaced in one undoable action. Subsequent edits are independent; this does not link the slots. Automatic slots show and mirror their saved position relative to the eyes. TTWVR chooses the nearest bone when the avatar loads.</p><h3>Where is the file?</h3><p><b>Windows</b> — your Documents folder, which may be redirected to OneDrive:</p><code class="path">My Games\FalloutNV\TTWVR.state</code><p><b>Linux / Proton</b> — inside the prefix used by your VR profile:</p><code class="path">drive_c/users/steamuser/Documents/My Games/FalloutNV/TTWVR.state</code><p>TTWVR stores this configuration in New Vegas’s <code>FalloutNV</code> folder. Place a holster in VR and quit once if the holster sections have not been created yet.</p><h3>What gets edited?</h3><p>Holsters use <code>[SavedSlots]</code> and <code>[SavedSlotsOn]</code>. TTWVR 1.1.8 stores its ammo pouch and Stimpak circle in <code>[SavedSpots]</code>. Older layouts use <code>[SavedPouch]</code>. To start using the new spots on an older layout, select the ammo pouch and choose <b>Use 1.1.8 equipment spots</b>. Select <b>Ammo pouch</b> to change its body anchor or grab radius. Other sections, encoding and line endings are preserved. This does not assign weapons to hotkeys or change a savegame.</p><p><b>Automatic</b> removes an explicit bone binding. TTWVR then chooses a nearby bone from the saved body-relative position. New explicit bindings start at a zero local offset; adjust the offset or finish placement in VR.</p><p class="field-help">Runs entirely offline. No installation, uploads, runtime libraries or network connection required. Original tool code: GPL-3.0-only.</p></dialog>
+<script>{{STATE}}</script>
+<script>{{GEOMETRY}}</script>
+<script>{{PRESETS}}</script>
+<script>{{ORBIT}}</script>
+<script>{{APP}}</script>
+</body></html>
