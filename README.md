@@ -30,3 +30,5 @@ Field Lights also has an [optional darker interiors ZIP](https://github.com/etha
 | [RT Spotlight](tools/rt-spotlight/README.md) | Test native spotlights in the ray-traced renderer. | [Probe ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-RT-Spotlight-Probe.zip) |
 
 For the Linux setup and compatibility patches, see [TTWVR on Linux](https://github.com/ethanfel/ttwvr-linux).
+
+Maintaining a controller add-on? See [Updating add-ons for Frame Gen](docs/frame-gen-controller-input.md).

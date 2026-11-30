@@ -8,7 +8,7 @@ Walk in place to move through Fallout. Point the **left stick** where you want t
 
 Start with Tale of Two Realities (TTWVR) **1.1.7, 1.1.8 or 1.1.9** running through **OpenXR**. Windows and Linux/Proton use the same ZIP. On Linux, install it into the mod profile you already use to launch TTWVR under Proton.
 
-TTWVR 1.1.9 was tested in Fallout under Proton with a simulated OpenXR headset. Earlier builds were also tested on Windows with Quest 3 and Virtual Desktop’s VDXR runtime.
+Tested on TTWVR 1.1.9 with Virtual Desktop’s VDXR runtime on Windows, including with Frame Gen enabled. The standard walking path was also tested under Proton with a simulated OpenXR headset.
 
 1. In Mod Organizer 2, choose **Install a new mod from an archive**, select the downloaded ZIP, and enable **TTWVR Physical Walking** in your VR profile. For a manual install, extract the ZIP into Fallout New Vegas’s `Data` folder.
 2. Launch TTWVR as usual and load a save. Hold the left stick forward and take a few steps in place. Stick-directed walking is enabled on first launch.

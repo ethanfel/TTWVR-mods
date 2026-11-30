@@ -43,11 +43,12 @@ struct ControllerLayout {
     unsigned timestamp, imageSize, xrTable, leftStickRead, validStore, wheelOpen, unitsPerMetre, drawHand;
     unsigned char validStoreModRM;
     const nativeSprint::Layout* sprint;
+    unsigned timedPollDispatch=0;
 };
 constexpr ControllerLayout builds[]={
     {"1.1.7",0x6afa9b4f,0x1d84000,0xaf3568,0x6e979b,0x6f0e9b,0x124a975,0x10eaaf8,0x1038d74,0x86,nullptr},
     {"1.1.8",0x6b07a53e,0x1ffa000,0xcf62e8,0x828cbb,0x8302bb,0x1456e05,0x12f6f78,0x1243e84,0x86,&nativeSprint::v118},
-    {"1.1.9",0x6b0b6d02,0x208a000,0xd82bd0,0x840a7b,0x846367,0x14e3f95,0x13840e8,0x12d0e84,0x87,&nativeSprint::v119},
+    {"1.1.9",0x6b0b6d02,0x208a000,0xd82bd0,0x840a7b,0x846367,0x14e3f95,0x13840e8,0x12d0e84,0x87,&nativeSprint::v119,0x85655f},
 };
 unsigned char* host;
 const ControllerLayout* layout=nullptr;
@@ -135,6 +136,8 @@ struct PollWindow {
 } pollWindow; // Protected by inputLock.
 using Poll = bool (__thiscall*)(void*,Frame*);
 Poll nextPoll;
+using TimedPoll = bool (__thiscall*)(void*,std::int64_t,Frame*);
+TimedPoll nextTimedPoll;
 void log(const char* fmt,...) {
     FILE* f=std::fopen("Data/NVSE/Plugins/TTWVRWebcamWalk.log","ab");
     if (!f) return;
@@ -162,9 +165,14 @@ bool openReceiver() {
     if(input!=INVALID_SOCKET) closesocket(input);
     input=INVALID_SOCKET; WSACleanup(); return false;
 }
-bool __fastcall poll(void* self,void*,Frame* f) {
-    const bool ok=nextPoll(self,f);
+void processFrame(bool ok,Frame* f,bool timed) {
     AcquireSRWLockExclusive(&inputLock);
+    // Log the first delivered frame from each path, even if the player is still.
+    static bool seen[2]{};
+    if (ok && f && f->valid && !seen[timed]) {
+        seen[timed]=true;
+        log("walking_input path=%s",timed ? "frame_gen" : "standard");
+    }
     const auto now=GetTickCount64();
     char packet[64];
     for(int i=0;input!=INVALID_SOCKET && i<32;++i) {
@@ -241,7 +249,31 @@ bool __fastcall poll(void* self,void*,Frame* f) {
     }
     if (chosen>0 || (axis.value>0 && axis.until>now)) traceUntil=now+900;
     ReleaseSRWLockExclusive(&inputLock);
+}
+bool __fastcall poll(void* self,void*,Frame* f) {
+    const bool ok=nextPoll(self,f);
+    processFrame(ok,f,false);
     return ok;
+}
+bool __fastcall timedPoll(void* self,void*,std::int64_t displayTime,Frame* f) {
+    const bool ok=nextTimedPoll(self,displayTime,f);
+    processFrame(ok,f,true);
+    return ok;
+}
+
+template<class Method>
+bool attachPoll(void** slot,Method& next,void* replacement) {
+    void* previous=*slot;
+    MEMORY_BASIC_INFORMATION page{};
+    if (!VirtualQuery(previous,&page,sizeof(page)) || page.State!=MEM_COMMIT ||
+        (page.Protect & PAGE_GUARD) ||
+        !(page.Protect & (PAGE_EXECUTE|PAGE_EXECUTE_READ|PAGE_EXECUTE_READWRITE|PAGE_EXECUTE_WRITECOPY))) return false;
+    DWORD old,ignored;
+    if (!VirtualProtect(slot,sizeof(void*),PAGE_READWRITE,&old)) return false;
+    next=reinterpret_cast<Method>(previous);
+    const bool attached=InterlockedCompareExchangePointer(slot,replacement,previous)==previous;
+    VirtualProtect(slot,sizeof(void*),old,&ignored);
+    return attached;
 }
 bool connect() {
     host=reinterpret_cast<unsigned char*>(GetModuleHandleW(L"TTWVR.dll"));
@@ -279,24 +311,24 @@ bool connect() {
     log("walking_mode=%s",modeName(walkingMode));
     if (!openReceiver()) log("optional_camera_receiver=unavailable");
     // Forward the current chain so other TTWVR controller addons still see each sample.
-    auto slot=reinterpret_cast<void**>(host+layout->xrTable)+6;
-    void* previous=*slot;
-    MEMORY_BASIC_INFORMATION page{}; DWORD old,ignored;
-    if(VirtualQuery(previous,&page,sizeof(page)) && page.State==MEM_COMMIT &&
-       (page.Protect & (PAGE_EXECUTE|PAGE_EXECUTE_READ|PAGE_EXECUTE_READWRITE|PAGE_EXECUTE_WRITECOPY)) &&
-       VirtualProtect(slot,sizeof(void*),PAGE_READWRITE,&old)) {
-        nextPoll=reinterpret_cast<Poll>(previous);
-        bool attached=InterlockedCompareExchangePointer(slot,reinterpret_cast<void*>(poll),previous)==previous;
-        VirtualProtect(slot,sizeof(void*),old,&ignored);
-        if(attached) {
-            if (toggleSprint) {
-                sprintControls=nativeSprint::install(host,*layout->sprint);
-                log("physical_sprint_controls=%s gradual=%d consumes_ap=%d full_pace=%.2f",
-                    sprintControls?"ready":"unavailable",originalOptions.gradualSprint,
-                    originalOptions.sprintConsumesAP,originalOptions.fullSprintPace);
-            }
-            return true;
+    auto table=reinterpret_cast<void**>(host+layout->xrTable);
+    if (attachPoll(table+6,nextPoll,reinterpret_cast<void*>(poll))) {
+        if (layout->timedPollDispatch) {
+            // 1.1.9 Frame Gen pushes the output frame and both halves of XrTime
+            // before calling slot 36. Both paths return the same gameplay frame.
+            constexpr unsigned char dispatch[]{0x52,0xff,0x74,0x24,0x4c,0x8b,0x01,
+                0xff,0x74,0x24,0x4c,0x8b,0x80,0x90,0x00,0x00,0x00,0xff,0xd0};
+            const bool timed=!std::memcmp(host+layout->timedPollDispatch,dispatch,sizeof(dispatch))
+                && attachPoll(table+36,nextTimedPoll,reinterpret_cast<void*>(timedPoll));
+            log("frame_gen_input=%s",timed ? "installed" : "unavailable");
         }
+        if (toggleSprint) {
+            sprintControls=nativeSprint::install(host,*layout->sprint);
+            log("physical_sprint_controls=%s gradual=%d consumes_ap=%d full_pace=%.2f",
+                sprintControls?"ready":"unavailable",originalOptions.gradualSprint,
+                originalOptions.sprintConsumesAP,originalOptions.fullSprintPace);
+        }
+        return true;
     }
     if (input!=INVALID_SOCKET) { closesocket(input); input=INVALID_SOCKET; WSACleanup(); }
     return false;
