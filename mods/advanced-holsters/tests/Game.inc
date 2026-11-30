@@ -8,7 +8,7 @@ int __cdecl measureHand(float x, float y, float z, float *distance, float tolera
         probeLocal[h][2] = z;
         ++probeSamples[h];
     }
-    return fn<Nearby>(0x23cab0)(x, y, z, distance, tolerance, h);
+    return fn<Nearby>(layout->holster.nearPoint)(x, y, z, distance, tolerance, h);
 }
 void exercise(Ptr pc) {
     static unsigned phase = 0;
@@ -41,7 +41,7 @@ void exercise(Ptr pc) {
     if (!grenade || !mine)
         return fail("TEST FAIL forms");
     if (!phase) {
-        Hook measure{host + 0x23cd38, host + 0x23cab0, address(measureHand)};
+        Hook measure{host + layout->test.nearCall, host + layout->holster.nearPoint, address(measureHand)};
         if (!patch(measure, measure.original, measure.replacement))
             return fail("TEST FAIL measuring hand");
         auto add = scripts->compile(
@@ -51,7 +51,7 @@ void exercise(Ptr pc) {
         call(add);
         SlotItem original{};
         for (int i = 7; i >= 0; --i)
-            if (!forms[i] && !fn<Resolve>(0x6929)(pc, i, &original)) {
+            if (!forms[i] && !fn<Resolve>(layout->holster.resolve)(pc, i, &original)) {
                 slot = i;
                 break;
             }
@@ -81,8 +81,8 @@ end)");
             canteen = v.form;
             mainItem = canteen;
         }
-        bool wrote = fn<bool(__cdecl *)(Ptr, Ptr, int)>(0x146ae0)(pc, mainItem, slot);
-        if (!wrote || !fn<Resolve>(0x6929)(pc, slot, &original) || original.form != mainItem)
+        bool wrote = fn<bool(__cdecl *)(Ptr, Ptr, int)>(layout->test.assignFavorite)(pc, mainItem, slot);
+        if (!wrote || !fn<Resolve>(layout->holster.resolve)(pc, slot, &original) || original.form != mainItem)
             return fail("TEST FAIL native primary");
         if (!bind(slot, mine))
             return fail("TEST FAIL alternate bind");
@@ -98,7 +98,7 @@ end)");
             for (int h = 0; h < 2; ++h) {
                 pulls[h] = {slot, true};
                 SlotItem native{}, selected{};
-                bool expected = fn<Resolve>(0x6929)(pc, slot, &native);
+                bool expected = fn<Resolve>(layout->holster.resolve)(pc, slot, &native);
                 if (resolve(h, pc, slot, &selected) != expected || selected.form != native.form ||
                     selected.form == mine)
                     return fail("TEST FAIL reserved draw");
@@ -111,7 +111,7 @@ end)");
             if (!alternateAllowed(slot) || alternateAllowed(moved) || forms[slot] != mine ||
                 bind(moved, mainItem) || bind(slot, kitToken) || bind(slot, lookup(0x0a)))
                 return fail("TEST FAIL moved reservation");
-            if (!fn<bool(__cdecl *)(Ptr, Ptr, int)>(0x146ae0)(pc, mainItem, slot))
+            if (!fn<bool(__cdecl *)(Ptr, Ptr, int)>(layout->test.assignFavorite)(pc, mainItem, slot))
                 return fail("TEST FAIL restore primary");
             log("TEST kit reserved and moved", moved, at<unsigned>(kitToken, 12));
         }
@@ -195,8 +195,8 @@ begin Function {x y z}
 end)");
                 float point[3]{}, rotation[9]{};
                 using Pose = bool(__thiscall *)(Ptr, int, int, float *, float *);
-                if (fn<int(__cdecl *)(Ptr,int)>(0x23cbd0)(pc,1) == slot &&
-                    fn<Pose>(0x84d1b0)(host+0x1f8cbe0,1,0,point,rotation)) {
+                if (fn<int(__cdecl *)(Ptr,int)>(layout->holster.nearHand)(pc,1) == slot &&
+                    fn<Pose>(layout->test.pose)(host+layout->test.manager,1,0,point,rotation)) {
                     auto staged = call(stage, int(point[0]*16), int(point[1]*16), int(point[2]*16));
                     if (staged.type == 2 && staged.form) {
                         looseReady = true;
@@ -208,13 +208,13 @@ end)");
                 return fail("TEST FAIL plain grip consumed flare");
             static DWORD drawnSince{};
             if (paired && returned && (!loose || looseReady) && call(canteenDrawn, canteen).number == 1 &&
-                at<int>(host, 0x1243fcc + 4) == slot) {
+                at<int>(host, layout->test.handSlots + 4) == slot) {
                 if (!drawnSince)
                     drawnSince = GetTickCount();
                 if (GetTickCount() - drawnSince < 650)
                     return;
                 SlotItem primary{};
-                if (!fn<Resolve>(0x6929)(pc, slot, &primary) || primary.form != canteen || forms[slot] != flareToken)
+                if (!fn<Resolve>(layout->holster.resolve)(pc, slot, &primary) || primary.form != canteen || forms[slot] != flareToken)
                     return fail("TEST FAIL paired assignments changed");
                 log("TEST PASS canteen main drawn and flare alt drawn and returned", slot, at<unsigned>(canteen, 12));
                 phase = 2;
@@ -227,7 +227,7 @@ end)");
                 return;
             }
         }
-        if (!testFlare && call(equipped).number == 1 && at<int>(host, 0x1243fcc + 4) == slot) {
+        if (!testFlare && call(equipped).number == 1 && at<int>(host, layout->test.handSlots + 4) == slot) {
             verified = true;
             log("TEST WAIT_SAVE equipped mine", slot, at<unsigned>(mine, 12));
             return;
@@ -236,7 +236,7 @@ end)");
         if (GetTickCount() - last < 100)
             return;
         last = GetTickCount();
-        int nearest = fn<int(__cdecl *)(Ptr, int)>(0x23cbd0)(pc, 1);
+        int nearest = fn<int(__cdecl *)(Ptr, int)>(layout->holster.nearHand)(pc, 1);
         if (!probeSamples[1]) {
             static bool warned = false;
             if (!warned) {
@@ -245,7 +245,7 @@ end)");
             }
             return;
         }
-        auto center = reinterpret_cast<float *>(host + 0x182fe48 + 16 * slot);
+        auto center = reinterpret_cast<float *>(host + layout->test.centers + 16 * slot);
         if (auto out = std::fopen("TTWVRAdvancedHolsters.log", "a")) {
             std::fprintf(out, "TEST DELTA %.4f %.4f %.4f near=%d aimed=%d latched=%d\n",
                          center[0] - probeLocal[1][0], center[1] - probeLocal[1][1],
@@ -261,7 +261,7 @@ end)");
     }
     SlotItem primary{}, alt{};
     if (forms[slot] != mine || !altResolve(pc, slot, &alt) || alt.form != mine ||
-        !fn<Resolve>(0x6929)(pc, slot, &primary) || primary.form != grenade)
+        !fn<Resolve>(layout->holster.resolve)(pc, slot, &primary) || primary.form != grenade)
         return fail("TEST FAIL reload");
     if (!bind(slot, mine) || forms[slot])
         return fail("TEST FAIL clear");
@@ -336,7 +336,7 @@ void exercisePauseWheel(Ptr pc, bool inventory) {
         // Start the assignment with the favorites wheel closed, as the player would.
         for (int i = 0; i < 8; ++i) {
             SlotItem native{};
-            fn<Resolve>(0x6929)(pc, i, &native);
+            fn<Resolve>(layout->holster.resolve)(pc, i, &native);
             originals[i] = native.form;
         }
         previousAlts = forms;
@@ -358,7 +358,7 @@ void exercisePauseWheel(Ptr pc, bool inventory) {
         int changes = 0;
         for (int i = 0; i < 8; ++i) {
             SlotItem native{};
-            fn<Resolve>(0x6929)(pc, i, &native);
+            fn<Resolve>(layout->holster.resolve)(pc, i, &native);
             if (native.form != originals[i])
                 return fail("TEST FAIL alternate changed primary");
             if (forms[i] != previousAlts[i]) {

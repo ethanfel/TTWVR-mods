@@ -1,0 +1,32 @@
+begin Function {int tab, int group, int ordering}
+ SetUIFloat "InventoryMenu/GLOW_BRANCH/TTWVRSort/Show/visible" (tab == 2 || tab == 3)
+ if tab == 2 && group == 0
+  SetUIString "InventoryMenu/GLOW_BRANCH/TTWVRSort/Show/Label/string" "Show: All"
+ elseif tab == 2 && group == 1
+  SetUIString "InventoryMenu/GLOW_BRANCH/TTWVRSort/Show/Label/string" "Show: Medicine"
+ elseif tab == 2 && group == 2
+  SetUIString "InventoryMenu/GLOW_BRANCH/TTWVRSort/Show/Label/string" "Show: Chems"
+ elseif tab == 2 && group == 3
+  SetUIString "InventoryMenu/GLOW_BRANCH/TTWVRSort/Show/Label/string" "Show: Food & drink"
+ elseif tab == 2 && group == 4
+  SetUIString "InventoryMenu/GLOW_BRANCH/TTWVRSort/Show/Label/string" "Show: Other"
+ elseif tab == 3 && group == 1
+  SetUIString "InventoryMenu/GLOW_BRANCH/TTWVRSort/Show/Label/string" "Show: Cases & hulls"
+ elseif tab == 3 && group == 2
+  SetUIString "InventoryMenu/GLOW_BRANCH/TTWVRSort/Show/Label/string" "Show: Crafting components"
+ elseif tab == 3 && group == 3
+  SetUIString "InventoryMenu/GLOW_BRANCH/TTWVRSort/Show/Label/string" "Show: Other"
+ else
+  SetUIString "InventoryMenu/GLOW_BRANCH/TTWVRSort/Show/Label/string" "Show: All"
+ endif
+ if ordering == 0
+  SetUIString "InventoryMenu/GLOW_BRANCH/TTWVRSort/Order/Label/string" "Order: Name"
+ elseif ordering == 1
+  SetUIString "InventoryMenu/GLOW_BRANCH/TTWVRSort/Order/Label/string" "Order: Heaviest item"
+ elseif ordering == 2
+  SetUIString "InventoryMenu/GLOW_BRANCH/TTWVRSort/Order/Label/string" "Order: Heaviest stack"
+ elseif ordering == 3
+  SetUIString "InventoryMenu/GLOW_BRANCH/TTWVRSort/Order/Label/string" "Order: Recently acquired"
+ endif
+ SetFunctionValue 1
+end

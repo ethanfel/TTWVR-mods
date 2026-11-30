@@ -2,7 +2,7 @@ CXX32 ?= i686-w64-mingw32-g++
 DLL = build/NVSE/Plugins/TTWVRAdvancedHolsters.dll
 FLAGS = -std=c++17 -O2 -Wall -Wextra -Werror
 all: $(DLL)
-$(DLL): Plugin.cpp Controls.h
+$(DLL): Plugin.cpp Controls.h HostLayout.h
 	mkdir -p $(dir $@)
 	$(CXX32) $(FLAGS) -static -shared -s Plugin.cpp -o $@
 test: $(DLL)
@@ -10,10 +10,10 @@ test: $(DLL)
 	./build/test-controls
 package: test
 	cp -r Data/. build/
-	cd build && zip -q -FS TTWVR-Advanced-Holsters-1.1.8-r5.zip meta.ini NVSE/Plugins/TTWVRAdvancedHolsters.dll NVSE/Plugins/TTWVRAdvancedHolsters.ini
+	cd build && zip -q -FS TTWVR-Advanced-Holsters-1.1.9-r1.zip meta.ini NVSE/Plugins/TTWVRAdvancedHolsters.dll NVSE/Plugins/TTWVRAdvancedHolsters.ini
 .PHONY: all test package
 
-build/lab.dll: Plugin.cpp Controls.h tests/Game.inc
+build/lab.dll: Plugin.cpp Controls.h HostLayout.h tests/Game.inc
 	mkdir -p build
 	$(CXX32) $(FLAGS) -DHOLSTER_GAME_TEST -static -shared -s Plugin.cpp -o $@
 
@@ -30,3 +30,20 @@ flare-bridge: $(BRIDGE)
 	cp compat/meta.ini build/flare-bridge/meta.ini
 	cd build/flare-bridge && zip -q -FS ../TTWVR-Advanced-Holsters-Field-Lights-r12.zip meta.ini NVSE/Plugins/TTWVRFieldLights.dll
 .PHONY: flare-bridge
+
+SORTZIP = build/TTWVR-Advanced-Sorting-1.1.9-r1.zip
+SORTSRC = sorting/Plugin.cpp sorting/Menus.cpp sorting/Legend.cpp
+SORTHEAD = sorting/Sorting.h sorting/Runtime.h
+SORTDLL = build/sorting/NVSE/Plugins/TTWVRAdvancedSorting.dll
+$(SORTDLL): $(SORTSRC) $(SORTHEAD)
+	mkdir -p $(dir $@)
+	$(CXX32) $(FLAGS) -static -shared -s $(SORTSRC) -lgdi32 -o $@
+sorting-test: $(SORTDLL)
+	$(CXX) $(FLAGS) sorting/tests/rules.cpp -o build/test-sorting
+	./build/test-sorting
+sorting-package: sorting-test
+	python3 sorting/package.py $(SORTDLL) $(SORTZIP)
+build/sorting-lab.dll: $(SORTSRC) $(SORTHEAD) sorting/tests/Game.inc sorting/tests/Rows.inc
+	mkdir -p build
+	$(CXX32) $(FLAGS) -DSORTING_GAME_TEST -static -shared -s $(SORTSRC) -lgdi32 -o $@
+.PHONY: sorting-test sorting-package

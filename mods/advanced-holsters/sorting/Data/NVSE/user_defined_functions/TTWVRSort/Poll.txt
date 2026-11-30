@@ -1,0 +1,15 @@
+begin Function {}
+ if GetActiveMenuMode != 1002
+  return
+ endif
+ if IsComponentLoaded "InventoryMenu/GLOW_BRANCH/TTWVRSort" == 0
+  InjectUIXML "InventoryMenu/GLOW_BRANCH" "Data/Menus/Prefabs/TTWVRSort/Controls.xml"
+ endif
+ int action
+ let action := GetUIFloat "InventoryMenu/GLOW_BRANCH/TTWVRSort/_action"
+ SetFunctionValue 1
+ if action
+  SetFunctionValue action
+  SetUIFloat "InventoryMenu/GLOW_BRANCH/TTWVRSort/_action" 0
+ endif
+end

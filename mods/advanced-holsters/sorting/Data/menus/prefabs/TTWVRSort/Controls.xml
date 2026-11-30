@@ -1,0 +1,13 @@
+<rect name="TTWVRSort">
+ <locus>&true;</locus><depth>50</depth><_action>0</_action>
+ <hotrect name="Show">
+  <id>29581</id><locus>&true;</locus><target>&true;</target><clicksound>UIMenuOK</clicksound>
+  <x>78</x><y>601</y><width>415</width><height>42</height>
+  <text name="Label"><font>2</font><string>Show: All</string><systemcolor>&Pipboy;</systemcolor></text>
+ </hotrect>
+ <hotrect name="Order">
+  <id>29582</id><locus>&true;</locus><target>&true;</target><clicksound>UIMenuOK</clicksound>
+  <x>516</x><y>601</y><width>415</width><height>42</height>
+  <text name="Label"><font>2</font><string>Order: Name</string><systemcolor>&Pipboy;</systemcolor></text>
+ </hotrect>
+</rect>

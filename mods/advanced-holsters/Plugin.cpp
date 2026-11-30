@@ -10,6 +10,7 @@
 #include <mutex>
 #include <string>
 #include "Controls.h"
+#include "HostLayout.h"
 
 namespace {
 using Ptr = unsigned char *;
@@ -48,6 +49,7 @@ struct Scripts {
 };
 Scripts *scripts;
 Ptr host;
+const holsters::HostLayout *layout{};
 bool loaded{}, installed{}, attempted{}, inputs{}, refreshed{};
 DWORD loadTime{};
 std::atomic<bool> ready{};
@@ -89,7 +91,7 @@ bool supported(Ptr form) {
 const char *nameOf(Ptr form) {
     if (!form)
         return "Empty";
-    auto name = fn<const char *(__cdecl *)(Ptr, int)>(0x148a50)(form, 0x34);
+    auto name = fn<const char *(__cdecl *)(Ptr, int)>(layout->menu.formName)(form, 0x34);
     return name && *name ? name : "Item";
 }
 void notify(int slot, const char *name) {
@@ -302,7 +304,7 @@ bool altResolve(Ptr pc, int slot, SlotItem *out) {
         return false;
     // TTWVR's WristBoy uses the same inventory walker. Prefer a plain stack,
     // then ask for a live extended stack if all copies carry extra data.
-    auto find = fn<FindRow>(0x12def0);
+    auto find = fn<FindRow>(layout->menu.findRow);
     InventoryRow row{};
     if (!find(pc, form, nullptr, &row)) {
         auto extra = at<Ptr>(pc + 0x44, 4);
@@ -331,14 +333,14 @@ bool altResolve(Ptr pc, int slot, SlotItem *out) {
     out->entry = row.entry;
     out->count = row.count;
     out->weapon = form[4] == 0x28;
-    out->worn = row.extra && fn<bool(__cdecl *)(Ptr)>(0x14ea00)(row.extra);
+    out->worn = row.extra && fn<bool(__cdecl *)(Ptr)>(layout->menu.worn)(row.extra);
     return true;
 }
 bool resolve(int hand, Ptr pc, int slot, SlotItem *out) {
     if (ready && unsigned(hand) < 2 && alternateAllowed(slot) && pulls[hand].slot == slot &&
         pulls[hand].alternate)
         return altResolve(pc, slot, out);
-    return fn<Resolve>(0x6929)(pc, slot, out);
+    return fn<Resolve>(layout->holster.resolve)(pc, slot, out);
 }
 bool __cdecl early(Ptr pc, int slot, SlotItem *out) {
     if (!resolve(candidateHand, pc, slot, out))
@@ -354,7 +356,7 @@ bool __cdecl early(Ptr pc, int slot, SlotItem *out) {
 }
 bool __cdecl scoped(Ptr pc, int slot, SlotItem *out) { return resolve(scope, pc, slot, out); }
 int __cdecl candidate(float x, float y, float z, float *distance, float tolerance, int h) {
-    int slot = fn<Nearby>(0x23cab0)(x, y, z, distance, tolerance, h);
+    int slot = fn<Nearby>(layout->holster.nearPoint)(x, y, z, distance, tolerance, h);
     candidateHand = h;
     if (unsigned(h) < 2)
         pulls[h] = {slot, ready && alternateAllowed(slot) && raw(h, true)};
@@ -362,7 +364,7 @@ int __cdecl candidate(float x, float y, float z, float *distance, float toleranc
 }
 bool __cdecl gate(Ptr pc, int slot, int h) {
     Scope s(h);
-    return fn<Gate>(0x238370)(pc, slot, h);
+    return fn<Gate>(layout->holster.gate)(pc, slot, h);
 }
 void __cdecl draw(int h, int slot, Ptr frame, Ptr pc, unsigned a, unsigned b, unsigned c, unsigned d,
                   unsigned e, unsigned f) {
@@ -371,7 +373,7 @@ void __cdecl draw(int h, int slot, Ptr frame, Ptr pc, unsigned a, unsigned b, un
         ready && unsigned(h) < 2 && alternateAllowed(slot) && pulls[h].slot == slot && pulls[h].alternate;
     // TTWVR remembers a consumed aid item here to rebind it later. That retry
     // is for primary favorites only. Keep its original state across an ALT draw.
-    auto retry = reinterpret_cast<Ptr *>(host + 0x182ff3c);
+    auto retry = reinterpret_cast<Ptr *>(host + layout->state.retry);
     Ptr prior = alternate ? retry[slot] : nullptr;
     actionNext(h, slot, frame, pc, a, b, c, d, e, f);
     if (alternate) {
@@ -382,7 +384,7 @@ void __cdecl draw(int h, int slot, Ptr frame, Ptr pc, unsigned a, unsigned b, un
         pulls[h] = {};
 }
 void __cdecl wrist(Ptr pc, int slot) {
-    Ptr selected = at<Ptr>(host, 0x1456e20);
+    Ptr selected = at<Ptr>(host, layout->state.selectedForm);
     if (menuModifier() && slotOK(slot) && !isKitItem(selected)) {
         bind(slot, selected);
         return;
@@ -500,7 +502,7 @@ void updatePauseWheel(bool inPauseInventory) {
 using Preview = void(__cdecl *)(Ptr, int, char *, unsigned *);
 void __cdecl preview(Ptr pc, int slot, char *name, unsigned *icon) {
     if (!menuModifier() || !slotOK(slot)) {
-        fn<Preview>(0x148490)(pc, slot, name, icon);
+        fn<Preview>(layout->menu.slotPreview)(pc, slot, name, icon);
         return;
     }
     if (!alternateAllowed(slot)) {
@@ -518,7 +520,7 @@ void __cdecl preview(Ptr pc, int slot, char *name, unsigned *icon) {
         return;
     char full[300];
     std::snprintf(full, sizeof full, "Interface\\Icons\\%s", path);
-    icon[2] = fn<unsigned(__cdecl *)(const char *, unsigned *, unsigned *)>(0x3e40)(full, icon, icon + 1);
+    icon[2] = fn<unsigned(__cdecl *)(const char *, unsigned *, unsigned *)>(layout->menu.loadIcon)(full, icon, icon + 1);
 }
 
 bool executable(void *p) {
@@ -531,24 +533,33 @@ bool identify() {
     if (!host)
         return false;
     auto nt = reinterpret_cast<IMAGE_NT_HEADERS32 *>(host + at<unsigned>(host, 0x3c));
-    return at<unsigned short>(host) == 0x5a4d && nt->Signature == IMAGE_NT_SIGNATURE &&
-           nt->FileHeader.Machine == IMAGE_FILE_MACHINE_I386 && nt->FileHeader.TimeDateStamp == 0x6b07a53e &&
-           nt->OptionalHeader.SizeOfImage == 0x1ffa000 &&
-           !std::memcmp(host + 0x8302bb, "\x88\x86\x2c\x01\0\0", 6) &&
-           !std::memcmp(host + 0x80b0f4, "\x88\x86\x2c\x01\0\0", 6);
+    if (at<unsigned short>(host) != IMAGE_DOS_SIGNATURE || nt->Signature != IMAGE_NT_SIGNATURE ||
+        nt->FileHeader.Machine != IMAGE_FILE_MACHINE_I386)
+        return false;
+    auto validStore = [](const holsters::Backend &backend) {
+        const unsigned char store[]{0x88, backend.validityRegister, 0x2c, 0x01, 0, 0};
+        return std::memcmp(host + backend.validityStore, store, sizeof store) == 0;
+    };
+    for (const auto &entry : holsters::hostLayouts) {
+        if (nt->FileHeader.TimeDateStamp == entry.timestamp && nt->OptionalHeader.SizeOfImage == entry.imageSize &&
+            validStore(entry.xr) && validStore(entry.vr)) {
+            layout = &entry;
+            return true;
+        }
+    }
+    return false;
 }
-template <int B> bool connect(unsigned rva) {
-    auto table = reinterpret_cast<void **>(host + rva);
+template <int B> bool connect(const holsters::Backend &backend) {
+    auto table = reinterpret_cast<void **>(host + backend.table);
     auto slot = table + 6;
     auto before = *slot;
     DWORD old, ignored;
     if (!executable(before) || !VirtualProtect(slot, 4, PAGE_READWRITE, &old))
         return false;
     Input<B>::next = reinterpret_cast<Poll>(before);
-    // 1.1.8 uses these pulse methods (or their jump thunks) on its XR and VR backends.
-    if (table[28] == host + (B == 0 ? 0x45c0 : 0x275d9) ||
-        table[28] == host + (B == 0 ? 0x81d8c0 : 0x808680))
-        Input<B>::pulse = reinterpret_cast<Pulse>(table[28]);
+    auto pulse = table[layout->pulseSlot];
+    if (pulse == host + backend.pulseThunk || pulse == host + backend.pulseBody)
+        Input<B>::pulse = reinterpret_cast<Pulse>(pulse);
     else
         log(B == 0 ? "touch_haptics_unavailable_openxr" : "touch_haptics_unavailable_openvr");
     bool ok =
@@ -578,17 +589,17 @@ bool patch(Hook &h, Ptr from, Ptr to) {
 bool install() {
     auto game = reinterpret_cast<Ptr>(GetModuleHandleW(nullptr));
     Hook hooks[] = {
-        {host + 0x237cc3, host + 0x23cab0, address(candidate)},
-        {host + 0x237ce4, host + 0x238370, address(gate)},
-        {host + 0x237a40, host + 0x238370, address(gate)},
-        {host + 0x237d47, host + 0x6929, address(early)},
-        {host + 0x23e801, host + 0x6929, address(scoped)},
-        {host + 0x2383c5, host + 0x6929, address(scoped)},
-        {host + 0x23db5a, host + 0x6929, address(scoped)},
-        {host + 0x36917d, host + 0x6929, address(scoped)},
-        {host + 0x1308bc, host + 0x148490, address(preview)},
-        {host + 0x237aab, host + 0x23e7c0, address(draw), L"TTWVRFieldWeapons.dll"},
-        {host + 0x14c90d, host + 0x1471e0, address(wrist), L"TTWVRPhysicalLockpicking.dll"},
+        {host + layout->calls.candidate, host + layout->holster.nearPoint, address(candidate)},
+        {host + layout->calls.gateFirst, host + layout->holster.gate, address(gate)},
+        {host + layout->calls.gateSecond, host + layout->holster.gate, address(gate)},
+        {host + layout->calls.early, host + layout->holster.resolve, address(early)},
+        {host + layout->calls.drawResolve, host + layout->holster.resolve, address(scoped)},
+        {host + layout->calls.gateResolve, host + layout->holster.resolve, address(scoped)},
+        {host + layout->calls.slotResolve, host + layout->holster.resolve, address(scoped)},
+        {host + layout->calls.equipResolve, host + layout->holster.resolve, address(scoped)},
+        {host + layout->calls.preview, host + layout->menu.slotPreview, address(preview)},
+        {host + layout->calls.draw, host + layout->holster.draw, address(draw), L"TTWVRFieldWeapons.dll"},
+        {host + layout->calls.wrist, host + layout->menu.assign, address(wrist), L"TTWVRPhysicalLockpicking.dll"},
         {game + 0x38059d, game + 0x3019e0, address(pause<0>), L"TTWVRPhysicalLockpicking.dll"},
         {game + 0x381d25, game + 0x3019e0, address(pause<1>), L"TTWVRPhysicalLockpicking.dll"},
     };
@@ -653,7 +664,7 @@ void reset() {
 void __cdecl message(Message *m) {
     if (m->type == 9 || m->type == 18) {
         if (!inputs && identify()) {
-            bool xr = connect<0>(0xcf62e8), vr = connect<1>(0xcf6450);
+            bool xr = connect<0>(layout->xr), vr = connect<1>(layout->vr);
             inputs = xr || vr;
         }
         return;
@@ -673,7 +684,7 @@ void __cdecl message(Message *m) {
     if (!attempted) {
         attempted = true;
         installed = inputs && compileScripts() && install();
-        log(installed ? "ready 1.1.8-r5" : "inactive (host or script mismatch)");
+        log(installed ? "ready 1.1.9-r1" : "inactive (host or script mismatch)");
     }
     if (!installed)
         return;
@@ -691,15 +702,15 @@ void __cdecl message(Message *m) {
     bool inInventory = mode.type == 1 && mode.number == 1002;
     static DWORD lastKitCheck{};
     static bool wasEditing{};
-    bool editing = inInventory || host[0x1456e05];
+    bool editing = inInventory || host[layout->state.wheel];
     if (kitToken && (editing || wasEditing || now - lastKitCheck >= 250)) {
         updateKitSlot();
         lastKitCheck = now;
     }
     wasEditing = editing;
-    updatePauseWheel(inInventory && !host[0x1456e05]);
-    bool play = mode.type == 1 && (mode.number == 0 || mode.number == 1004) && !host[0x1456e05] &&
-                !host[0x1244008] && !host[0x1244018];
+    updatePauseWheel(inInventory && !host[layout->state.wheel]);
+    bool play = mode.type == 1 && (mode.number == 0 || mode.number == 1004) && !host[layout->state.wheel] &&
+                !host[layout->state.edit + 8] && !host[layout->state.edit + 24];
     Ptr pc = at<Ptr>(reinterpret_cast<void *>(0x11dea3c));
 #ifdef HOLSTER_GAME_TEST
     static const bool checkWheel = GetFileAttributesA("Data\\HolsterWheelQA.flag") != INVALID_FILE_ATTRIBUTES;
@@ -710,9 +721,9 @@ void __cdecl message(Message *m) {
 #endif
     static int announced[2]{-1, -1};
     for (int h = 0; h < 2; ++h) {
-        bool occupied = (host[0x1744d05] && at<int>(host, 0x1240ed8) == h) ||
-                        (host[0x1744dd4] && at<int>(host, 0x1744dd8) == h);
-        int nearest = play && pc ? fn<int(__cdecl *)(Ptr, int)>(0x23cbd0)(pc, h) : -1;
+        bool occupied = (host[layout->state.primaryHeld] && at<int>(host, layout->state.primaryHand) == h) ||
+                        (host[layout->state.secondaryHeld] && at<int>(host, layout->state.secondaryHand) == h);
+        int nearest = play && pc ? fn<int(__cdecl *)(Ptr, int)>(layout->holster.nearHand)(pc, h) : -1;
         {
             std::lock_guard guard(inputMutex);
             if (play && pc)
@@ -740,7 +751,7 @@ extern "C" __declspec(dllexport) int AdvancedHolsterFormV1(int hand, int slot) {
 extern "C" __declspec(dllexport) bool NVSEPlugin_Query(const NVSE *n, Info *info) {
     if (!n || !info)
         return false;
-    *info = {1, "TTWVR Advanced Holsters", 1010805};
+    *info = {1, "TTWVR Advanced Holsters", 1010901};
     return !n->editor && n->runtime == 0x040020d0;
 }
 extern "C" __declspec(dllexport) bool NVSEPlugin_Load(const NVSE *n) {

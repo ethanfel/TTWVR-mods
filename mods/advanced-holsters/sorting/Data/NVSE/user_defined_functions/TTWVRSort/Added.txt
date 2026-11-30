@@ -1,0 +1,9 @@
+begin Function {ref item, ref owner}
+ if owner != player || item == 0
+  return
+ endif
+ int seq
+ let seq := 1 + (AuxVarGetFlt "_TTWVRSortArrival" 0 player)
+ AuxVarSetFlt "_TTWVRSortArrival" seq 0 player
+ AuxVarSetFlt "_TTWVRSortArrival" seq 0 item
+end

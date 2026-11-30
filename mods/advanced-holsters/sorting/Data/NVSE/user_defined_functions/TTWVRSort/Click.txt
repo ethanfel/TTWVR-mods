@@ -1,0 +1,10 @@
+begin Function {int menuID, int tileID, string_var tileName}
+ if GetActiveMenuMode != 1002
+  return
+ endif
+ if tileID == 29581
+  SetUIFloat "InventoryMenu/GLOW_BRANCH/TTWVRSort/_action" 2
+ elseif tileID == 29582
+  SetUIFloat "InventoryMenu/GLOW_BRANCH/TTWVRSort/_action" 3
+ endif
+end
