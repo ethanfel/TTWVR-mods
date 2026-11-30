@@ -4,6 +4,8 @@ Independent add-ons for **Tale of Two Realities VR** in Fallout: New Vegas. Star
 
 ## Add-ons
 
+For TTWVR **1.1.9**, the controller add-ons below use the same **r2** download with Frame Gen on or off.
+
 | Guide | What it does | Download |
 | --- | --- | --- |
 | [Advanced Holsters](mods/advanced-holsters/README.md) | Two favorites per body holster. | [Mod ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Advanced-Holsters.zip) |

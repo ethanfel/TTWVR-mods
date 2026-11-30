@@ -6,7 +6,7 @@ Carry two items in the same body holster in Tale of Two Realities VR. For exampl
 
 1. Set up Tale of Two Realities VR **1.1.9 or 1.1.8**, xNVSE and JIP LN NVSE.
 2. Install the main ZIP in Mod Organizer 2 and enable it. [Download Advanced Holsters](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Advanced-Holsters.zip)
-3. **Field Lights 1.1.9-r1** includes alternate-slot flare support. Disable the old **TTWVR Advanced Holsters - Field Lights r12** patch when upgrading Field Lights.
+3. **Field Lights 1.1.9-r1 and later** include alternate-slot flare support. Disable the old **TTWVR Advanced Holsters - Field Lights r12** patch when upgrading Field Lights.
 4. **Only if you use Field Lights 1.1.8 r12**, install the flare patch below Field Lights in MO2’s left pane so its DLL wins. Keep Field Lights and its ESP enabled. The patch shows **1.1.8.2** in MO2. [Download the Field Lights r12 patch](https://github.com/ethanfel/TTWVR-Advanced-Holsters/releases/download/v1.1.8-r5/TTWVR-Advanced-Holsters-Field-Lights-r12.zip)
 
 ## Set up a holster
