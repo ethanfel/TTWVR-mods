@@ -59,6 +59,11 @@ inline constexpr HostLayout host119{
     {0x1346fb, 0x1348c0, 0x148a9a}, 0xcab3, {0x10ce96, 0x28bf}, {0x144ffe, 0x12a900},
     {0x14b102, 0x14e3f74, 0x14e3fb0, {0x14dba0, 0x1483e0}, 0x39}, 47};
 
+// Only the pre-Frame-Gen renderers use the addon's legacy motion shader packages.
+inline constexpr bool needsLegacyMotionShaders(const HostLayout *host) {
+  return host == &host116 || host == &host117 || host == &host118;
+}
+
 inline const HostLayout *identifyHost(std::string_view sha256) {
   if (sha256 == "1cffc5d2387d9745cfb5fd52512071bb5b58533e39be7d79ca3a5813d876624d" ||
       sha256 == "312423a1d4c8cef7ad0255b1b8d7ba0a4e66096813097dc3885d1e35e503413c" ||

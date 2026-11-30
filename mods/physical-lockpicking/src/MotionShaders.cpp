@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "MotionShaders.h"
+#include "HostLayout.h"
+#include "KitRuntime.h"
 #include "Shared.h"
 #include <array>
 #include <bcrypt.h>
@@ -79,6 +81,13 @@ bool mkdir(const std::wstring &p) {
 }
 }
 void InitMotionShaders() {
+  // Packages are selected at startup and shared by every object in the game.
+  // A live Frame Gen toggle cannot undo a package that Fallout already loaded.
+  const auto *host = identifyHost(HostFileHash(GetModuleHandleW(L"TTWVR.dll")));
+  if (!needsLegacyMotionShaders(host)) {
+    Log("motion_shaders source=game host=%s", host ? host->version : "unknown");
+    return;
+  }
   // FNV 1.4.0.525's shader-package filename format. Redirect only after all
   // visible packages are available, including unmodified profile overrides.
   static constexpr char original[]="Data\\Shaders\\shaderpackage%03i.sdp";

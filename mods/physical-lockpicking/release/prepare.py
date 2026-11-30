@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Build a mod-manager-ready TTWVR Physical Lockpicking 1.1.9-r2 mod from local assets."""
+"""Build a mod-manager-ready TTWVR Physical Lockpicking 1.1.9-r3 mod from local assets."""
 import argparse
 import hashlib
 import json
@@ -70,7 +70,7 @@ def main():
         parser.error("TTWVR.dll is missing from the supplied TTWVR mod")
     version = SUPPORTED.get(hashlib.sha256(dll.read_bytes()).hexdigest())
     if not version:
-        parser.error("Unsupported TTWVR.dll. 1.1.9-r2 supports TTWVR 1.1.6, 1.1.7, 1.1.8 and 1.1.9.")
+        parser.error("Unsupported TTWVR.dll. 1.1.9-r3 supports TTWVR 1.1.6, 1.1.7, 1.1.8 and 1.1.9.")
     roots = []
     if args.mods:
         roots = [args.mods / row[1:] for row in args.modlist.read_text(encoding="utf-8-sig").splitlines()
@@ -113,18 +113,22 @@ def main():
             options.extend(["--mods", args.mods, "--modlist", args.modlist])
         run("targets", "--data", args.data, "--output", assets, *options)
         run("native_scene", "--data", args.data, "--assets", assets, "--output", mod)
-        # Patch the winning loose shader package for each name.
-        shaders = temp / "shader-source/Shaders"
-        shaders.mkdir(parents=True)
-        names = set()
-        for root in roots:
-            folder = next((p for p in root.iterdir() if p.name.casefold() == "shaders" and p.is_dir()), None) if root.is_dir() else None
-            if folder:
-                for p in folder.iterdir():
-                    if p.suffix.lower() == ".sdp" and p.name.lower() not in names:
-                        names.add(p.name.lower())
-                        shutil.copyfile(p, shaders / p.name.lower())
-        run("motion_shaders", "--data", shaders.parent, "--output", mod)
+        # Keep legacy shader fixes private even if this prepared mod is later
+        # used with a host that supports runtime Frame Gen switching.
+        if version in ("1.1.6", "1.1.7", "1.1.8"):
+            sys.path.insert(0, str(TOOLS))
+            from shader_delta import legacy_delta
+            motion_dir = assets / "motion"
+            motion_dir.mkdir()
+            names = set()
+            for root in roots:
+                folder = next((p for p in root.iterdir() if p.is_dir() and p.name.casefold() == "shaders"), None) if root.is_dir() else None
+                if folder:
+                    for path in folder.iterdir():
+                        name = path.name.lower()
+                        if path.is_file() and path.suffix.lower() == ".sdp" and name not in names:
+                            names.add(name)
+                            (motion_dir / (name + ".delta")).write_bytes(legacy_delta(path.read_bytes()))
         # Zip extractors on Linux often drop executable permissions.
         local_helper = temp / helper.name
         shutil.copy2(helper, local_helper)
@@ -137,7 +141,7 @@ def main():
         shutil.copyfile(SOURCE / "TTWVRPhysicalLockpicking.ini", plugins / "TTWVRPhysicalLockpicking.ini")
         for manifest in (SOURCE / "manifest").glob("*.json"):
             shutil.copyfile(manifest, assets / manifest.name)
-        (mod / "meta.ini").write_text("[General]\nversion=1.1.9-r2\ncomments=TTWVR Physical Lockpicking 1.1.9-r2\n", encoding="utf-8")
+        (mod / "meta.ini").write_text("[General]\nversion=1.1.9-r3\ncomments=TTWVR Physical Lockpicking 1.1.9-r3\n", encoding="utf-8")
         profiles = json.loads((TOOLS / "target_profiles.json").read_text())
         meshes = mod / "meshes/TTWVRPhysicalLockpicking"
         required = [mod / "TTWVRLockKit.esp", assets / "kit-pinch.bin", assets / "kit-world.bin", assets / "kit-surfaces.bin",
@@ -150,7 +154,7 @@ def main():
         share_identical_images(assets, "*.rgba")
         share_identical_images(mod / "textures/TTWVRPhysicalLockpicking", "*.dds")
         mod.rename(output)
-    print(f"1.1.9-r2 prepared in {output}. Enable this mod and TTWVRLockKit.esp and launch TTWVR as usual.")
+    print(f"1.1.9-r3 prepared in {output}. Enable this mod and TTWVRLockKit.esp and launch TTWVR as usual.")
 
 
 if __name__ == "__main__":

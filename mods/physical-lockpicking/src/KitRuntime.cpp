@@ -14,6 +14,41 @@
 #include <wincrypt.h>
 
 namespace locks {
+std::string HostFileHash(HMODULE m) {
+  wchar_t path[32768] = L"Data\\NVSE\\Plugins\\TTWVR.dll";
+  if (m && !GetModuleFileNameW(m, path, 32768))
+    return {};
+  FILE *file = _wfopen(path, L"rb");
+  if (!file)
+    return {};
+  HCRYPTPROV provider = 0;
+  HCRYPTHASH hash = 0;
+  bool ok = CryptAcquireContextW(&provider, nullptr, nullptr, PROV_RSA_AES,
+                                 CRYPT_VERIFYCONTEXT) &&
+            CryptCreateHash(provider, CALG_SHA_256, 0, 0, &hash);
+  std::array<BYTE, 32768> buf;
+  size_t n;
+  while (ok && (n = fread(buf.data(), 1, buf.size(), file)))
+    ok = CryptHashData(hash, buf.data(), DWORD(n), 0);
+  BYTE digest[32];
+  DWORD size = sizeof(digest);
+  ok = ok && !ferror(file) &&
+       CryptGetHashParam(hash, HP_HASHVAL, digest, &size, 0) && size == 32;
+  if (hash)
+    CryptDestroyHash(hash);
+  if (provider)
+    CryptReleaseContext(provider, 0);
+  fclose(file);
+  std::string out;
+  if (ok)
+    for (BYTE d : digest) {
+      const char *hex = "0123456789abcdef";
+      out += hex[d >> 4];
+      out += hex[d & 15];
+    }
+  return out;
+}
+
 namespace {
 struct Element {
   union {
@@ -118,45 +153,11 @@ struct Transform {
                    scale;
   }
 };
-std::string hashFile(HMODULE m) {
-  wchar_t path[32768]{};
-  if (!GetModuleFileNameW(m, path, 32768))
-    return {};
-  FILE *file = _wfopen(path, L"rb");
-  if (!file)
-    return {};
-  HCRYPTPROV provider = 0;
-  HCRYPTHASH hash = 0;
-  bool ok = CryptAcquireContextW(&provider, nullptr, nullptr, PROV_RSA_AES,
-                                 CRYPT_VERIFYCONTEXT) &&
-            CryptCreateHash(provider, CALG_SHA_256, 0, 0, &hash);
-  std::array<BYTE, 32768> buf;
-  size_t n;
-  while (ok && (n = fread(buf.data(), 1, buf.size(), file)))
-    ok = CryptHashData(hash, buf.data(), DWORD(n), 0);
-  BYTE digest[32];
-  DWORD size = sizeof(digest);
-  ok = ok && !ferror(file) &&
-       CryptGetHashParam(hash, HP_HASHVAL, digest, &size, 0) && size == 32;
-  if (hash)
-    CryptDestroyHash(hash);
-  if (provider)
-    CryptReleaseContext(provider, 0);
-  fclose(file);
-  std::string out;
-  if (ok)
-    for (BYTE d : digest) {
-      const char *hex = "0123456789abcdef";
-      out += hex[d >> 4];
-      out += hex[d & 15];
-    }
-  return out;
-}
 bool init() {
   auto m = GetModuleHandleW(L"TTWVR.dll");
   if (!m || !api || !api->compile || !api->call)
     return false;
-  auto digest = hashFile(m);
+  auto digest = HostFileHash(m);
   const HostLayout *build = identifyHost(digest);
   if (!build) {
     Log("kit_disabled unknown_holster_layout=1 sha256=%s", digest.c_str());

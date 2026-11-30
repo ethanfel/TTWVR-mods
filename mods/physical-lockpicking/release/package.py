@@ -16,7 +16,7 @@ with ZipFile(args.output, "x", compression=ZIP_DEFLATED, compresslevel=8) as arc
     for name in ("README.md", "LICENSE", "docs/install-linux.md", "docs/install-windows.md",
                  "docs/help.md", "docs/advanced.md"):
         archive.write(root / name, name)
-    for name in ("install.py", "prepare.py", "openxr.py", "requirements.txt"):
+    for name in ("install.py", "prepare.py", "shader_delta.py", "openxr.py", "requirements.txt"):
         archive.write(release / name, name)
     for name in ("TTWVRPhysicalLockpicking.dll", "lock_hardware_export", "lock_hardware_export.exe"):
         archive.write(args.bin / name, "bin/" + name)

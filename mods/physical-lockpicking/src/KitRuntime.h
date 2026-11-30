@@ -2,6 +2,7 @@
 #pragma once
 #include "Shared.h"
 namespace locks {
+std::string HostFileHash(HMODULE module);
 void InitKit(void *scripts, bool byButton);
 void ResetKit();
 bool RequestCloseupExit(uintptr_t menu);

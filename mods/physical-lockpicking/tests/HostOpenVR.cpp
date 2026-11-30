@@ -108,6 +108,8 @@ int wmain(int argc,wchar_t **argv) {
   const bool mixed = argc == 4 && wcscmp(argv[3], L"mixed") == 0;
   if (argc == 4 && !direct && !wrapped && !mixed) return 2;
   const auto &build = !wcscmp(argv[1],L"119") ? host119 : !wcscmp(argv[1],L"118") ? host118 : !wcscmp(argv[1],L"117") ? host117 : host116;
+  assert(needsLegacyMotionShaders(&build) == (wcscmp(argv[1],L"119") != 0));
+  assert(!needsLegacyMotionShaders(nullptr));
   HMODULE host=LoadLibraryW(argv[2]);
   if (!host) { std::printf("LoadLibrary failed %lu\n",GetLastError()); return 3; }
   void *systemTable[40]{}, *compositorTable[3]{};

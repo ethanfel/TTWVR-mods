@@ -2,7 +2,7 @@
 """Describe the motion shader edits as copies from the installed game plus new instructions."""
 import hashlib
 import struct
-from prepare_motion_shaders import instructions, reg, rewrite
+from prepare_motion_shaders import instructions, package, reg, rewrite
 
 
 def build(original, expected):
@@ -55,3 +55,8 @@ def build(original, expected):
     if output!=expected:
         raise ValueError('Shader edit does not reconstruct the prepared package')
     return delta
+
+
+def legacy_delta(original):
+    patched, _ = package(original)
+    return build(original, patched)

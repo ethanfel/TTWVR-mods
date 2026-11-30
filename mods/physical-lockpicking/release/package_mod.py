@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 from prepare_native_scene import N, game_materials
 from prepare_targets import target_part_table
-from shader_delta import build as shader_delta
+from shader_delta import legacy_delta
 
 
 def patch_hardware(path, materials):
@@ -71,13 +71,14 @@ def main():
             add(base/meshes/'physical-key.nif')
             for script in sorted((ROOT/'kit').rglob('*.txt')):
                 add(script,script.relative_to(ROOT/'kit'))
-            packages = sorted((base/'Shaders').glob('*.sdp'))
+            # The player ZIP also supports legacy hosts. Build their private
+            # deltas from stock game data, even when prepared against 1.1.9.
+            packages = sorted((args.data/'Shaders').glob('shaderpackage???.sdp'))
             if not packages:
                 raise ValueError('Missing stock motion shader build inputs')
             for path in packages:
-                source = args.data/'Shaders'/path.name
-                delta = shader_delta(source.read_bytes(),path.read_bytes())
-                z.writestr((assets/'motion'/(path.name+'.delta')).relative_to(base).as_posix(),delta)
+                z.writestr((assets/'motion'/(path.name+'.delta')).relative_to(base).as_posix(),
+                           legacy_delta(path.read_bytes()))
             for name in ['hands','props','kit-pinch','kit-world','kit-surfaces',*[f'target-{k}' for k in sorted(kinds)]]:
                 add(assets/(name+'.bin'))
             models = json.loads((assets/'targets-source.json').read_text())['models']
