@@ -72,41 +72,52 @@ bool matches(const Layout& candidate) {
            !std::memcmp(base+candidate.draw,drawStart,sizeof drawStart) &&
            !std::memcmp(base+candidate.physicalPose,poseStart,sizeof poseStart);
 }
-std::atomic<DWORD> sample{};
-
+std::atomic<DWORD> sample{}, timedSample{};
 using Poll = bool (__thiscall*)(void*, Ptr);
+using TimedPoll = bool (__thiscall*)(void*, int64_t, Ptr);
+TimedPoll nextTimedPoll{};
+
+void record(std::atomic<DWORD>& dest,bool ok,Ptr frame) {
+    unsigned bits=0;
+    if (ok && frame && frame[0x12c]) {
+        for (int h=0;h<2;++h) {
+            Ptr pose=frame+0x40+h*0x40;
+            if (!pose[0x1c] || !pose[0x1d]) continue;
+            float grip;
+            std::memcpy(&grip,frame+0x118+h*4,4);
+            bits|=(1u | (unsigned(grip>=.55f)<<2) | (unsigned(frame[0x120+h*5]!=0)<<4))<<h;
+        }
+    }
+    dest.store(((GetTickCount()&clockMask)<<8)|bits);
+}
+template<class Method,class Wrapper>
+bool attachMethod(unsigned table,unsigned index,Method& next,Wrapper wrapper) {
+    auto slot=reinterpret_cast<void**>(base+table)+index;
+    void* previous=*slot;
+    MEMORY_BASIC_INFORMATION page{};
+    if (!VirtualQuery(previous,&page,sizeof page) || page.State!=MEM_COMMIT || (page.Protect&PAGE_GUARD) ||
+        !(page.Protect&(PAGE_EXECUTE|PAGE_EXECUTE_READ|PAGE_EXECUTE_READWRITE|PAGE_EXECUTE_WRITECOPY))) return false;
+    DWORD old,ignored;
+    if (!VirtualProtect(slot,sizeof(*slot),PAGE_READWRITE,&old)) return false;
+    next=reinterpret_cast<Method>(previous);
+    bool ok=InterlockedCompareExchangePointer(slot,reinterpret_cast<void*>(wrapper),previous)==previous;
+    VirtualProtect(slot,sizeof(*slot),old,&ignored);
+    if (!ok) next=nullptr;
+    return ok;
+}
 template<unsigned Backend> struct Reader {
     static inline Poll next;
-    static bool __fastcall poll(void* self, void*, Ptr frame) {
-        const bool ok = next(self, frame);
-        unsigned bits = 0;
-        if (ok && frame && frame[0x12c]) {
-            for (int h=0; h<2; ++h) {
-                Ptr pose = frame + 0x40 + h*0x40;
-                if (!pose[0x1c] || !pose[0x1d]) continue;
-                float grip;
-                std::memcpy(&grip,frame+0x118+h*4,4);
-                bits |= (1u | (unsigned(grip >= .55f)<<2) |
-                         (unsigned(frame[0x120+h*5]!=0)<<4))<<h;
-            }
-        }
-        sample.store(((GetTickCount()&clockMask)<<8)|bits);
-        return ok;
-    }
-    static bool attach(unsigned rva) {
-        auto slot = reinterpret_cast<void**>(base+rva)+6;
-        void* previous = *slot;
-        MEMORY_BASIC_INFORMATION page{};
-        if (!VirtualQuery(previous,&page,sizeof page) || page.State!=MEM_COMMIT ||
-            !(page.Protect&(PAGE_EXECUTE|PAGE_EXECUTE_READ|PAGE_EXECUTE_READWRITE|PAGE_EXECUTE_WRITECOPY))) return false;
-        DWORD old, ignored;
-        if (!VirtualProtect(slot,sizeof(*slot),PAGE_READWRITE,&old)) return false;
-        next = reinterpret_cast<Poll>(previous);
-        bool ok = InterlockedCompareExchangePointer(slot,reinterpret_cast<void*>(poll),previous)==previous;
-        VirtualProtect(slot,sizeof(*slot),old,&ignored);
+    static bool __fastcall poll(void* self,void*,Ptr frame) {
+        const bool ok=next(self,frame);
+        record(sample,ok,frame);
         return ok;
     }
 };
+bool __fastcall timedPoll(void* self,void*,int64_t displayTime,Ptr frame) {
+    const bool ok=nextTimedPoll(self,displayTime,frame);
+    record(timedSample,ok,frame);
+    return ok;
+}
 }
 bool connect() {
     if (layout) return true;
@@ -120,9 +131,14 @@ bool connect() {
     for (const auto& candidate : layouts) {
         if (nt->FileHeader.TimeDateStamp!=candidate.timestamp ||
             nt->OptionalHeader.SizeOfImage!=candidate.imageSize || !matches(candidate)) continue;
-        bool xr=Reader<0>::attach(candidate.xrTable);
-        bool vr=Reader<1>::attach(candidate.vrTable);
-        if (xr || vr) {
+        bool xr=attachMethod(candidate.xrTable,6,Reader<0>::next,Reader<0>::poll);
+        bool vr=attachMethod(candidate.vrTable,6,Reader<1>::next,Reader<1>::poll);
+        // The scheduled game update calls method 36 with a display time and skips method 6.
+        // OpenVR's method 36 is a stub. Its gameplay input stays on the ordinary path.
+        const unsigned char dispatch[]{0x8b,0x80,0x90,0,0,0,0xff,0xd0};
+        bool timed=candidate.timedDispatch && !std::memcmp(base+candidate.timedDispatch,dispatch,sizeof dispatch) &&
+            attachMethod(candidate.xrTable,36,nextTimedPoll,timedPoll);
+        if (xr || vr || timed) {
             layout=&candidate;
             // Hosts since 1.1.8 also restore a
             // per-slot reload record, including live/spent shells and the action.
@@ -368,8 +384,11 @@ int recentHolster(int hand) {
 }
 void forgetHolsters() { for (auto& event:holsterEvents) event.store(0); }
 const char* version() { return layout ? layout->version : "unavailable"; }
+bool timedInputActive() {
+    return layout && nextTimedPoll && base[layout->manager+layout->timedMode]!=0;
+}
 Input input(int hand) {
-    DWORD value=sample.load();
+    DWORD value=timedInputActive() ? timedSample.load() : sample.load();
     if (((GetTickCount()-(value>>8))&clockMask)>250) return {};
     value >>= hand;
     return {bool(value&1),bool(value&4),bool(value&16)};

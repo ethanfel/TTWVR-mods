@@ -9,7 +9,7 @@ Use this checklist for the 1.1.9-r1 packages. The source links point to the curr
 | Add-on | Input to check | Gameplay check with Frame Gen on |
 | --- | --- | --- |
 | Physical Walking | Both paths feed `processFrame`. [Plugin.cpp](../mods/physical-walking/bridge/Plugin.cpp) | Hold the left stick forward. Stand still, march, then stop while continuing to hold it. Only marching should move the character. |
-| Field Weapons | Grip and release timing. [Host.cpp](../mods/field-weapons/src/Host.cpp) | Pick up a loose weapon, hold it for several seconds, then release it once. Check both hands. |
+| Field Weapons | Both OpenXR paths report grip presses and releases in 1.1.9-r2. [Host.cpp](../mods/field-weapons/src/Host.cpp) | A Windows headset test confirmed that a weapon drawn from slot 7 drops on grip release with Frame Gen on. The host regression test covers both hands. |
 | Advanced Holsters | Grip and trigger modifier. [Plugin.cpp](../mods/advanced-holsters/Plugin.cpp) | Draw the main and alternate items from the same holster. |
 | Advanced Sorting | WristBoy’s grip modifier. [Menus.cpp](../mods/advanced-holsters/sorting/Menus.cpp) | Hold grip and change group or sort order in WristBoy. Also check ordinary tab navigation after release. |
 | Night Vision Gesture | Hand pose and button edge. [Plugin.cpp](../mods/night-vision/src/Plugin.cpp) | Use left temple + X for the Pip-Boy light and right temple + A with goggles. A held button should toggle once. |

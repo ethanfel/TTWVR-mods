@@ -10,10 +10,18 @@
 
 namespace {
 using Poll = bool (__thiscall*)(void*,host::Ptr);
-int calls;
+using TimedPoll = bool (__thiscall*)(void*,int64_t,host::Ptr);
+constexpr int64_t expectedTime=0x1234abcd87654321LL;
+int calls,timedCalls;
+unsigned char timedFrame[0x130]{};
 bool result;
 bool __fastcall precedingPoll(void*,void*,host::Ptr) {
     ++calls;
+    return result;
+}
+bool __fastcall precedingTimedPoll(void* self,void*,int64_t displayTime,host::Ptr frame) {
+    assert(self==&timedCalls && displayTime==expectedTime && frame==timedFrame);
+    ++timedCalls;
     return result;
 }
 void writeBytes(void* address,const void* bytes,unsigned length) {
@@ -146,6 +154,12 @@ int wmain(int argc,wchar_t** argv) {
     auto prior=reinterpret_cast<void*>(precedingPoll);
     for (auto slot : slots) writeBytes(slot,&prior,sizeof prior);
 
+    auto scheduledSlot=reinterpret_cast<void**>(base+layout->xrTable)+36;
+    auto vrScheduledSlot=reinterpret_cast<void**>(base+layout->vrTable)+36;
+    auto originalVrScheduled=*vrScheduledSlot;
+    auto originalScheduled=*scheduledSlot;
+    auto timedPrior=reinterpret_cast<void*>(precedingTimedPoll);
+    if (layout->timedMode) writeBytes(scheduledSlot,&timedPrior,sizeof timedPrior);
     auto take=base+layout->take;
     const unsigned char original=*take,invalid=0;
     writeBytes(take,&invalid,1);
@@ -224,6 +238,42 @@ int wmain(int argc,wchar_t** argv) {
             result=false;
             assert(!poll(nullptr,frame) && !host::input(hand).tracked);
         }
+    }
+    assert(*vrScheduledSlot==originalVrScheduled && !host::timedInputActive());
+    if (layout->timedMode) {
+        assert(*scheduledSlot!=timedPrior);
+        auto scheduled=reinterpret_cast<TimedPoll>(*scheduledSlot);
+        auto regular=reinterpret_cast<Poll>(*slots[0]);
+        base[layout->manager+layout->timedMode]=1;
+        assert(host::timedInputActive());
+        unsigned char neutral[sizeof timedFrame]{};
+        for (int hand : {0,1}) {
+            std::memset(timedFrame,0,sizeof timedFrame);
+            timedFrame[0x12c]=1;
+            timedFrame[0x40+hand*0x40+0x1c]=timedFrame[0x40+hand*0x40+0x1d]=1;
+            float grip=1.f;
+            std::memcpy(timedFrame+0x118+hand*4,&grip,sizeof grip);
+            timedFrame[0x120+hand*5]=1;
+            int before=timedCalls;
+            result=true;
+            assert(scheduled(&timedCalls,expectedTime,timedFrame));
+            assert(regular(nullptr,neutral)); // A regular poll must not erase the scheduled grip.
+            auto held=host::input(hand);
+            assert(held.tracked && held.grip && held.keep && !host::input(1-hand).tracked);
+            std::memset(timedFrame+0x118+hand*4,0,sizeof grip);
+            timedFrame[0x120+hand*5]=0;
+            assert(scheduled(&timedCalls,expectedTime,timedFrame));
+            auto released=host::input(hand);
+            assert(released.tracked && !released.grip && !released.keep);
+            result=false;
+            assert(!scheduled(&timedCalls,expectedTime,timedFrame));
+            assert(!host::input(hand).tracked && timedCalls==before+3);
+        }
+        base[layout->manager+layout->timedMode]=0;
+        result=true;
+        assert(!host::timedInputActive() && regular(nullptr,timedFrame) && host::input(1).tracked);
+    } else {
+        assert(*scheduledSlot==originalScheduled);
     }
     std::printf("TTWVR %s: input, reload, chamber compatibility and pouch checks passed\n",host::version());
     return 0;

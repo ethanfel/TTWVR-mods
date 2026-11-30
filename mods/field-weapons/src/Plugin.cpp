@@ -46,6 +46,8 @@ DWORD holsterGraceMs;
 constexpr DWORD keepHoldMs=1000;
 bool initialized,ready,loaded,npcReady;
 unsigned gated, reported{};
+unsigned observedWorldWeapon[2]{};
+int lastInputRoute=-1;
 struct Clip {
     Ptr ammo{};
     int rounds{};
@@ -511,6 +513,7 @@ void borrow(Ptr pc,Ptr ref,int hand,const Equipment& previous) {
     readWorldAction(ref,clip);
     int carried=clip.ammo ? inventory(clip.ammo) : -1;
     if (!host::take(hand)) {
+        log("pickup_declined source=%08x base=%08x hand=%d reason=native_take",source,id(form),hand);
         if (sameEquipped) restore(pc,previous);
         return;
     }
@@ -567,6 +570,9 @@ void finishPickup(Ptr pc,DWORD now) {
     bool otherWeapon=current && current!=pending.previous.form && id(current)!=0x1f4;
     if (!sameCell || !input.tracked || !input.grip || mode.type!=1 || !mode.number ||
         otherWeapon || id(ref)!=pending.reference || !eligible(ref) || now-pending.since>650) {
+        log("pickup_interrupted source=%08x hand=%d held=%08x grip=%d tracked=%d gameplay=%d same_cell=%d current=%08x elapsed=%lu",
+            pending.reference,pending.hand,id(ref),input.grip,input.tracked,mode.type==1 && mode.number,
+            sameCell,id(current),now-pending.since);
         pendingTake={};
         if (sameCell && !otherWeapon) restore(pc,pending.previous);
         return;
@@ -817,6 +823,29 @@ void frame() {
         return;
     }
     DWORD now=GetTickCount();
+    int route=host::timedInputActive();
+    if (route!=lastInputRoute && (host::input(0).tracked || host::input(1).tracked)) {
+        log("controller_input route=%s",route ? "scheduled" : "regular");
+        lastInputRoute=route;
+    }
+    // A grip release can coincide with dropping the loan or restoring the previous weapon.
+    // Observe it before those paths return, so the next physical grab gets its own attempt.
+    for (int h=0;h<2;++h) {
+        auto input=host::input(h);
+        if (input.tracked && !input.grip) gated&=~(1u<<h);
+        Ptr ref=host::held(h);
+        Ptr form=ptr(ref,0x20);
+        unsigned seen=type(form)==0x28 ? id(ref) : 0;
+        if (seen && seen!=observedWorldWeapon[h]) {
+            Value mode=call(gameplay);
+            log("world_weapon source=%08x base=%08x hand=%d grip=%d tracked=%d gated=%d gameplay=%d eligible=%d loan=%08x pending=%08x restoring=%08x class=%u flags=%08x script=%08x weapon_flags=%02x ref_flags=%08x count=%d",
+                seen,id(form),h,input.grip,input.tracked,bool(gated&(1u<<h)),mode.type==1 && mode.number,
+                eligible(ref),id(loan.base),pendingTake.reference,id(restoring.wanted.form),
+                unsigned(field<unsigned char>(form,0xf4)),field<unsigned>(form,8),id(ptr(form,0x6c)),
+                unsigned(field<unsigned char>(form,0x100)),field<unsigned>(ref,8),quantity(ref+0x44));
+        }
+        observedWorldWeapon[h]=seen;
+    }
     for (unsigned kind=0;kind<2;++kind) {
         unsigned ammo=host::takePouchReturn(kind);
         if (!ammo) continue;
@@ -902,7 +931,7 @@ void frame() {
     if (loan.base) return;
     for (int h=0;h<2;++h) {
         auto input=host::input(h);
-        if (!input.tracked || !input.grip) { gated&=~(1u<<h); continue; }
+        if (!input.tracked || !input.grip) continue;
         if (gated&(1u<<h)) continue;
         if (!(reported&(1u<<h))) {
             Vec point{},angles{};
@@ -926,6 +955,7 @@ void __cdecl message(Message* msg) {
         host::takePouchReturn(0); host::takePouchReturn(1);
         watchedReloadForm=nullptr;
         host::forgetHolsters(); npc::reset(); loan={}; flights.clear(); pendingTake={}; restoring={}; reported=0; lastFocus=0; gated=3;
+        observedWorldWeapon[0]=observedWorldWeapon[1]=0; lastInputRoute=-1;
         loaded=msg->type==14 || (msg->type==8 && msg->data); return;
     case 20:
         if (!loaded) return;
@@ -940,7 +970,7 @@ void __cdecl message(Message* msg) {
 }
 extern "C" __declspec(dllexport) bool NVSEPlugin_Query(const NVSE* n,Info* info) {
     if (!n || !info) return false;
-    *info={1,"TTWVR Field Weapons",22};
+    *info={1,"TTWVR Field Weapons",23};
     return !n->isEditor && n->runtime==0x040020d0 && n->version>=6;
 }
 extern "C" __declspec(dllexport) bool NVSEPlugin_Load(const NVSE* n) {
