@@ -27,7 +27,7 @@ struct Message {const char* sender;unsigned type,length;void* data;};
 struct Messaging {unsigned version;bool(__cdecl*listen)(unsigned,const char*,void(__cdecl*)(Message*));};
 constexpr char ini[]=".\\Data\\NVSE\\Plugins\\TTWVRFieldLights.ini";
 constexpr char hostVersion[]="1.1.9";
-constexpr unsigned releaseNumber=1;
+constexpr unsigned releaseNumber=2;
 constexpr unsigned nvsePluginVersion=1010900+releaseNumber;
 // Keep the older optics fixtures available in the developer smoke build.
 #ifdef FIELD_LIGHTS_SMOKE
@@ -939,7 +939,7 @@ void __cdecl onMessage(Message* m){
         npcTake.compiled=api->compile(npcTake.source);npcRefund.compiled=api->compile(npcRefund.source);
         bool npcs=npcTake.compiled && npcRefund.compiled && flareai::init(prefix,limit("NpcMaxLight",35,100),{npcIgnite,npcCarry,npcDrop,flareCovers,npcReport});
         log("flare_distribution ready=%d",npcs);
-        bool controls=input::install();ready=controls;
+        bool controls=input::install([](const char* line){ log("%s",line); });ready=controls;
         log("version=%s-r%u ready=%d ESP=%02x test_kit=%d diagnostics=%d torch=%d",hostVersion,releaseNumber,ready,mod,freeKit,debug,int(inspectionTorch));
     }
     if(ready){gameThread=GetCurrentThreadId();tick();

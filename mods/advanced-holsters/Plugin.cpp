@@ -11,6 +11,7 @@
 #include <string>
 #include "Controls.h"
 #include "HostLayout.h"
+#include "../../shared/ControllerPoll.h"
 
 namespace {
 using Ptr = unsigned char *;
@@ -221,13 +222,10 @@ bool raw(int hand, bool bank) {
            (bank ? hands[hand].selected() : hands[hand].trigger);
 }
 bool menuModifier() { return ready && (raw(0, false) || raw(1, false)); }
-using Poll = bool(__thiscall *)(void *, Ptr);
 using Pulse = void(__thiscall *)(void *, bool, float, float);
 template <int Backend> struct Input {
-    static inline Poll next;
     static inline Pulse pulse;
-    static bool __fastcall poll(void *self, void *, Ptr frame) {
-        bool ok = next(self, frame);
+    static void process(void *self, Ptr frame, bool ok) {
         std::unique_lock guard(inputMutex);
         DWORD now = GetTickCount();
         if (now - stamp >= 250) {
@@ -256,8 +254,8 @@ template <int Backend> struct Input {
 #endif
             }
         }
-        return ok;
     }
+    using Reader = ttwvr::ControllerPoll<unsigned char, process>;
 };
 struct Gesture {
     int slot = -1;
@@ -551,20 +549,14 @@ bool identify() {
 }
 template <int B> bool connect(const holsters::Backend &backend) {
     auto table = reinterpret_cast<void **>(host + backend.table);
-    auto slot = table + 6;
-    auto before = *slot;
-    DWORD old, ignored;
-    if (!executable(before) || !VirtualProtect(slot, 4, PAGE_READWRITE, &old))
-        return false;
-    Input<B>::next = reinterpret_cast<Poll>(before);
     auto pulse = table[layout->pulseSlot];
     if (pulse == host + backend.pulseThunk || pulse == host + backend.pulseBody)
         Input<B>::pulse = reinterpret_cast<Pulse>(pulse);
     else
         log(B == 0 ? "touch_haptics_unavailable_openxr" : "touch_haptics_unavailable_openvr");
-    bool ok =
-        InterlockedCompareExchangePointer(slot, reinterpret_cast<void *>(Input<B>::poll), before) == before;
-    VirtualProtect(slot, 4, old, &ignored);
+    bool ok = Input<B>::Reader::installStandard(table);
+    if constexpr (B == 0)
+        if (ok) Input<B>::Reader::installFrameGen(host, table, [](const char *line) { log(line); });
     return ok;
 }
 struct Hook {
@@ -684,7 +676,7 @@ void __cdecl message(Message *m) {
     if (!attempted) {
         attempted = true;
         installed = inputs && compileScripts() && install();
-        log(installed ? "ready 1.1.9-r1" : "inactive (host or script mismatch)");
+        log(installed ? "ready 1.1.9-r2" : "inactive (host or script mismatch)");
     }
     if (!installed)
         return;
@@ -751,7 +743,7 @@ extern "C" __declspec(dllexport) int AdvancedHolsterFormV1(int hand, int slot) {
 extern "C" __declspec(dllexport) bool NVSEPlugin_Query(const NVSE *n, Info *info) {
     if (!n || !info)
         return false;
-    *info = {1, "TTWVR Advanced Holsters", 1010901};
+    *info = {1, "TTWVR Advanced Holsters", 1010902};
     return !n->editor && n->runtime == 0x040020d0;
 }
 extern "C" __declspec(dllexport) bool NVSEPlugin_Load(const NVSE *n) {

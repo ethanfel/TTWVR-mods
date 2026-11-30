@@ -8,7 +8,7 @@ Alcohol in Fallout: New Vegas gradually blurs your vision, makes your aim drift,
 2. Download the **TTWVR-Alcohol** ZIP from the [latest release](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Alcohol.zip) and install it with your mod manager.
 3. Enable **TTWVRAlcohol.esp** and restart Fallout.
 
-Physical Canteen is optional. Alcohol and Canteen **1.1.9-r1** ship the same DLL, so either can take priority. With TTWVR 1.1.9, update an installed Canteen too. Its older ZIP can hide the new magazine poses.
+Physical Canteen is optional. When you use both, install the same revision of Alcohol and Canteen. They share a DLL, so either can take priority. With TTWVR 1.1.9, update an installed Canteen too. Its older ZIP can hide the new magazine poses.
 
 In **1.1.9-r1**, `1.1.9` is the TTWVR version tested and `r1` is the Alcohol release number. The addon detects compatible OpenXR and OpenVR tracking interfaces at startup.
 

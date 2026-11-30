@@ -6,6 +6,7 @@
 #include <cstdio>
 #include "ClutterInput.h"
 #include "ControllerInput.h"
+#include "../../../shared/ControllerPoll.h"
 
 namespace clutter {
 namespace {
@@ -15,16 +16,17 @@ int (__cdecl* sharedGrips)();
 bool (__cdecl* portableTrap)(unsigned char*);
 void (*logInput)(const char*);
 template<int BackendIndex> struct PassiveInput {
-    static inline controller::Poll next;
-    static bool __fastcall poll(void* self,void*,unsigned char* frame) {
-        bool ok=next(self,frame);
+    static void process(void*,unsigned char* frame,bool ok) {
         unsigned bits=controller::buttons(ok,frame)&15u;
         sample.store(((GetTickCount()&controller::clockMask)<<8)|bits,std::memory_order_relaxed);
-        return ok;
     }
-    static bool attach(unsigned table) {
-        auto slot=reinterpret_cast<void**>(host.base+table)+6;
-        return controller::attach(slot,next,reinterpret_cast<void*>(poll));
+    static bool attach(unsigned rva) {
+        using Reader=ttwvr::ControllerPoll<unsigned char,process>;
+        auto table=reinterpret_cast<void**>(host.base+rva);
+        bool ok=Reader::installStandard(table);
+        if constexpr (BackendIndex==0)
+            if (ok) Reader::installFrameGen(host.base,table,logInput);
+        return ok;
     }
 };
 void installPassive() {

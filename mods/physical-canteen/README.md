@@ -5,7 +5,7 @@ Drink from the Vault 13 canteen in VR to save your game.
 ## Install
 
 1. Install TTWVR 1.1.9, xNVSE, JIP LN NVSE and the Classic Pack for Fallout: New Vegas.
-2. Install the [Physical Canteen release ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Physical-Canteen.zip) with your mod manager. Let Physical Canteen win the grip file conflict with TTWVR. If you also use Alcohol, update both addons to 1.1.9-r1 so either can supply their shared DLL.
+2. Install the [Physical Canteen release ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Physical-Canteen.zip) with your mod manager. Let Physical Canteen win the grip file conflict with TTWVR. If you also use Alcohol, install the same revision of both add-ons. They share a DLL, so either can take priority.
 3. Enable **TTWVRPhysicalCanteen.esp** and restart Fallout.
 
 In `1.1.9-r1`, `1.1.9` is the tested TTWVR version and `r1` is the canteen release number. The addon detects the tracking interfaces at startup. A future TTWVR update that changes its grip resource pack needs a matching canteen ZIP.

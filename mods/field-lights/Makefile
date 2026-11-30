@@ -8,7 +8,7 @@ MESHES = $(addprefix $(DATA)/meshes/FieldLights/,$(addsuffix .nif,Torch Flare Bu
 DLL = $(DATA)/NVSE/Plugins/TTWVRFieldLights.dll
 .PHONY: all art package test
 all: $(DLL) $(DATA)/TTWVRFieldLights.esp $(DATA)/TTWVRFieldLightsInteriors.esp $(DATA)/sound/fx/FieldLights/hiss.wav $(MESHES)
-$(DLL): $(wildcard src/*.cpp src/*.h src/*.inc) Makefile
+$(DLL): $(wildcard src/*.cpp src/*.h src/*.inc) Makefile ../../shared/ControllerPoll.h
 	mkdir -p $(dir $@)
 	$(CXX32) -std=c++17 -O2 -Wall -Wextra -Werror -static -shared -s src/*.cpp -o $@
 $(DATA)/TTWVRFieldLights.esp $(DATA)/TTWVRFieldLightsInteriors.esp &: tools/records.py tools/flare_lists.py

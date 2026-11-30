@@ -6,6 +6,7 @@
 #include <cstring>
 #include "Projection.h"
 #include "Host.h"
+#include "../../../shared/ControllerPoll.h"
 
 namespace canteen {
 static std::atomic<unsigned> motion{0};
@@ -19,7 +20,6 @@ void publishMotion(float amount,bool firearm,bool viewSway) {
                  std::memory_order_relaxed);
 }
 
-using Poll = bool (__thiscall *)(void *,TrackingFrame *);
 static XrResult XRAPI_CALL endFrame(XrSession session,const XrFrameEndInfo *frame) {
     const unsigned state=motion.load(std::memory_order_relaxed);
     const float angle=(state&16384) ? rocking(GetTickCount64()*.001,(state&8191)/4096.f).viewRoll : 0.f;
@@ -46,9 +46,7 @@ static void bindViewSubmission() {
 }
 
 template<int Backend> struct Filter {
-    static inline Poll previous=nullptr;
-    static bool __fastcall poll(void *self,void *,TrackingFrame *f) {
-        bool ok=previous(self,f);
+    static void process(void *,TrackingFrame *f,bool ok) {
         unsigned state=motion.load(std::memory_order_relaxed);
         if (ok && f && state) {
             const Rock rock=rocking(GetTickCount64()*.001,(state&8191)/4096.f);
@@ -61,27 +59,11 @@ template<int Backend> struct Filter {
                     viewApplied.fetch_or(backendBit,std::memory_order_relaxed);
             }
         }
-        return ok;
     }
-    static bool install(void **slot) {
-        if (!slot) return false;
-        if (previous) return true;
-        void *next=*slot;
-        MEMORY_BASIC_INFORMATION region{};
-        if (!VirtualQuery(next,&region,sizeof(region)) || region.State!=MEM_COMMIT ||
-            !(region.Protect&(PAGE_EXECUTE|PAGE_EXECUTE_READ|PAGE_EXECUTE_READWRITE|PAGE_EXECUTE_WRITECOPY)))
-            return false;
-        DWORD protection;
-        if (!VirtualProtect(slot,sizeof(void *),PAGE_READWRITE,&protection)) return false;
-        previous=reinterpret_cast<Poll>(next);
-        bool ok=InterlockedCompareExchangePointer(slot,reinterpret_cast<void *>(poll),next)==next;
-        DWORD ignored;
-        VirtualProtect(slot,sizeof(void *),protection,&ignored);
-        if (!ok) previous=nullptr;
-        return ok;
-    }
+    using Reader=ttwvr::ControllerPoll<TrackingFrame,process>;
 };
 
+static BYTE* hostBase=nullptr;
 static void **xrPollSlot=nullptr, **vrPollSlot=nullptr;
 
 void prepareDrift() {
@@ -90,14 +72,19 @@ void prepareDrift() {
     HMODULE module=GetModuleHandleW(L"TTWVR.dll");
     if (!module) return;
     host::Image image(module);
+    hostBase=image.base;
     loaderInstance=image.xrInstance();
     xrPollSlot=image.pollSlot(".?AVOpenXRBackend@nvvr@@");
     vrPollSlot=image.pollSlot(".?AVOpenVRBackend@nvvr@@");
 }
 
-unsigned installDrift() {
-    unsigned result=Filter<0>::install(xrPollSlot) ? 1u : 0u;
-    if (Filter<1>::install(vrPollSlot)) result|=2;
+unsigned installDrift(void (*log)(const char*)) {
+    unsigned result=0;
+    if (xrPollSlot && Filter<0>::Reader::installStandard(xrPollSlot-6)) {
+        result|=1;
+        Filter<0>::Reader::installFrameGen(hostBase,xrPollSlot-6,log);
+    }
+    if (vrPollSlot && Filter<1>::Reader::installStandard(vrPollSlot-6)) result|=2;
     return result;
 }
 }

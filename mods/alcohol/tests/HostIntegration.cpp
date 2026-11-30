@@ -9,7 +9,7 @@
 
 namespace canteen {
 void prepareDrift();
-unsigned installDrift();
+unsigned installDrift(void (*log)(const char*));
 void publishMotion(float,bool,bool);
 }
 
@@ -26,6 +26,11 @@ static bool __fastcall device(void *,void *,canteen::TrackingFrame *frame) {
         frame->hands[i].aim=frame->hands[i].grip=frame->eyes[i].pose;
     }
     return true;
+}
+constexpr int64_t displayTime=0x1234567887654321LL;
+static bool __fastcall timedDevice(void *self,void *,int64_t time,canteen::TrackingFrame *frame) {
+    assert(time==displayTime);
+    return device(self,nullptr,frame);
 }
 static XrResult XRAPI_CALL submit(XrSession,const XrFrameEndInfo *frame) {
     auto *world=reinterpret_cast<const XrCompositionLayerProjection *>(frame->layers[0]);
@@ -58,8 +63,11 @@ int wmain(int argc,wchar_t **argv) {
     assert(image.pollMethod(image.originalMethod(vr)));
     assert(image.pollSlot(".?AVOpenXRBackend@nvvr@@")==xr);
     assert(image.pollSlot(".?AVOpenVRBackend@nvvr@@")==vr);
+    // Only the 1.1.9 OpenXR backend has the verified scheduled frame layout.
+    bool scheduled=xr==reinterpret_cast<void**>(image.base+0xd82bd0)+6;
+    if (scheduled) replace(xr+30,reinterpret_cast<void *>(timedDevice));
     canteen::prepareDrift();
-    const auto first=canteen::installDrift(), second=canteen::installDrift();
+    const auto first=canteen::installDrift(nullptr), second=canteen::installDrift(nullptr);
     assert(first==3 && second==3);
 
     void *dispatch[64]{}, *loader[16]{};
@@ -87,6 +95,17 @@ int wmain(int argc,wchar_t **argv) {
     auto fn=reinterpret_cast<PFN_xrEndFrame>(dispatch[0x8c/sizeof(void*)]);
     assert(fn!=submit && fn(XR_NULL_HANDLE,&end)==XR_SUCCESS);
     assert(polls==3 && submits==1 && eyes[0].pose.orientation.z==0);
+    if (scheduled) {
+        using Timed=bool (__thiscall *)(void*,int64_t,canteen::TrackingFrame*);
+        auto& mode=image.base[0x201bcd8+0x210];
+        auto drifted=[&] { return frame.hands[0].aim.orientation.x!=0 || frame.hands[0].aim.orientation.y!=0; };
+        mode=1;
+        assert(reinterpret_cast<Timed>(xr[30])(nullptr,displayTime,&frame) && drifted());
+        assert(reinterpret_cast<Poll>(*xr)(nullptr,&frame) && !drifted());
+        mode=0;
+        assert(reinterpret_cast<Poll>(*xr)(nullptr,&frame) && drifted());
+        std::puts("PASS timed OpenXR aim drift and ordinary input after switching back");
+    }
     // Reject an unrelated frame shape for only the affected backend. All
     // writes here are private to the test process's mapped copy of the DLL.
     auto *method=image.body(image.originalMethod(xr));

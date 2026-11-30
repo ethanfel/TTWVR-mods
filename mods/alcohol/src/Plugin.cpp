@@ -11,7 +11,7 @@
 
 namespace canteen {
 void prepareDrift();
-unsigned installDrift();
+unsigned installDrift(void (*log)(const char*));
 void publishMotion(float amount,bool firearm,bool viewSway);
 unsigned appliedViewBackends();
 }
@@ -355,7 +355,7 @@ void updateMotion(ULONGLONG now) {
         playMode=motionMode ? run(motionMode) : 0;
         if (!driftTried) {
             driftTried=true;
-            unsigned backends=canteen::installDrift();
+            unsigned backends=canteen::installDrift(log);
             char line[80]; std::snprintf(line,sizeof(line),"drunk_aim openxr=%u openvr=%u",backends&1,(backends>>1)&1);
             log(line);
         }
@@ -468,7 +468,7 @@ void tick() {
             syncItems=scripts->compile(inventory);
             checkDrawn=scripts->compile(eligible);
             putAway=scripts->compile(release);
-            log(syncItems && checkDrawn && putAway ? "Physical Canteen 1.1.9-r1 ready" : "Could not compile canteen scripts");
+            log(syncItems && checkDrawn && putAway ? "Physical Canteen 1.1.9-r2 ready" : "Could not compile canteen scripts");
         }
         canteen::prepareDrift();
         initDrinking();
@@ -599,7 +599,7 @@ void __cdecl message(Message *m) {
 }
 extern "C" __declspec(dllexport) bool NVSEPlugin_Query(const NVSE *n, Info *p) {
     if (!n || !p) return false;
-    *p={1,"TTWVR Physical Canteen",1010901};
+    *p={1,"TTWVR Physical Canteen",1010902};
     return !n->isEditor && n->runtime==0x040020d0 && n->version>=6;
 }
 extern "C" __declspec(dllexport) bool NVSEPlugin_Load(const NVSE *n) {

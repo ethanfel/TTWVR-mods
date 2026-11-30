@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include "Gesture.h"
+#include "../../../shared/ControllerPoll.h"
 
 namespace {
 using namespace goggles;
@@ -123,11 +124,8 @@ void reset() {
     hasGoggles = false;
 }
 
-using Poll = bool (__thiscall *)(void *,Frame *);
 template<int Backend> struct Input {
-    static inline Poll original;
-    static bool __fastcall poll(void *self, void *, Frame *f) {
-        bool ok = original(self,f);
+    static void process(void *, Frame *f, bool ok) {
         AcquireSRWLockExclusive(&inputLock);
         if (ok && f) {
             if (traceInput) {
@@ -151,24 +149,14 @@ template<int Backend> struct Input {
             gesture.interrupt();
         }
         ReleaseSRWLockExclusive(&inputLock);
-        return ok;
     }
-    static bool install(unsigned table) {
-        void **slot = reinterpret_cast<void **>(host + table) + 6;
-        // Other addons can already be filtering this method. Forward the current chain.
-        void *previous = *slot;
-        MEMORY_BASIC_INFORMATION region{};
-        if (!VirtualQuery(previous,&region,sizeof(region)) || region.State != MEM_COMMIT ||
-            !(region.Protect & (PAGE_EXECUTE|PAGE_EXECUTE_READ|PAGE_EXECUTE_READWRITE|PAGE_EXECUTE_WRITECOPY)))
-            return false;
-        DWORD old;
-        if (!VirtualProtect(slot, sizeof(void *), PAGE_READWRITE, &old))
-            return false;
-        original = reinterpret_cast<Poll>(previous);
-        bool success = InterlockedCompareExchangePointer(slot,reinterpret_cast<void *>(&poll),previous) == previous;
-        DWORD ignored;
-        VirtualProtect(slot,sizeof(void *),old,&ignored);
-        return success;
+    static bool install(unsigned rva) {
+        using Reader = ttwvr::ControllerPoll<Frame, process>;
+        auto table = reinterpret_cast<void **>(host + rva);
+        bool ok = Reader::installStandard(table);
+        if constexpr (Backend == 0)
+            if (ok) Reader::installFrameGen(host, table, [](const char *line) { log("%s", line); });
+        return ok;
     }
 };
 bool initialize() {

@@ -791,7 +791,7 @@ end)");
     deepHeight=cm>0 ? std::clamp(cm,30,120)*0.01f : 0.f;
     ready=true;
     if (handheldArming) logger("bear_trap handheld_arming=1");
-    unsigned inputs=installInput();
+    unsigned inputs=installInput(logger);
     char line[128]; std::snprintf(line,sizeof line,"bear_traps ready forms=%02x minimum_repair=%d controller_openxr=%u controller_openvr=%u wear_per_snap=%d",
                                   prefix>>24,repairRequired,inputs&1,inputs>>1,wearTiersPerSnap*5); logger(line);
     std::snprintf(line,sizeof line,"deep_crouch available=%d eye_height_cm=%.0f",crouch::available(),deepHeight*100);

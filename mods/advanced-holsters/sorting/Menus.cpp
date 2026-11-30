@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <climits>
 #include <vector>
+#include "../../../shared/ControllerPoll.h"
 
 namespace pip {
 namespace {
@@ -68,21 +69,15 @@ void __cdecl build(Ptr player, Ptr selection, Rows *rows) {
 }
 
 std::atomic<DWORD> gripTime{};
-using Poll = bool(__thiscall *)(void *, Ptr);
-template <int Backend> struct Input {
-    static inline Poll original{};
-    static bool __fastcall poll(void *system, void *, Ptr frame) {
-        const bool ok = original(system, frame);
-        bool held = false;
-        if (ok && frame && frame[0x12c]) {
-            for (int h = 0; h < 2; ++h)
-                held |=
-                    frame[0x5c + 64 * h] && frame[0x5d + 64 * h] && read<float>(frame, 0x118 + 4 * h) > .65f;
-        }
-        gripTime = held ? GetTickCount() : 0;
-        return ok;
+template<int Backend> void processGrip(void *, Ptr frame, bool ok) {
+    bool held = false;
+    if (ok && frame && frame[0x12c]) {
+        for (int h = 0; h < 2; ++h)
+            held |=
+                frame[0x5c + 64 * h] && frame[0x5d + 64 * h] && read<float>(frame, 0x118 + 4 * h) > .65f;
     }
-};
+    gripTime = held ? GetTickCount() : 0;
+}
 void __cdecl wristCategory(int next) {
     const int current = wristTab();
     DWORD stamp = gripTime.load();
@@ -163,16 +158,12 @@ bool install(const std::vector<Patch> &sites) {
     return ok;
 }
 template <int Backend> bool attachPoll(unsigned rva) {
-    auto slot = reinterpret_cast<void **>(host + rva) + 6;
-    auto prior = *slot;
-    MEMORY_BASIC_INFORMATION m{};
-    DWORD old, ignored;
-    if (!VirtualQuery(prior, &m, sizeof m) || !(m.Protect & 0xf0) ||
-        !VirtualProtect(slot, 4, PAGE_READWRITE, &old))
-        return false;
-    Input<Backend>::original = reinterpret_cast<Poll>(prior);
-    bool ok = InterlockedCompareExchangePointer(slot, (void *)Input<Backend>::poll, prior) == prior;
-    VirtualProtect(slot, 4, old, &ignored);
+    // A distinct callback per backend keeps their downstream methods separate.
+    using Reader = ttwvr::ControllerPoll<unsigned char, processGrip<Backend>>;
+    auto table = reinterpret_cast<void **>(host + rva);
+    bool ok = Reader::installStandard(table);
+    if constexpr (Backend == 0)
+        if (ok) Reader::installFrameGen(host, table, log);
     return ok;
 }
 } // namespace

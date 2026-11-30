@@ -9,7 +9,17 @@
 #include <cstring>
 
 namespace {
-unsigned polls = 0, pulses = 0;
+unsigned polls = 0, pulses = 0, xrFrames = 0, timedCalls = 0;
+constexpr int64_t displayTime = 0x1234567887654321LL;
+bool xrValid = true;
+void* xrBackend{};
+locks::HostPulse xrPulse{};
+bool __fastcall timedDevice(void* backend, void*, int64_t time, locks::HostFrame* frame) {
+  assert(backend == xrBackend && time == displayTime);
+  ++timedCalls;
+  frame->valid = xrValid;
+  return xrValid;
+}
 using Poll = bool (__thiscall *)(void*, locks::HostFrame*);
 static Poll earlier[2]{};
 unsigned forwarded = 0;
@@ -71,7 +81,13 @@ void Log(const char *fmt,...) {
   va_list args; va_start(args,fmt); std::vprintf(fmt,args); va_end(args); std::puts("");
 }
 void ProcessHostInput(void *backend,HostPulse pulse,HostFrame &frame,bool valid,bool openVR) {
-  assert(openVR && valid && frame.valid && frame.head.usable());
+  if (!openVR) {
+    assert(backend == xrBackend && pulse == xrPulse && valid == xrValid);
+    if (valid) frame.squeeze[1] = 0.f;
+    ++xrFrames;
+    return;
+  }
+  assert(valid && frame.valid && frame.head.usable());
   assert(frame.hands[0].grip.tracked && frame.hands[1].grip.tracked);
   std::printf("L %.3f  R %.3f  trigger %.3f %.3f grip %.3f %.3f  eyes %.3f %.3f\n",frame.hands[0].grip.position.x,frame.hands[1].grip.position.x,frame.trigger[0],frame.trigger[1],frame.squeeze[0],frame.squeeze[1],frame.eyes[0].pose.position.x,frame.eyes[1].pose.position.x);
   assert(std::abs(frame.hands[0].grip.position.x+.3f)<1e-5f && std::abs(frame.hands[1].grip.position.x-.4f)<1e-5f);
@@ -148,6 +164,13 @@ int wmain(int argc,wchar_t **argv) {
       ++i;
     }
   }
+  const bool hasTimed = &build == &host119;
+  if (hasTimed) {
+    DWORD old, ignored;
+    assert(VirtualProtect(xrTable+36, sizeof(void*), PAGE_READWRITE, &old));
+    xrTable[36] = reinterpret_cast<void*>(timedDevice);
+    assert(VirtualProtect(xrTable+36, sizeof(void*), old, &ignored));
+  }
   auto *xrOriginal = xrTable[6];
   assert(InstallHostInput(base,build));
   assert(InstallHostInput(base,build));  // Retrying must not deliver a frame twice.
@@ -164,6 +187,22 @@ int wmain(int argc,wchar_t **argv) {
   for(int n=0;n<3;++n) {
     HostFrame frame{};
     if (!poll(backend,&frame) || frame.trigger[0]!=0) return 4;
+  }
+  if (hasTimed) {
+    using Timed = bool (__thiscall*)(void*, int64_t, HostFrame*);
+    auto timed = reinterpret_cast<Timed>(xrTable[36]);
+    auto& mode = reinterpret_cast<BYTE*>(host)[0x201bcd8+0x210];
+    xrBackend = &xrTable;
+    xrPulse = reinterpret_cast<HostPulse>(xrTable[build.pulseSlot]);
+    mode = 1;
+    HostFrame frame{};
+    frame.squeeze[1] = .75f;
+    assert(timed(xrBackend, displayTime, &frame) && frame.squeeze[1] == 0.f);
+    xrValid = false;
+    assert(!timed(xrBackend, displayTime, &frame) && xrFrames == 2);
+    mode = 0;
+    assert(!timed(xrBackend, displayTime, &frame) && xrFrames == 2 && timedCalls == 3);
+    std::puts("PASS scheduled OpenXR filtering, tracking loss and host haptic binding");
   }
   if (polls!=3 || pulses!=3 || forwarded!=(wrapped ? 3u : 0u)) return 5;
   std::puts("PASS real TTWVR OpenVR backend: stereo poses, both hands, analog inputs, filtering and haptic dispatch");

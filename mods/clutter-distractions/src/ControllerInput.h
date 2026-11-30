@@ -39,19 +39,6 @@ inline unsigned buttons(bool ok,const unsigned char* frame) {
     }
     return bits;
 }
-inline bool attach(void** slot,Poll& next,void* replacement) {
-    void* before=*slot;
-    MEMORY_BASIC_INFORMATION page{};
-    if (!VirtualQuery(before,&page,sizeof page) || page.State!=MEM_COMMIT ||
-        !(page.Protect&(PAGE_EXECUTE|PAGE_EXECUTE_READ|PAGE_EXECUTE_READWRITE|PAGE_EXECUTE_WRITECOPY)))
-        return false;
-    DWORD protection,ignored;
-    if (!VirtualProtect(slot,sizeof(void*),PAGE_READWRITE,&protection)) return false;
-    next=reinterpret_cast<Poll>(before);
-    bool installed=InterlockedCompareExchangePointer(slot,replacement,before)==before;
-    VirtualProtect(slot,sizeof(void*),protection,&ignored);
-    return installed;
-}
 // Read the same two world-grab slots and physical pose that TTWVR uses.
 inline unsigned char* heldObject(Host host,int hand) {
     if (!host) return nullptr;

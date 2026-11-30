@@ -4,7 +4,9 @@ TTWVR 1.1.9 has two OpenXR controller polling paths. Physical Walking build 25 k
 
 ## Where to start
 
-Use this checklist for the 1.1.9-r1 packages. The source links point to the current implementations. Physical Walking build 26 is the verified reference. Each other add-on needs its own in-game result.
+Physical Walking and Field Weapons have Windows headset confirmations. The nine other controller-driven add-ons have 1.1.9-r2 test builds. Install the ZIPs for the add-ons you use. If you run Alcohol and Physical Canteen together, update both. [Frame Gen test downloads](https://github.com/ethanfel/TTWVR-mods/releases/tag/frame-gen-input-v1.1.9-r2)
+
+The r2 input tests use simulated controllers under Wine against the stock and Linux-patched TTWVR 1.1.9 DLLs. They cover both input paths, switching modes, forwarding inputs through multiple filters and loss of tracking. Physical headset checks for these nine builds are pending. Use the actions below to check them in game.
 
 | Add-on | Input to check | Gameplay check with Frame Gen on |
 | --- | --- | --- |
@@ -26,6 +28,8 @@ Use this checklist for the 1.1.9-r1 packages. The source links point to the curr
 2. **Cover both calls.** Regular play uses slot **6**, with signature `bool __thiscall(self, Frame*)`. The Frame Gen path uses slot **36**, with signature `bool __thiscall(self, int64_t displayTime, Frame*)`. Walking verifies the timed call site starting at RVA `0x85655f`. Forward the full 64-bit display time. The verified layout is for OpenXR on 1.1.9. Retain existing OpenVR and older-host handling.
 3. **Share the gameplay logic.** Give each slot its own typed pointer to the handler already installed there. Call that handler once, process the returned frame once, and return its original result. Keep the add-on’s existing checks for frame validity, tracked hands, menus and ownership of buttons. If the timed signature fails validation, keep the standard path available and report the missing Frame Gen support. See `poll`, `timedPoll`, `processFrame` and `attachPoll` in [Physical Walking](../mods/physical-walking/bridge/Plugin.cpp).
 4. **Test the chain.** First exercise the add-on alone. Then enable another controller add-on and repeat. For a held action, test pressing, holding, releasing and tracking loss. Confirm that a stale sample cannot sustain an action and that another add-on still receives its inputs.
+
+The nine r2 test builds share the controller adapter. It checks the host’s scheduled-input flag before processing a sample. This prevents an ordinary poll during Frame Gen from clearing a held grip or applying a second action. The first valid frame on each path writes `controller_input path=standard` or `controller_input path=frame_gen` in the add-on log. Canteen and Alcohol start their filter when a drinking effect first needs it. Clutter Audio uses the Bear Traps log when sharing its grip provider. [Shared adapter](../shared/ControllerPoll.h) · [32-bit host regression](../shared/tests/ControllerPoll.cpp)
 
 ## Verify and publish
 

@@ -7,7 +7,7 @@ Throwable R-3 road flares for Tale of Two Realities 1.1.9 and 1.1.8 with ray tra
 ## Install
 
 1. Start with a working TTWVR 1.1.9 or 1.1.8 installation with TTW, YUPTTW, xNVSE and JIP LN. Enable **Ray Tracing** in the VR settings.
-2. Install the Field Lights ZIP in MO2 and enable **TTWVR Field Lights** and **TTWVRFieldLights.esp**. When updating, choose **Replace** for your existing entry. MO2 shows **1.1.9.1**.
+2. Install the Field Lights ZIP in MO2 and enable **TTWVR Field Lights** and **TTWVRFieldLights.esp**. When updating, choose **Replace** for your existing entry.
 3. If you use Advanced Holsters, disable the old **TTWVR Advanced Holsters - Field Lights r12** patch in the left pane. Field Lights now includes the alternate-slot integration.
 4. If you want darker ambient light in Jury St. Tunnels and Goodsprings Cave, install and enable the separate Interiors ZIP.
 

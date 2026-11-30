@@ -52,6 +52,28 @@ void __fastcall vibrate(void*,void*,unsigned index,unsigned axis,unsigned short 
     assert(index>=1 && index<=2 && axis==0 && duration>0);
     ++pulses[index-1];
 }
+constexpr int64_t displayTime=0x1234567887654321LL;
+bool timedValid=true;
+bool __fastcall timedDevice(void*,void*,int64_t time,unsigned char* frame) {
+    assert(time==displayTime);
+    frame[0x12c]=timedValid;
+    for (int h=0;h<2;++h) {
+        frame[0x5c+h*64]=frame[0x5d+h*64]=1;
+        float pressure=int(h+1)==squeezeHand ? .9f : 0.f;
+        std::memcpy(frame+0x118+4*h,&pressure,4);
+    }
+    return timedValid;
+}
+bool __fastcall neutral(void*,void*,unsigned char* frame) {
+    std::memset(frame,0,0x130);
+    return true;
+}
+void replace(void** slot,void* handler) {
+    DWORD old,ignored;
+    assert(VirtualProtect(slot,sizeof(*slot),PAGE_READWRITE,&old));
+    *slot=handler;
+    assert(VirtualProtect(slot,sizeof(*slot),old,&ignored));
+}
 void logger(const char* message) { std::puts(message); }
 }
 
@@ -67,6 +89,11 @@ int wmain(int argc,wchar_t** argv) {
     void **system=systemTable,**compositor=compositorTable;
     auto **vr=reinterpret_cast<void**>(host.base+host.layout->vr.table);
     auto **xr=reinterpret_cast<void**>(host.base+host.layout->xr.table);
+    const bool scheduled=host.layout->timestamp==0x6b0b6d02;
+    if (scheduled) {
+        replace(xr+6,reinterpret_cast<void*>(neutral));
+        replace(xr+36,reinterpret_cast<void*>(timedDevice));
+    }
     auto originalVR=vr[6],originalXR=xr[6];
     void *backend[256]{};
     backend[0]=vr; backend[7]=&system; backend[8]=&compositor;
@@ -75,7 +102,7 @@ int wmain(int argc,wchar_t** argv) {
         auto call=host.base+stance.poseCall;
         int32_t original;
         std::memcpy(&original,call+1,sizeof original);
-        assert(trap::installInput()==3 && crouch::available());
+        assert(trap::installInput(logger)==3 && crouch::available());
         assert(std::memcmp(call+1,&original,sizeof original)!=0);
         host.base[stance.manual]=1;
         auto& height=*reinterpret_cast<volatile float*>(host.base+stance.target);
@@ -102,6 +129,30 @@ int wmain(int argc,wchar_t** argv) {
         if (traps) assert(trap::triggers()==1 && trap::rightStick()==crouch::Stick::released);
     }
     assert(pulses[0]==(traps ? 2u : 0u) && pulses[1]==pulses[0]);
+    if (scheduled) {
+        using Timed=bool (__thiscall*)(void*,int64_t,unsigned char*);
+        auto timed=reinterpret_cast<Timed>(xr[36]);
+        auto regular=reinterpret_cast<controller::Poll>(xr[6]);
+        auto grips=[&]{ return traps ? trap::grips() : clutter::grips(); };
+        unsigned char frame[0x130]{};
+        backend[0]=xr;
+        host.base[0x201bcd8+0x210]=1;
+        for (int hand : {0,1}) {
+            squeezeHand=hand+1;
+            if (traps) trap::captureJawGrip(1u<<hand);
+            assert(timed(backend,displayTime,frame));
+            assert(grips()==(12|(1<<hand)));
+            assert((controller::buttons(true,frame)&3u)==(traps ? 0u : 1u<<hand));
+            assert(regular(backend,frame) && grips()==(12|(1<<hand)));
+            squeezeHand=0;
+            assert(timed(backend,displayTime,frame) && grips()==12);
+        }
+        timedValid=false;
+        assert(!timed(backend,displayTime,frame) && grips()==-1);
+        host.base[0x201bcd8+0x210]=0;
+        assert(regular(backend,frame) && grips()==-1);
+        std::puts("PASS timed grip, hold, release and tracking loss on both hands");
+    }
     std::printf("PASS TTWVR %s %s\n",host.layout->version,traps ? "bear traps" : "clutter audio");
     return 0;
 }

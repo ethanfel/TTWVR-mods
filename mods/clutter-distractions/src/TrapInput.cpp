@@ -7,6 +7,7 @@
 #include <cstring>
 #include "TrapInput.h"
 #include "ControllerInput.h"
+#include "../../../shared/ControllerPoll.h"
 
 namespace trap {
 namespace {
@@ -15,14 +16,11 @@ controller::Host boundHost;
 using controller::clockMask;
 std::atomic<unsigned> pendingPulse{}, jawGripCapture{};
 using Pulse=void (__thiscall *)(void*,bool,float,float);
-using controller::Poll;
 template<int Backend> struct Input {
-    static inline Poll next;
     static inline Pulse pulse;
     static inline crouch::Hold hold;
     static inline crouch::Control control;
-    static bool __fastcall poll(void* self, void*, unsigned char* frame) {
-        bool ok=next(self,frame);
+    static void process(void* self,unsigned char* frame,bool ok) {
         unsigned bits=controller::buttons(ok,frame);
         float axes[2]{};
         const bool hasActions=ok && frame && frame[0x12c];
@@ -45,21 +43,24 @@ template<int Backend> struct Input {
         float filtered=crouch::filter(stick,axes[1],now,control);
         if (hasActions && filtered!=axes[1]) std::memcpy(frame+0x10c,&filtered,sizeof filtered);
         sample.store(((now & clockMask)<<8)|(unsigned(stick)<<4)|bits,std::memory_order_relaxed);
-        return ok;
     }
-    static bool attach(controller::Host host, const controller::Backend& backend) {
+    static bool attach(controller::Host host, const controller::Backend& backend,void (*log)(const char*)) {
         auto table=reinterpret_cast<void**>(host.base+backend.table);
         auto method=table[host.layout->pulseSlot];
         if (method==host.base+backend.pulseEntry || method==host.base+backend.pulseBody) pulse=reinterpret_cast<Pulse>(method);
-        return controller::attach(table+6,next,reinterpret_cast<void*>(poll));
+        using Reader=ttwvr::ControllerPoll<unsigned char,process>;
+        bool ok=Reader::installStandard(table);
+        if constexpr (Backend==0)
+            if (ok) Reader::installFrameGen(host.base,table,log);
+        return ok;
     }
 };
 }
-unsigned installInput() {
+unsigned installInput(void (*log)(const char*)) {
     auto host=controller::host();
     if (!host) return 0;
-    unsigned backends=Input<0>::attach(host,host.layout->xr)?1u:0u;
-    if (Input<1>::attach(host,host.layout->vr)) backends|=2;
+    unsigned backends=Input<0>::attach(host,host.layout->xr,log)?1u:0u;
+    if (Input<1>::attach(host,host.layout->vr,log)) backends|=2;
     if (backends) { boundHost=host; crouch::bind(host); }
     return backends;
 }

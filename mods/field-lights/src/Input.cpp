@@ -6,6 +6,7 @@
 #include <mutex>
 #include "Input.h"
 #include "ControllerInput.h"
+#include "../../../shared/ControllerPoll.h"
 namespace input {
 using noise::Vec;
 namespace {
@@ -40,9 +41,8 @@ bool __cdecl basis(world::Ptr pc,Vec* origin,Vec* angles) {
     return ok;
 }
 template<int B> struct Poll {
-    static inline controller::Poll next;
-    static bool __fastcall hook(void* self,void*,unsigned char* f) {
-        bool ok=next(self,f);unsigned v=controller::buttons(ok,f);
+    static void process(void*,unsigned char* f,bool ok) {
+        unsigned v=controller::buttons(ok,f);
         #ifdef FIELD_LIGHTS_SMOKE
         if(f) testValidity.store((unsigned(ok)<<16)|(unsigned(f[0x12c])<<17)|(unsigned(f[0x5c])<<0)|
                                   (unsigned(f[0x5d])<<1)|(unsigned(f[0x9c])<<2)|(unsigned(f[0x9d])<<3));
@@ -62,11 +62,11 @@ template<int B> struct Poll {
                 if(m&(16u<<h))f[0x120+5*h]=0;
             }
         }
-        buttons.store(v);stamp.store(GetTickCount());return ok;
+        buttons.store(v);stamp.store(GetTickCount());
     }
 };
 }
-bool install(){
+bool install(void (*log)(const char*)){
     host=controller::host();
     if(!host)return false;
     // TTWVR sets this byte after the DXR helper's ready message. Read
@@ -81,8 +81,12 @@ bool install(){
     if(!VirtualProtect(site,5,PAGE_EXECUTE_READWRITE,&old))return false;
     auto displacement=static_cast<int32_t>(reinterpret_cast<uintptr_t>(&basis)-reinterpret_cast<uintptr_t>(site+5));
     std::memcpy(site+1,&displacement,4);FlushInstructionCache(GetCurrentProcess(),site,5);VirtualProtect(site,5,old,&temp);
-    bool a=controller::attach(reinterpret_cast<void**>(host.base+host.layout->xr.table)+6,Poll<0>::next,reinterpret_cast<void*>(Poll<0>::hook));
-    bool b=controller::attach(reinterpret_cast<void**>(host.base+host.layout->vr.table)+6,Poll<1>::next,reinterpret_cast<void*>(Poll<1>::hook));
+    using XR=ttwvr::ControllerPoll<unsigned char,Poll<0>::process>;
+    using VR=ttwvr::ControllerPoll<unsigned char,Poll<1>::process>;
+    auto xr=reinterpret_cast<void**>(host.base+host.layout->xr.table);
+    bool a=XR::installStandard(xr);
+    if (a) XR::installFrameGen(host.base,xr,log);
+    bool b=VR::installStandard(reinterpret_cast<void**>(host.base+host.layout->vr.table));
     return a||b;
 }
 void connectBank(BankForm query,unsigned token){flareToken.store(token);bank.store(query);}

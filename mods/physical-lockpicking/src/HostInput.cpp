@@ -3,6 +3,7 @@
 #include "Shared.h"
 #include <atomic>
 #include <cstring>
+#include "ControllerPoll.h"
 
 namespace locks {
 namespace {
@@ -16,21 +17,18 @@ bool externalHandler(void *address, uintptr_t image) {
   return (info.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) != 0;
 }
 template<bool isOpenVR> struct Adapter {
-  static inline Poll original = nullptr;
   static inline HostPulse pulse = nullptr;
-  static bool __fastcall poll(void *self, void *, HostFrame *frame) {
-    const bool valid = original(self, frame);
+  static void process(void *self, HostFrame *frame, bool valid) {
     if (frame) ProcessHostInput(self, pulse, *frame, valid, isOpenVR);
-    return valid;
   }
+  using Reader = ttwvr::ControllerPoll<HostFrame, process>;
   static inline bool installed = false;
   static bool install(uintptr_t image, HostLayout::Backend entry, const HostLayout &build) {
     auto slots = reinterpret_cast<void **>(image + entry.table);
     const char *name = isOpenVR ? "OpenVR" : "OpenXR";
     void *expected = slots[6];
-    if (expected == reinterpret_cast<void *>(poll)) return true;
+    if (installed) return true; // A later wrapper may already forward to us.
     const uintptr_t pollRva = reinterpret_cast<uintptr_t>(expected) - image;
-    if (installed) return false; // A later wrapper may already forward to us.
     const uintptr_t pulseRva = reinterpret_cast<uintptr_t>(slots[build.pulseSlot]) - image;
     const bool chained = !build.dispatch && externalHandler(expected, image);
     if ((!chained && pollRva != entry.poll && pollRva != entry.pollBody) ||
@@ -39,19 +37,13 @@ template<bool isOpenVR> struct Adapter {
           name, unsigned(pollRva), unsigned(pulseRva));
       return false;
     }
-    original = reinterpret_cast<Poll>(expected);
     pulse = reinterpret_cast<HostPulse>(slots[build.pulseSlot]);
-    DWORD before;
-    if (!VirtualProtect(slots + 6, sizeof(void *), PAGE_READWRITE, &before)) {
-      Log("host_input_unavailable backend=%s reason=table_read_only win32=%lu", name, GetLastError());
-      return false;
+    installed = Reader::installStandard(slots, expected);
+    if (!installed) Log("host_input_unavailable backend=%s reason=method_install", name);
+    if constexpr (!isOpenVR) {
+      if (installed) Reader::installFrameGen(reinterpret_cast<BYTE *>(image), slots,
+                                             [](const char *line) { Log("%s", line); });
     }
-    void *previous = InterlockedCompareExchangePointer(slots + 6, reinterpret_cast<void *>(poll), expected);
-    DWORD unused;
-    VirtualProtect(slots + 6, sizeof(void *), before, &unused);
-    if (previous != expected)
-      Log("host_input_unavailable backend=%s reason=method_changed", name);
-    installed = previous == expected;
     if (installed && chained) Log("host_input_chained backend=%s", name);
     return installed;
   }

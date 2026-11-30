@@ -22,6 +22,7 @@ with ZipFile(args.output, "x", compression=ZIP_DEFLATED, compresslevel=8) as arc
         archive.write(args.bin / name, "bin/" + name)
     for name in ("CMakeLists.txt", "TTWVRPhysicalLockpicking.ini"):
         archive.write(root / name, "source/" + name)
+    archive.write(root.parents[1] / "shared/ControllerPoll.h", "source/src/ControllerPoll.h")
     for folder in ("src", "cmake", "kit", "manifest", "tests", "tools"):
         for path in sorted((root / folder).rglob("*")):
             if path.is_file() and path.suffix in source_extensions:
