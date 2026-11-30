@@ -4,7 +4,7 @@ TTWVR 1.1.9 has two OpenXR controller polling paths. Physical Walking build 25 k
 
 ## Where to start
 
-**1.1.9-r2** is the regular release for controller-driven add-ons. Each add-on uses the same ZIP with Frame Gen on or off. If you use Alcohol and Physical Canteen together, update both because they share a DLL. [Add-on downloads](../README.md#add-ons)
+The controller changes first shipped in **1.1.9-r2**. Use **1.1.9-r3** or newer for Physical Lockpicking. Each add-on uses the same ZIP with Frame Gen on or off. If you use Alcohol and Physical Canteen together, update both because they share a DLL. [Add-on downloads](../README.md#add-ons)
 
 Simulated controllers exercised both input paths on the stock and Linux-patched TTWVR 1.1.9 DLLs under Wine, including mode changes, chained filters and tracking loss. Physical Walking and Field Weapons also have Windows headset confirmations. The table lists in-game actions for troubleshooting individual add-ons.
 
@@ -17,7 +17,7 @@ Simulated controllers exercised both input paths on the stock and Linux-patched 
 | Night Vision Gesture | Hand pose and button edge. [Plugin.cpp](../mods/night-vision/src/Plugin.cpp) | Use left temple + X for the Pip-Boy light and right temple + A with goggles. A held button should toggle once. |
 | Bear Traps and Clutter Audio | Bear Traps supplies grips before its jaw filter. Clutter Audio also has a standalone reader. [TrapInput.cpp](../mods/clutter-distractions/src/TrapInput.cpp) · [ClutterInput.cpp](../mods/clutter-distractions/src/ClutterInput.cpp) | Open a placed trap with both hands and release. Strike held clutter with Clutter Audio alone, then repeat with Bear Traps enabled. |
 | Field Lights | Flare grips, reserved inputs and release. [Input.cpp](../mods/field-lights/src/Input.cpp) | With ray tracing enabled, draw a flare, pull its cap with the other hand, release it, and pick it up again. |
-| Physical Lockpicking | Controller frames, input suppression and haptics. [HostInput.cpp](../mods/physical-lockpicking/src/HostInput.cpp) | Draw the kit, insert the pin, turn the screwdriver and feel resistance. Check live and close-up play, then exit and use the ordinary controls. |
+| Physical Lockpicking | Controller frames, input suppression and haptics. [HostInput.cpp](../mods/physical-lockpicking/src/HostInput.cpp) | Draw the kit, insert the pin, turn the screwdriver and feel resistance. Check live and close-up play, then exit and use the ordinary controls. An outdoor Windows headset retest with VirtualDesktopXR, ray tracing and Frame Gen confirmed that the geometry breakup seen on r2 cleared on r3 with the game’s shaders. |
 | Physical Canteen and Alcohol | Both packages ship `TTWVRPhysicalCanteen.dll`. Their controller filters apply drift and participate in view effects. [Canteen tracking](../mods/physical-canteen/src/Tracking.cpp) · [Alcohol tracking](../mods/alcohol/src/Tracking.cpp) | Check drinking/saving and the configured visual and hand effects separately. Test each package alone and verify which DLL wins when installed together. |
 
 **Other packages.** Readable Books reads held-object state on the game loop. OBS Control handles Pip-Boy menu actions. The offline Holster Editor, Field Lights interiors package and RT Spotlight renderer probe have no controller poll to port. [Readable Books](../mods/readable-books/src/WorldBooks.cpp) · [OBS Control](../mods/obs-control/src/Plugin.cpp)

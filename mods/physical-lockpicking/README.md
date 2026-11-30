@@ -6,7 +6,7 @@ Pick a door, safe or ammo box with both hands in VR. Draw the bobby pin and scre
 
 ## Install
 
-Start with **Tale of Two Realities (TTWVR) 1.1.9** already working with Tale of Two Wastelands. The release number after `-r` counts addon updates for that TTWVR version. This build also recognizes the previously supported 1.1.6, 1.1.7 and 1.1.8 hosts.
+Start with **Tale of Two Realities (TTWVR) 1.1.9** already working with Tale of Two Wastelands. Use **1.1.9-r3** or newer for Frame Gen. Restart Fallout after updating so it reloads the world shaders. The release number after `-r` counts addon updates for that TTWVR version. This build also recognizes the previously supported 1.1.6, 1.1.7 and 1.1.8 hosts.
 
 1. Install the ZIP as a mod in **Mod Organizer 2** on Windows or **Fluorine** on Linux.
 2. Enable the mod and **TTWVRLockKit.esp** in your VR profile.

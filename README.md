@@ -4,7 +4,7 @@ Independent add-ons for **Tale of Two Realities VR** in Fallout: New Vegas. Star
 
 ## Add-ons
 
-For TTWVR **1.1.9**, the controller add-ons below use the same **r2** download with Frame Gen on or off.
+For TTWVR **1.1.9**, use the same download with Frame Gen on or off. Physical Lockpicking **r3** fixes outdoor geometry breaking up with Frame Gen enabled.
 
 | Guide | What it does | Download |
 | --- | --- | --- |
