@@ -1,0 +1,28 @@
+name: Update permanent downloads
+
+on:
+  release:
+    types: [published, edited, released, deleted]
+  workflow_dispatch:
+  schedule:
+    - cron: '23 4 * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: current-downloads
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.event_name != 'release' || github.event.release.tag_name != 'current'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - run: python3 .github/scripts/current_downloads.py
+        env:
+          GH_TOKEN: ${{ github.token }}
