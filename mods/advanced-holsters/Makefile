@@ -1,0 +1,32 @@
+CXX32 ?= i686-w64-mingw32-g++
+DLL = build/NVSE/Plugins/TTWVRAdvancedHolsters.dll
+FLAGS = -std=c++17 -O2 -Wall -Wextra -Werror
+all: $(DLL)
+$(DLL): Plugin.cpp Controls.h
+	mkdir -p $(dir $@)
+	$(CXX32) $(FLAGS) -static -shared -s Plugin.cpp -o $@
+test: $(DLL)
+	$(CXX) $(FLAGS) tests/controls.cpp -o build/test-controls
+	./build/test-controls
+package: test
+	cp -r Data/. build/
+	cd build && zip -q -FS TTWVR-Advanced-Holsters-1.1.8-r5.zip meta.ini NVSE/Plugins/TTWVRAdvancedHolsters.dll NVSE/Plugins/TTWVRAdvancedHolsters.ini
+.PHONY: all test package
+
+build/lab.dll: Plugin.cpp Controls.h tests/Game.inc
+	mkdir -p build
+	$(CXX32) $(FLAGS) -DHOLSTER_GAME_TEST -static -shared -s Plugin.cpp -o $@
+
+FIELD_LIGHTS ?= ../ttwvr-field-lights
+FIELD_REV = f8e2f53547031aad43857bd6f96e6d93c83bc38d
+BRIDGE = build/flare-bridge/NVSE/Plugins/TTWVRFieldLights.dll
+$(BRIDGE): compat/field-lights-r12.patch Makefile
+	mkdir -p build/field-src $(dir $@)
+	git -C "$(FIELD_LIGHTS)" archive $(FIELD_REV) src --output="$(abspath build/field-src.tar)"
+	tar -xf build/field-src.tar -C build/field-src
+	cd build/field-src && patch -s -p1 < ../../compat/field-lights-r12.patch
+	$(CXX32) $(FLAGS) -static -shared -s build/field-src/src/*.cpp -o $@
+flare-bridge: $(BRIDGE)
+	cp compat/meta.ini build/flare-bridge/meta.ini
+	cd build/flare-bridge && zip -q -FS ../TTWVR-Advanced-Holsters-Field-Lights-r12.zip meta.ini NVSE/Plugins/TTWVRFieldLights.dll
+.PHONY: flare-bridge
