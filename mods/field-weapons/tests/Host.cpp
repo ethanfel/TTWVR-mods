@@ -1,0 +1,230 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Run once per installed TTWVR.dll in a fresh 32-bit process.
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include "../src/Host.h"
+#include "../src/HostLayout.h"
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+
+namespace {
+using Poll = bool (__thiscall*)(void*,host::Ptr);
+int calls;
+bool result;
+bool __fastcall precedingPoll(void*,void*,host::Ptr) {
+    ++calls;
+    return result;
+}
+void writeBytes(void* address,const void* bytes,unsigned length) {
+    DWORD old,discard;
+    assert(VirtualProtect(address,length,PAGE_EXECUTE_READWRITE,&old));
+    std::memcpy(address,bytes,length);
+    assert(VirtualProtect(address,length,old,&discard));
+    FlushInstructionCache(GetCurrentProcess(),address,length);
+}
+}
+
+// Run the original conditional jump in this disposable process. A return at each
+// successor stands in for the rest of the game. EBP points at a mock reload frame.
+extern "C" void exercisePouch(void* site,void* frame,int inside);
+asm("_exercisePouch: pushl %ebp; movl 12(%esp),%ebp; movl 8(%esp),%edx;"
+    "cmpl $0,16(%esp); call *%edx; popl %ebp; ret");
+
+void testPouch(host::Ptr base,const host::detail::Layout& layout) {
+    assert(host::observePouchReturns());
+    unsigned char frame[0x2000]{}, ammo[0x10]{};
+    // Independent expectations from each host's magazine/spare drop arguments.
+    const bool newest=layout.timestamp==0x6b0b6d02;
+    const int offset=newest ? 0x18b8 : (layout.reload ? 0x1730 : 0x17b4);
+    const unsigned magazineRounds=newest ? 0x1c9f3b0 : (layout.reload ? 0x1c12130 : 0x19f6810);
+    const unsigned spareRounds=newest ? 0x1c9f4ec : (layout.reload ? 0x1c1226c : 0x19f694c);
+    auto ammoPtr=ammo;
+    std::memcpy(frame+sizeof frame-offset,&ammoPtr,sizeof ammoPtr);
+    ammo[4]=0x29;
+    unsigned id=0x4241;
+    std::memcpy(ammo+0xc,&id,4);
+    for (unsigned kind=0;kind<2;++kind) {
+        unsigned site=kind ? layout.spareReturn : layout.magazineReturn;
+        auto rounds=reinterpret_cast<int*>(base+(kind ? spareRounds : magazineRounds));
+        const unsigned char ret=0xc3;
+        writeBytes(base+site+6,&ret,1);
+        writeBytes(base+site+6+(kind?0xe4:0x82),&ret,1);
+        for (int count : {0,7}) for (int inside : {0,1}) {
+            *rounds=count;
+            exercisePouch(base+site,frame+sizeof frame,inside);
+            assert(host::takePouchReturn(kind)==(inside && count ? id : 0));
+            assert(host::takePouchReturn(kind)==0 && *rounds==count);
+        }
+    }
+}
+
+void testChamber(host::Ptr base,const host::detail::ReloadLayout* reload) {
+    static unsigned char pistol{};
+    auto tracks=[](host::Ptr gun) { return gun==&pistol; };
+    if (!reload) { assert(!host::installChamberCheck(tracks)); return; }
+    host::Ptr sites[]{base+reload->fireCheck,base+reload->dryCheck};
+    int original[2];
+    for (int i=0;i<2;++i) std::memcpy(&original[i],sites[i]+1,4);
+    const int foreign=original[1]+1;
+    writeBytes(sites[1]+1,&foreign,4);
+    assert(!host::installChamberCheck(tracks) && !std::memcmp(sites[0]+1,&original[0],4));
+    writeBytes(sites[1]+1,&original[1],4);
+    assert(host::installChamberCheck(tracks) && host::installChamberCheck(tracks));
+
+    // Isolate the host's existing veto from the additional check in this mock process.
+    const unsigned char allow[]{0x30,0xc0,0xc3}, veto[]{0xb0,0x01,0xc3};
+    auto native=base+reload->veto;
+    unsigned char saved[sizeof allow];
+    std::memcpy(saved,native,sizeof saved);
+    auto active=reinterpret_cast<host::Ptr*>(base+reload->gun);
+    auto mag=reinterpret_cast<host::Ptr*>(base+reload->magazine);
+    auto slide=reinterpret_cast<host::Ptr*>(base+reload->slide);
+    *mag=*slide=&pistol;
+    base[reload->active]=1;
+    *reinterpret_cast<int*>(base+reload->rounds)=8;
+    for (auto site:sites) {
+        int rel;
+        std::memcpy(&rel,site+1,4);
+        auto blocked=reinterpret_cast<bool (__cdecl*)()>(site+5+rel);
+        writeBytes(native,allow,sizeof allow);
+        *active=&pistol;
+        base[reload->chambered]=0;
+        assert(blocked());
+        base[reload->chambered]=1;
+        assert(!blocked());
+        base[reload->chambered]=0;
+        base[reload->openBolt]=1;
+        assert(!blocked()); // open-bolt profile
+        base[reload->openBolt]=0;
+        base[reload->cylinder]=1;
+        assert(!blocked()); // cylinder tracks individual chambers
+        base[reload->cylinder]=0;
+        *reinterpret_cast<int*>(base+reload->magazineState)=4;
+        assert(!blocked()); // native magazine ejection
+        *reinterpret_cast<int*>(base+reload->magazineState)=0;
+        *slide=nullptr;
+        assert(!blocked()); // no physical slide
+        *slide=&pistol;
+        *active=base;
+        assert(!blocked()); // another gun is active
+        *active=nullptr;
+        assert(!blocked());
+        writeBytes(native,veto,sizeof veto);
+        assert(blocked()); // original veto always wins
+    }
+    writeBytes(native,saved,sizeof saved);
+    *active=*mag=*slide=nullptr;
+    base[reload->active]=0;
+}
+
+int wmain(int argc,wchar_t** argv) {
+    host::ReloadState saved{};
+    saved.magazine=0;
+    for (int chamber : {0,1}) {
+        saved.chamber=chamber;
+        for (int rounds : {0,1,7}) {
+            saved.live=rounds; saved.magazine=0; saved.magazineRounds=0;
+            assert(saved.reconcileMagazine()==(rounds>1));
+            assert(saved.live==rounds && saved.chamber==chamber);
+            assert(saved.magazineRounds==(rounds>1 ? rounds-chamber : 0));
+            assert(!saved.reconcileMagazine());
+        }
+    }
+    if (argc!=2) return 2;
+    auto base=reinterpret_cast<host::Ptr>(LoadLibraryW(argv[1]));
+    if (!base) { std::printf("LoadLibrary failed: %lu\n",GetLastError()); return 3; }
+    auto dos=reinterpret_cast<IMAGE_DOS_HEADER*>(base);
+    auto nt=reinterpret_cast<IMAGE_NT_HEADERS32*>(base+dos->e_lfanew);
+    const host::detail::Layout* layout=nullptr;
+    for (const auto& candidate:host::detail::layouts)
+        if (candidate.timestamp==nt->FileHeader.TimeDateStamp) layout=&candidate;
+    assert(layout && nt->OptionalHeader.SizeOfImage==layout->imageSize);
+    const auto* reload=layout->reload;
+    void** slots[]{reinterpret_cast<void**>(base+layout->xrTable)+6,
+                   reinterpret_cast<void**>(base+layout->vrTable)+6};
+    auto prior=reinterpret_cast<void*>(precedingPoll);
+    for (auto slot : slots) writeBytes(slot,&prior,sizeof prior);
+
+    auto take=base+layout->take;
+    const unsigned char original=*take,invalid=0;
+    writeBytes(take,&invalid,1);
+    assert(!host::connect() && *slots[0]==prior && *slots[1]==prior);
+    writeBytes(take,&original,1);
+    assert(host::connect() && host::connect());
+    assert(std::strcmp(host::version(),layout->version)==0);
+    auto actionCall=base+layout->holsterActionCall;
+    int originalTarget, target;
+    std::memcpy(&originalTarget,actionCall+1,4);
+    const int foreign=originalTarget+1;
+    writeBytes(actionCall+1,&foreign,4);
+    assert(!host::observeHolsters());
+    std::memcpy(&target,actionCall+1,4);
+    assert(target==foreign && !host::recentHolster(0) && !host::recentHolster(1));
+    writeBytes(actionCall+1,&originalTarget,4);
+    assert(host::observeHolsters() && host::observeHolsters());
+    std::memcpy(&target,actionCall+1,4);
+    assert(target!=originalTarget);
+    auto exactSlot=[](host::Ptr gun) { return gun[0] ? 6 : -1; };
+    assert(host::observeReloadSlots(exactSlot)==(reload!=nullptr));
+    if (reload) {
+        auto site=base+reload->saveSlotCall;
+        int disp;
+        std::memcpy(&disp,site+1,4);
+        auto resolve=reinterpret_cast<int (__cdecl*)(host::Ptr)>(site+5+disp);
+        unsigned char field=0,holstered=1;
+        assert(resolve(&field)==-1 && resolve(&holstered)==6);
+    }
+    unsigned char gun[16]{},ammo[16]{};
+    const unsigned gunID=0x1735d4, ammoID=0x4241;
+    std::memcpy(gun+0xc,&gunID,sizeof gunID);
+    std::memcpy(ammo+0xc,&ammoID,sizeof ammoID);
+    host::ReloadState empty{};
+    assert(host::rememberEmptyHolster(gun,ammo,1,empty)==(reload!=nullptr));
+    assert(!host::rememberEmptyHolster(gun,ammo,1,empty));
+    if (reload) {
+        host::ReloadState loaded{};
+        loaded.live=loaded.magazineRounds=7;
+        assert(host::rememberReload(gun,ammo,loaded,2));
+        assert(!host::rememberEmptyHolster(gun,ammo,2,empty));
+        assert(!host::rememberEmptyHolster(gun,ammo,3,loaded));
+        empty.magazine=0;
+        assert(host::rememberEmptyHolster(gun,ammo,3,empty));
+        using Find=host::Ptr (__cdecl*)(unsigned,int);
+        auto find=reinterpret_cast<Find>(base+reload->find);
+        auto record=find(gunID,1);
+        unsigned savedAmmo{};
+        host::ReloadState read{};
+        assert(host::readHolsterReload(gun,2,savedAmmo,read) && savedAmmo==ammoID && read.live==7);
+        // Reproduce the no-reserve records created by TTWVR itself.
+        std::memset(record+8,0,4);
+        assert(!host::rememberEmptyHolster(gun,ammo,2,empty)); // seven rounds still belong here
+        std::memset(find(gunID,2)+8,0,4);
+        assert(host::rememberEmptyHolster(gun,ammo,3,host::ReloadState{}));
+        assert(host::readHolsterReload(gun,3,savedAmmo,read) && savedAmmo==ammoID && read.magazine==0);
+        assert(!host::readHolsterReload(gun,4,savedAmmo,read));
+    }
+    testChamber(base,reload);
+    testPouch(base,*layout);
+    for (auto slot : slots) {
+        assert(*slot!=prior);
+        auto poll=reinterpret_cast<Poll>(*slot);
+        for (int hand : {0,1}) {
+            unsigned char frame[0x130]{};
+            frame[0x12c]=1;
+            frame[0x40+hand*0x40+0x1c]=frame[0x40+hand*0x40+0x1d]=1;
+            float grip=.75f;
+            std::memcpy(frame+0x118+hand*4,&grip,sizeof grip);
+            frame[0x120+hand*5]=1;
+            int before=calls;
+            result=true;
+            assert(poll(nullptr,frame) && calls==before+1);
+            auto in=host::input(hand);
+            assert(in.tracked && in.grip && in.keep && !host::input(1-hand).tracked);
+            result=false;
+            assert(!poll(nullptr,frame) && !host::input(hand).tracked);
+        }
+    }
+    std::printf("TTWVR %s: input, reload, chamber compatibility and pouch checks passed\n",host::version());
+    return 0;
+}
