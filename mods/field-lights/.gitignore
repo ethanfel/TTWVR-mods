@@ -1,0 +1,7 @@
+/build/
+__pycache__/
+*.py[cod]
+
+# Local design notes and cell survey
+/PREPARATION.txt
+/interior-survey.csv
