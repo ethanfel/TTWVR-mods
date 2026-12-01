@@ -26,21 +26,30 @@ Field Lights also has an [optional darker interiors ZIP](https://github.com/etha
 
 ## Graphics patches
 
-These optional startup patches are for **TTWVR 1.1.9 on Windows** with **Mod Organizer 2** and **JIP LN NVSE**. Install either one or both.
+These optional patches work with **TTWVR 1.1.9 on Windows**, **Mod Organizer 2** and **JIP LN NVSE**. You can use either patch or both.
 
-| What you see | What the patch does | Download | File to edit after installation |
-| --- | --- | --- | --- |
-| Virtual Desktop’s resolution percentage jumps between two values with **Frame Gen** on. | `fillhalf 0` makes generated frames use the same full output size as regular frames. It uses your chosen resolution. | [VD frame size ZIP](assets/graphics-patches/TTWVR-VD-Frame-Size.zip?raw=1) | `NVSE/user_defined_functions/TTWVRLocal/FullSizeGeneratedFrames.txt` |
-| Bright edges leave a glow or trail when you move with **Ray Tracing** on. | `rt alt 0` updates lighting for both eyes every frame. This can reduce trails and may cost FPS. | [RT light trails ZIP](assets/graphics-patches/TTWVR-RT-Light-Trails.zip?raw=1) | `NVSE/Plugins/scripts/gr_TTWVR_RT_Every_Frame.txt` |
+### Virtual Desktop resolution flicker
 
-**Install once**
+If Virtual Desktop’s resolution percentage jumps between two values with **Frame Gen** on, `fillhalf 0` makes generated frames use the same output size as regular frames at your chosen resolution. [Download the VD frame size patch (ZIP)](assets/graphics-patches/TTWVR-VD-Frame-Size.zip?raw=1)
 
-1. In MO2, choose **Install a new mod from an archive**, select a patch ZIP, and tick the new mod in the left pane. Repeat for the other ZIP if wanted.
-2. In File Explorer, open **Documents → My Games → FalloutNV** and copy the folder path from the address bar. Use the folder containing `TTWVR.log`, including `OneDrive` if your Documents folder is there.
-3. In MO2, right-click each installed patch → **Open in Explorer**. Open the file named in the table. Replace **every** `YOUR-FALLOUTNV-FOLDER` with the copied path, using forward slashes (for example, `D:/OneDrive/Documents/My Games/FalloutNV`). Save the file.
-4. Launch TTWVR through MO2 with the relevant feature enabled. The patch runs automatically on each launch.
+- **Edit** `FullSizeGeneratedFrames.txt` in `NVSE/user_defined_functions/TTWVRLocal`
+- **Log message** `generated pictures drawn at the full size`
 
-**Check it worked.** In `TTWVR.log`, look for `generated pictures drawn at the full size` for the VD patch or `[rt] each eye lit every other frame: off - every frame` for the RT patch. To undo either fix, untick its mod in MO2 and restart the game.
+### Ray-traced light trails
+
+If bright edges leave a trail when you move with **Ray Tracing** on, `rt alt 0` updates lighting for both eyes every frame. This can reduce the trail and may lower FPS. [Download the RT light trails patch (ZIP)](assets/graphics-patches/TTWVR-RT-Light-Trails.zip?raw=1)
+
+- **Edit** `gr_TTWVR_RT_Every_Frame.txt` in `NVSE/Plugins/scripts`
+- **Log message** `[rt] each eye lit every other frame: off - every frame`
+
+### Install in Mod Organizer 2
+
+1. Choose **Install a new mod from an archive**, select the ZIP, and tick the patch in MO2’s left pane.
+2. In File Explorer, open **Documents → My Games → FalloutNV**. Confirm it contains `TTWVR.log`, then copy the folder path from the address bar. This also works if your Documents folder is in OneDrive.
+3. In MO2, right-click the patch and choose **Open in Explorer**. Open the file listed for that patch above. Replace every `YOUR-FALLOUTNV-FOLDER` with the copied path, using forward slashes, and save. For example, `D:/OneDrive/Documents/My Games/FalloutNV`.
+4. Launch TTWVR through MO2 with the relevant feature enabled. Open `TTWVR.log` and check for the message listed above.
+
+The patch runs on each launch. To undo it, untick it in MO2 and restart the game.
 
 ## Tools
 
