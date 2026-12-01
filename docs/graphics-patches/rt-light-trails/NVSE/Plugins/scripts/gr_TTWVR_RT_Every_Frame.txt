@@ -1,0 +1,1 @@
+WriteStringToFile "YOUR-FALLOUTNV-FOLDER/NVVR-cmd.txt" 1 "rt alt 0"

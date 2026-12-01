@@ -1,0 +1,1 @@
+SetGameMainLoopCallback (CompileScript "TTWVRLocal/FullSizeGeneratedFrames.txt") 1 15 3

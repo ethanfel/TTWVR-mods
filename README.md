@@ -24,6 +24,24 @@ For TTWVR **1.1.9**, use the same download with Frame Gen on or off. Physical Lo
 
 Field Lights also has an [optional darker interiors ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Field-Lights-Interiors.zip). For Readable Books, follow the guide to generate the installable mod from the kit.
 
+## Graphics patches
+
+These optional startup patches are for **TTWVR 1.1.9 on Windows** with **Mod Organizer 2** and **JIP LN NVSE**. Install either one or both.
+
+| What you see | What the patch does | Download | File to edit after installation |
+| --- | --- | --- | --- |
+| Virtual Desktop’s resolution percentage jumps between two values with **Frame Gen** on. | `fillhalf 0` makes generated frames use the same full output size as regular frames. It uses your chosen resolution. | [VD frame size ZIP](assets/graphics-patches/TTWVR-VD-Frame-Size.zip?raw=1) | `NVSE/user_defined_functions/TTWVRLocal/FullSizeGeneratedFrames.txt` |
+| Bright edges leave a glow or trail when you move with **Ray Tracing** on. | `rt alt 0` updates lighting for both eyes every frame. This can reduce trails and may cost FPS. | [RT light trails ZIP](assets/graphics-patches/TTWVR-RT-Light-Trails.zip?raw=1) | `NVSE/Plugins/scripts/gr_TTWVR_RT_Every_Frame.txt` |
+
+**Install once**
+
+1. In MO2, choose **Install a new mod from an archive**, select a patch ZIP, and tick the new mod in the left pane. Repeat for the other ZIP if wanted.
+2. In File Explorer, open **Documents → My Games → FalloutNV** and copy the folder path from the address bar. Use the folder containing `TTWVR.log`, including `OneDrive` if your Documents folder is there.
+3. In MO2, right-click each installed patch → **Open in Explorer**. Open the file named in the table. Replace **every** `YOUR-FALLOUTNV-FOLDER` with the copied path, using forward slashes (for example, `D:/OneDrive/Documents/My Games/FalloutNV`). Save the file.
+4. Launch TTWVR through MO2 with the relevant feature enabled. The patch runs automatically on each launch.
+
+**Check it worked.** In `TTWVR.log`, look for `generated pictures drawn at the full size` for the VD patch or `[rt] each eye lit every other frame: off - every frame` for the RT patch. To undo either fix, untick its mod in MO2 and restart the game.
+
 ## Tools
 
 | Guide | What it does | Download |

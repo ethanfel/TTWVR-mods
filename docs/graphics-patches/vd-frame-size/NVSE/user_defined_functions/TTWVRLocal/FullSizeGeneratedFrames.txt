@@ -1,0 +1,18 @@
+ref callbackScript
+int written
+
+begin Function {}
+    let callbackScript := GetCurrentScript
+    if eval (GetPluginVersion "TTWVR") < 0
+        SetGameMainLoopCallback callbackScript 0
+        return
+    endif
+    ; The RT startup fix uses the same file. Wait until TTWVR has consumed it.
+    if eval sv_Length (ReadStringFromFile "YOUR-FALLOUTNV-FOLDER/NVVR-cmd.txt") > 0
+        return
+    endif
+    let written := WriteStringToFile "YOUR-FALLOUTNV-FOLDER/NVVR-cmd.txt" 0 "fillhalf 0"
+    if written
+        SetGameMainLoopCallback callbackScript 0
+    endif
+end
