@@ -215,7 +215,7 @@ void message(Message *m) {
     if (!attempted) {
         attempted = true;
         installed = initialize();
-        log(installed ? "ready 1.2.0-r2" : "inactive: unsupported menu layout or missing scripts");
+        log(installed ? "ready 1.2.0-r3" : "inactive: unsupported menu layout or missing scripts");
     }
     if (!installed)
         return;
@@ -354,7 +354,7 @@ double score(Ptr form, int count) {
 extern "C" __declspec(dllexport) bool NVSEPlugin_Query(const NVSE *n, Info *info) {
     if (!n || !info)
         return false;
-    *info = {1, "TTWVR Advanced Sorting", 1020002};
+    *info = {1, "TTWVR Advanced Sorting", 1020003};
     return !n->editor && n->runtime == 0x040020d0;
 }
 extern "C" __declspec(dllexport) bool NVSEPlugin_Load(const NVSE *n) {

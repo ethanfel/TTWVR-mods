@@ -1,17 +1,22 @@
 <rect name="TTWVRTrade">
- <locus>&true;</locus><depth>55</depth><_action>0</_action><_state>-1</_state><width>1000</width><height>38</height>
- <x><copy src="screen()" trait="width"/><sub>1000</sub><div>2</div></x>
- <y><copy src="screen()" trait="height"/><sub>800</sub><div>2</div><add>12</add></y>
+ <locus>&true;</locus><depth>55</depth><_action>0</_action><_state>-1</_state><width>0</width><height>38</height>
+ <x>0</x><y>0</y>
  <hotrect name="Left"><id>29583</id><locus>&true;</locus><target>&true;</target>
-  <x>0</x><width>330</width><height>38</height><clicksound>UIMenuOK</clicksound>
-  <text name="Label"><font>2</font><string>Show: All</string><systemcolor>&hudmain;</systemcolor></text>
+  <x>0</x><width><copy src="parent()" trait="width"/><div>3</div><sub>8</sub></width>
+  <height><copy src="parent()" trait="height"/></height><clicksound>UIMenuOK</clicksound>
+  <text name="Label"><x><copy src="parent()" trait="width"/><sub src="me()" trait="width"/><div>2</div></x>
+   <font>2</font><string>Show: All</string><systemcolor>&hudmain;</systemcolor></text>
  </hotrect>
  <hotrect name="Order"><id>29585</id><locus>&true;</locus><target>&true;</target>
-  <x>335</x><width>330</width><height>38</height><clicksound>UIMenuOK</clicksound>
-  <text name="Label"><font>2</font><string>Order: Name</string><systemcolor>&hudmain;</systemcolor></text>
+  <x><copy src="parent()" trait="width"/><sub src="me()" trait="width"/><div>2</div></x><width><copy src="parent()" trait="width"/><div>3</div><sub>8</sub></width>
+  <height><copy src="parent()" trait="height"/></height><clicksound>UIMenuOK</clicksound>
+  <text name="Label"><x><copy src="parent()" trait="width"/><sub src="me()" trait="width"/><div>2</div></x>
+   <font>2</font><string>Order: Name</string><systemcolor>&hudmain;</systemcolor></text>
  </hotrect>
  <hotrect name="Right"><id>29584</id><locus>&true;</locus><target>&true;</target>
-  <x>670</x><width>330</width><height>38</height><clicksound>UIMenuOK</clicksound>
-  <text name="Label"><font>2</font><string>Show: All</string><systemcolor>&hudmain;</systemcolor></text>
+  <x><copy src="parent()" trait="width"/><sub src="me()" trait="width"/></x><width><copy src="parent()" trait="width"/><div>3</div><sub>8</sub></width>
+  <height><copy src="parent()" trait="height"/></height><clicksound>UIMenuOK</clicksound>
+  <text name="Label"><x><copy src="parent()" trait="width"/><sub src="me()" trait="width"/><div>2</div></x>
+   <font>2</font><string>Show: All</string><systemcolor>&hudmain;</systemcolor></text>
  </hotrect>
 </rect>

@@ -1,8 +1,22 @@
 begin Function {int menuID, int leftTab, int rightTab, int stateID, string_var leftGroup, string_var rightGroup, string_var ordering}
  int action
+ float leftX
+ float rightEdge
+ float leftTitleY
+ float rightTitleY
  if menuID == 1008
   if IsComponentLoaded "ContainerMenu/NOGLOW_BRANCH/TTWVRTrade" == 0
    InjectUIXML "ContainerMenu/NOGLOW_BRANCH" "Data/Menus/Prefabs/TTWVRSort/Trade.xml"
+   let leftX := GetUIFloat "ContainerMenu/NOGLOW_BRANCH/CM_ItemsRect/x"
+   let rightEdge := (GetUIFloat "ContainerMenu/NOGLOW_BRANCH/CM_ContainerRect/x") + (GetUIFloat "ContainerMenu/NOGLOW_BRANCH/CM_ContainerRect/width")
+   let leftTitleY := (GetUIFloat "ContainerMenu/NOGLOW_BRANCH/CM_ItemsRect/y") + (GetUIFloat "ContainerMenu/NOGLOW_BRANCH/CM_ItemsRect/CM_ItemsTitle/y")
+   let rightTitleY := (GetUIFloat "ContainerMenu/NOGLOW_BRANCH/CM_ContainerRect/y") + (GetUIFloat "ContainerMenu/NOGLOW_BRANCH/CM_ContainerRect/CM_ContainerTitle/y")
+   SetUIFloat "ContainerMenu/NOGLOW_BRANCH/TTWVRTrade/x" leftX
+   SetUIFloat "ContainerMenu/NOGLOW_BRANCH/TTWVRTrade/width" (rightEdge - leftX)
+   if rightTitleY < leftTitleY
+    let leftTitleY := rightTitleY
+   endif
+   SetUIFloat "ContainerMenu/NOGLOW_BRANCH/TTWVRTrade/y" (leftTitleY - (GetUIFloat "ContainerMenu/NOGLOW_BRANCH/TTWVRTrade/height") - 10)
   endif
   if (GetUIFloat "ContainerMenu/NOGLOW_BRANCH/TTWVRTrade/_state") != stateID
    SetUIFloat "ContainerMenu/NOGLOW_BRANCH/TTWVRTrade/_state" stateID
@@ -19,6 +33,16 @@ begin Function {int menuID, int leftTab, int rightTab, int stateID, string_var l
  else
   if IsComponentLoaded "BarterMenu/NOGLOW_BRANCH/TTWVRTrade" == 0
    InjectUIXML "BarterMenu/NOGLOW_BRANCH" "Data/Menus/Prefabs/TTWVRSort/Trade.xml"
+   let leftX := GetUIFloat "BarterMenu/NOGLOW_BRANCH/BM_ItemsRect/x"
+   let rightEdge := (GetUIFloat "BarterMenu/NOGLOW_BRANCH/BM_ContainerRect/x") + (GetUIFloat "BarterMenu/NOGLOW_BRANCH/BM_ContainerRect/width")
+   let leftTitleY := (GetUIFloat "BarterMenu/NOGLOW_BRANCH/BM_ItemsRect/y") + (GetUIFloat "BarterMenu/NOGLOW_BRANCH/BM_ItemsRect/BM_ItemsTitle/y")
+   let rightTitleY := (GetUIFloat "BarterMenu/NOGLOW_BRANCH/BM_ContainerRect/y") + (GetUIFloat "BarterMenu/NOGLOW_BRANCH/BM_ContainerRect/BM_ContainerTitle/y")
+   SetUIFloat "BarterMenu/NOGLOW_BRANCH/TTWVRTrade/x" leftX
+   SetUIFloat "BarterMenu/NOGLOW_BRANCH/TTWVRTrade/width" (rightEdge - leftX)
+   if rightTitleY < leftTitleY
+    let leftTitleY := rightTitleY
+   endif
+   SetUIFloat "BarterMenu/NOGLOW_BRANCH/TTWVRTrade/y" (leftTitleY - (GetUIFloat "BarterMenu/NOGLOW_BRANCH/TTWVRTrade/height") - 10)
   endif
   if (GetUIFloat "BarterMenu/NOGLOW_BRANCH/TTWVRTrade/_state") != stateID
    SetUIFloat "BarterMenu/NOGLOW_BRANCH/TTWVRTrade/_state" stateID

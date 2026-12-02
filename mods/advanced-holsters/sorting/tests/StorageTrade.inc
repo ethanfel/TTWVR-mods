@@ -1,5 +1,68 @@
 // Isolated in-game fixture. No test code or spawned references ship in the release.
+Ptr childNamed(Ptr parent, const std::string &name) {
+    for (Ptr node = read<Ptr>(parent, 4); node; node = read<Ptr>(node)) {
+        auto tile = read<Ptr>(node, 8);
+        const char *tileName = read<const char *>(tile, 0x20);
+        if (tileName && name == tileName) return tile;
+    }
+    return nullptr;
+}
+
+bool tradeLayoutQA(bool vendor) {
+    Ptr menu = read<Ptr>(vendor ? (void *)0x11d8fa4 : (void *)0x11d93f8);
+    Ptr branch = childNamed(read<Ptr>(menu, 4), "NOGLOW_BRANCH");
+    Ptr bar = childNamed(branch, "TTWVRTrade");
+    if (!bar) return false;
+    float x = layoutTrait(bar, 0xfa1), y = layoutTrait(bar, 0xfa2);
+    float right = x, bottom = y;
+    bool buttons = true;
+    int buttonCount = 0;
+    for (auto name : {"Left", "Order", "Right"}) {
+        Ptr button = childNamed(bar, name), label = childNamed(button, "Label");
+        if (!button || !label) return false;
+        if (layoutTrait(button, 0xfa3) == 0) continue;
+        ++buttonCount;
+        float start = x + layoutTrait(button, 0xfa1);
+        float width = layoutTrait(button, 0xfb1), height = layoutTrait(button, 0xfb0);
+        float inkWidth = layoutTrait(label, 0xfb1), inkHeight = layoutTrait(label, 0xfb0);
+        float inset = layoutTrait(label, 0xfa1);
+        buttons &= start >= right && inset >= 0 && inkWidth > 0 && inset + inkWidth <= width + 1 &&
+                   inkHeight > 0 && inkHeight <= height;
+        right = start + width;
+        bottom = std::max(bottom, y + height);
+    }
+    float header = 100000.f;
+    int painted = 0, hiddenPainted = 0, overlaps = 0;
+    for (int side : {0, 1}) {
+        std::string prefix = std::string(vendor ? "BM_" : "CM_") + (side ? "Container" : "Items");
+        Ptr pane = childNamed(branch, prefix + "Rect");
+        Ptr title = childNamed(pane, prefix + "Title"), arrow = childNamed(pane, prefix + "_LeftFilterArrow");
+        if (!title || !arrow) return false;
+        header = std::min(header, layoutTrait(pane, 0xfa2) +
+                                  std::min(layoutTrait(title, 0xfa2), layoutTrait(arrow, 0xfa2)));
+        std::vector<std::pair<float, float>> rows;
+        Ptr list = menu + (vendor ? 0xa8 : 0x98) + side * 0x30;
+        for (Ptr n = list + 4; n; n = read<Ptr>(n, 4)) {
+            Ptr row = read<Ptr>(n), tile = read<Ptr>(row);
+            if (!tile || layoutTrait(tile, 0xfa3) <= 0) continue;
+            if (row[8]) ++hiddenPainted;
+            float top = layoutTrait(tile, 0xfa2);
+            rows.emplace_back(top, top + layoutTrait(tile, 0xfb0));
+        }
+        std::sort(rows.begin(), rows.end());
+        for (size_t i = 1; i < rows.size(); ++i)
+            if (rows[i].first < rows[i - 1].second - 1.f) ++overlaps;
+        painted += int(rows.size());
+    }
+    char msg[220];
+    std::snprintf(msg, sizeof msg, "QA %s toolbar y=%.1f..%.1f header=%.1f label_fit=%d painted=%d hidden_painted=%d row_overlaps=%d",
+                  vendor ? "vendor" : "chest", y, bottom, header, buttons, painted, hiddenPainted, overlaps);
+    log(msg);
+    return y >= 0 && bottom + 2 <= header && buttons && buttonCount == 3 && painted > 0 && !hiddenPainted && !overlaps;
+}
+
 bool storageTradeQA(int event) {
+    static bool geometryOK = true;
     static DWORD due = GetTickCount() + 10000;
     static int phase{};
     static Ptr chest{}, recipe{}, sample{}, resultItem{};
@@ -132,6 +195,7 @@ bool storageTradeQA(int event) {
             fail("QA FAIL native chest category rows");
             return true;
         }
+        geometryOK &= tradeLayoutQA(false);
         log("QA both chest panes show Stimpaks and hide water");
         run("CloseActiveMenu");
         phase = 5;
@@ -215,9 +279,24 @@ bool storageTradeQA(int event) {
             fail("QA FAIL vendor click");
         else {
             log("QA vendor order clicked");
-            run("CloseActiveMenu");
-            ++phase;
+            Ptr trade = read<Ptr>((void *)0x11d8fa4);
+            *reinterpret_cast<unsigned *>(trade + 0x9c) = 4;
+            *reinterpret_cast<unsigned *>(trade + 0xa0) = 4;
+            choices.misc = 2;
+            choices.order = sorting::Recent;
+            refreshTrade(true);
+            phase = 90;
         }
+    }
+    if (phase == 90 && event == 1053) {
+        phase = 91;
+        return true;
+    }
+    if (phase == 91 && event == 1053) {
+        geometryOK &= tradeLayoutQA(true);
+        run("CloseActiveMenu");
+        phase = 10;
+        return true;
     }
     if (phase == 10 && !event) {
         run("Console \"coc MegatonMoriartysSaloon\"");
@@ -242,6 +321,8 @@ bool storageTradeQA(int event) {
             reinterpret_cast<void(__thiscall *)(Ptr, int)>(0x4459e0)(entry, 1);
         if (shown != count(pc, sample))
             fail("QA FAIL public workbench borrowed from storage");
+        else if (!geometryOK)
+            fail("QA FAIL trade menu geometry");
         else {
             log("QA PASS home storage, public exclusion and both trade menus");
             phase = 99;
