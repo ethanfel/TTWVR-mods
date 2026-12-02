@@ -1,4 +1,12 @@
 begin Function {int menuID, int tileID, string_var tileName}
+ if tileID >= 29583 && tileID <= 29585
+  if menuID == 1008
+   SetUIFloat "ContainerMenu/NOGLOW_BRANCH/TTWVRTrade/_action" (tileID - 29582)
+  elseif menuID == 1053
+   SetUIFloat "BarterMenu/NOGLOW_BRANCH/TTWVRTrade/_action" (tileID - 29582)
+  endif
+  return
+ endif
  if GetActiveMenuMode != 1002
   return
  endif

@@ -30,7 +30,16 @@ bool installMenus();
 void drawLegend(unsigned *, int, int, const float *, float, int, sorting::Choices);
 #ifdef SORTING_GAME_TEST
 bool checkWrist(Ptr);
+void describeStorage(Ptr, Ptr);
 #endif
 void refreshPause();
+int tradeTab(bool vendor, int side);
+extern bool tradeEnabled;
+void refreshTrade(bool vendor);
+bool usableStorage(Ptr);
+void configureStorage(int range, int fo3Index, int owbIndex);
+void resetStorage();
+Ptr __fastcall recipeInventory(Ptr, void *, Ptr, int);
+void storageConfirm();
 void clearGrip();
 } // namespace pip

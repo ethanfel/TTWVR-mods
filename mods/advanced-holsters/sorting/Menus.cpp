@@ -131,6 +131,63 @@ void __cdecl draw(Ptr model, unsigned *pixels, int width, int height, const floa
         drawLegend(pixels, width, height, tint, opacity, tab, settings);
 }
 
+struct TradeMenu {
+    unsigned singleton, leftFilter, leftList;
+    uintptr_t compare;
+};
+constexpr TradeMenu container{0x11d93f8, 0x8c, 0x98, 0x75d130};
+constexpr TradeMenu barter{0x11d8fa4, 0x9c, 0xa8, 0x72f070};
+thread_local Predicate nativeTradeFilter{};
+thread_local int filteringTab = -1;
+bool __cdecl hideTradeRow(Ptr entry) {
+    if (nativeTradeFilter(entry))
+        return true;
+    std::lock_guard guard(stateLock);
+    return active && !keep(read<Ptr>(entry, 8), filteringTab);
+}
+template<const TradeMenu &T, int Side>
+void __fastcall filterTrade(Ptr list, void *, Predicate original) {
+    Ptr menu = read<Ptr>(reinterpret_cast<void *>(T.singleton));
+    int tab = menu ? read<int>(menu, T.leftFilter + Side * 4) - 1 : -1;
+    auto apply = reinterpret_cast<void(__thiscall *)(Ptr, Predicate)>(0x730bb0);
+    if (!original || (tab != sorting::Aid && tab != sorting::Misc)) {
+        apply(list, original);
+        return;
+    }
+    // Some UI mods supply their own predicate for a particular pane or refresh.
+    auto previous = nativeTradeFilter;
+    int previousTab = filteringTab;
+    nativeTradeFilter = original;
+    filteringTab = tab;
+    apply(list, hideTradeRow);
+    nativeTradeFilter = previous;
+    filteringTab = previousTab;
+}
+template<const TradeMenu &T, int Side>
+int __cdecl compareTrade(Ptr left, Ptr right) {
+    auto original = reinterpret_cast<Compare>(T.compare);
+    Ptr a = read<Ptr>(left, 4), b = read<Ptr>(right, 4);
+    if (!a || !b)
+        return original(left, right);
+    if constexpr (&T == &barter) {
+        // Preserve the native grouping for items already offered in the transaction.
+        auto flag = read<unsigned>((void *)0x11d8fb4);
+        auto trait = reinterpret_cast<bool(__thiscall *)(Ptr, unsigned)>(0xa01230);
+        if (trait(read<Ptr>(left), flag) != trait(read<Ptr>(right), flag))
+            return original(left, right);
+    }
+    {
+        std::lock_guard guard(stateLock);
+        if (active && choices.order && !(Side == 1 && choices.order == sorting::Recent)) {
+            double x = score(read<Ptr>(a, 8), read<int>(a, 4));
+            double y = score(read<Ptr>(b, 8), read<int>(b, 4));
+            if (x != y)
+                return x > y ? -1 : 1;
+        }
+    }
+    return original(left, right);
+}
+
 struct Patch {
     Ptr site;
     unsigned char op;
@@ -212,6 +269,17 @@ void refreshPause() {
     // Run the game's item hover/leave path to update details and the action target.
     reinterpret_cast<void(__thiscall *)(Ptr, int, Ptr)>(0x780ff0)(menu, selected ? 29 : 30, selected);
 }
+int tradeTab(bool vendor, int side) {
+    const auto &t = vendor ? barter : container;
+    Ptr menu = read<Ptr>(reinterpret_cast<void *>(t.singleton));
+    return menu ? read<int>(menu, t.leftFilter + side * 4) - 1 : -1;
+}
+void refreshTrade(bool vendor) {
+    if (vendor)
+        reinterpret_cast<void(__cdecl *)(int)>(0x730690)(1);
+    else if (Ptr menu = read<Ptr>(reinterpret_cast<void *>(container.singleton)))
+        reinterpret_cast<void(__thiscall *)(Ptr, Ptr)>(0x75c280)(menu, nullptr);
+}
 void clearGrip() { gripTime = 0; }
 bool installMenus() {
     const auto *nt = reinterpret_cast<const IMAGE_NT_HEADERS32 *>(host + read<unsigned>(host, 0x3c));
@@ -232,6 +300,28 @@ bool installMenus() {
         sites.push_back({reinterpret_cast<Ptr>(addr), 0x68, 0x7824e0, uintptr_t(compare)});
     if (!install(sites))
         return false;
+    sites.clear();
+    // Wrap the list operation so the native predicate (including JIP's vendor
+    // eligibility) runs first on both initial population and category changes.
+    for (auto addr : {0x75c138, 0x75c9ec})
+        sites.push_back({Ptr(addr), 0xe8, 0x730bb0, uintptr_t(filterTrade<container, 0>)});
+    for (auto addr : {0x75c1e6, 0x75ca41})
+        sites.push_back({Ptr(addr), 0xe8, 0x730bb0, uintptr_t(filterTrade<container, 1>)});
+    for (auto addr : {0x72da2a, 0x72e1cc})
+        sites.push_back({Ptr(addr), 0xe8, 0x730bb0, uintptr_t(filterTrade<barter, 0>)});
+    for (auto addr : {0x72dad8, 0x72e215})
+        sites.push_back({Ptr(addr), 0xe8, 0x730bb0, uintptr_t(filterTrade<barter, 1>)});
+    sites.push_back({Ptr(0x75c9f1), 0x68, container.compare, uintptr_t(compareTrade<container, 0>)});
+    sites.push_back({Ptr(0x75ca46), 0x68, container.compare, uintptr_t(compareTrade<container, 1>)});
+    sites.push_back({Ptr(0x72e1d1), 0x68, barter.compare, uintptr_t(compareTrade<barter, 0>)});
+    sites.push_back({Ptr(0x72e21a), 0x68, barter.compare, uintptr_t(compareTrade<barter, 1>)});
+    tradeEnabled = install(sites);
+    if (!tradeEnabled)
+        log("trade sorting inactive: unsupported trade menu layout");
+    if (!install({{Ptr(0x727a66), 0xe8, 0x576260, uintptr_t(recipeInventory)},
+                  {Ptr(0x727f7d), 0xe8, 0x576260, uintptr_t(recipeInventory)},
+                  {Ptr(0x728534), 0xe8, 0x5a8080, uintptr_t(storageConfirm)}}))
+        log("home storage inactive: unsupported recipe menu layout");
     bool xr = attachPoll<0>(layout->xrTable), vr = attachPoll<1>(layout->vrTable);
     if (!xr || !vr)
         log("WristBoy grip input unavailable on one or both backends");

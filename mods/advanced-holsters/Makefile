@@ -31,8 +31,8 @@ flare-bridge: $(BRIDGE)
 	cd build/flare-bridge && zip -q -FS ../TTWVR-Advanced-Holsters-Field-Lights-r12.zip meta.ini NVSE/Plugins/TTWVRFieldLights.dll
 .PHONY: flare-bridge
 
-SORTZIP = build/TTWVR-Advanced-Sorting-1.2.0-r1.zip
-SORTSRC = sorting/Plugin.cpp sorting/Menus.cpp sorting/Legend.cpp
+SORTZIP = build/TTWVR-Advanced-Sorting-1.2.0-r2.zip
+SORTSRC = sorting/Plugin.cpp sorting/Menus.cpp sorting/Legend.cpp sorting/HomeStorage.cpp
 SORTHEAD = sorting/Sorting.h sorting/Runtime.h ../../shared/ControllerPoll.h
 SORTDLL = build/sorting/NVSE/Plugins/TTWVRAdvancedSorting.dll
 $(SORTDLL): $(SORTSRC) $(SORTHEAD)
@@ -43,7 +43,7 @@ sorting-test: $(SORTDLL)
 	./build/test-sorting
 sorting-package: sorting-test
 	python3 sorting/package.py $(SORTDLL) $(SORTZIP)
-build/sorting-lab.dll: $(SORTSRC) $(SORTHEAD) sorting/tests/Game.inc sorting/tests/Rows.inc
+build/sorting-lab.dll: $(SORTSRC) $(SORTHEAD) sorting/tests/Game.inc sorting/tests/Rows.inc sorting/tests/StorageTrade.inc
 	mkdir -p build
 	$(CXX32) $(FLAGS) -DSORTING_GAME_TEST -static -shared -s $(SORTSRC) -lgdi32 -o $@
 .PHONY: sorting-test sorting-package

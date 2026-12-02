@@ -30,7 +30,7 @@ With **Physical Lockpicking**, the bobby-pin kit reserves its holster for the pi
 
 ## Pip-Boy inventory sorting
 
-[Advanced Sorting](sorting/README.md) is a separate MO2 download for WristBoy and PauseBoy.
+[Advanced Sorting](sorting/README.md) is a separate MO2 download for Pip-Boy and trade sorting, and for crafting from nearby home storage.
 
 ## Build
 

@@ -1,0 +1,37 @@
+begin Function {int menuID, int leftTab, int rightTab, int stateID, string_var leftGroup, string_var rightGroup, string_var ordering}
+ int action
+ if menuID == 1008
+  if IsComponentLoaded "ContainerMenu/NOGLOW_BRANCH/TTWVRTrade" == 0
+   InjectUIXML "ContainerMenu/NOGLOW_BRANCH" "Data/Menus/Prefabs/TTWVRSort/Trade.xml"
+  endif
+  if (GetUIFloat "ContainerMenu/NOGLOW_BRANCH/TTWVRTrade/_state") != stateID
+   SetUIFloat "ContainerMenu/NOGLOW_BRANCH/TTWVRTrade/_state" stateID
+   SetUIFloat "ContainerMenu/NOGLOW_BRANCH/TTWVRTrade/Left/visible" (leftTab == 2 || leftTab == 3)
+   SetUIFloat "ContainerMenu/NOGLOW_BRANCH/TTWVRTrade/Right/visible" (rightTab == 2 || rightTab == 3)
+   SetUIStringAlt "ContainerMenu/NOGLOW_BRANCH/TTWVRTrade/Left/Label/string" "Show: %z" leftGroup
+   SetUIStringAlt "ContainerMenu/NOGLOW_BRANCH/TTWVRTrade/Right/Label/string" "Show: %z" rightGroup
+   SetUIStringAlt "ContainerMenu/NOGLOW_BRANCH/TTWVRTrade/Order/Label/string" "Order: %z" ordering
+  endif
+  let action := GetUIFloat "ContainerMenu/NOGLOW_BRANCH/TTWVRTrade/_action"
+  if action
+   SetUIFloat "ContainerMenu/NOGLOW_BRANCH/TTWVRTrade/_action" 0
+  endif
+ else
+  if IsComponentLoaded "BarterMenu/NOGLOW_BRANCH/TTWVRTrade" == 0
+   InjectUIXML "BarterMenu/NOGLOW_BRANCH" "Data/Menus/Prefabs/TTWVRSort/Trade.xml"
+  endif
+  if (GetUIFloat "BarterMenu/NOGLOW_BRANCH/TTWVRTrade/_state") != stateID
+   SetUIFloat "BarterMenu/NOGLOW_BRANCH/TTWVRTrade/_state" stateID
+   SetUIFloat "BarterMenu/NOGLOW_BRANCH/TTWVRTrade/Left/visible" (leftTab == 2 || leftTab == 3)
+   SetUIFloat "BarterMenu/NOGLOW_BRANCH/TTWVRTrade/Right/visible" (rightTab == 2 || rightTab == 3)
+   SetUIStringAlt "BarterMenu/NOGLOW_BRANCH/TTWVRTrade/Left/Label/string" "Show: %z" leftGroup
+   SetUIStringAlt "BarterMenu/NOGLOW_BRANCH/TTWVRTrade/Right/Label/string" "Show: %z" rightGroup
+   SetUIStringAlt "BarterMenu/NOGLOW_BRANCH/TTWVRTrade/Order/Label/string" "Order: %z" ordering
+  endif
+  let action := GetUIFloat "BarterMenu/NOGLOW_BRANCH/TTWVRTrade/_action"
+  if action
+   SetUIFloat "BarterMenu/NOGLOW_BRANCH/TTWVRTrade/_action" 0
+  endif
+ endif
+ SetFunctionValue action
+end

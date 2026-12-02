@@ -14,7 +14,7 @@ sorting::Catalog catalog;
 sorting::Choices choices;
 std::mutex stateLock;
 std::unordered_map<unsigned, unsigned> recency;
-bool active{};
+bool active{}, tradeEnabled{};
 namespace {
 struct NVSE {
     unsigned version, runtime, editorVersion, editor;
@@ -47,7 +47,7 @@ struct Scripts {
 };
 static_assert(sizeof(Result) == 16);
 Scripts *scripts{};
-void *init{}, *poll{}, *display{}, *getStamp{}, *setStamp{};
+void *init{}, *poll{}, *display{}, *tradeUI{}, *checkChest{}, *getStamp{}, *setStamp{};
 bool inGame{}, attempted{}, installed{}, baseline{}, exactEvents{};
 unsigned sequence{};
 std::unordered_map<unsigned, int> counts;
@@ -153,6 +153,7 @@ bool initialize() {
     init = fileScript("Init");
     poll = fileScript("Poll");
     display = fileScript("Display");
+    tradeUI = fileScript("Trade");
     getStamp = scripts->compile("ref item\nbegin Function {item}\n SetFunctionValue (AuxVarGetFlt "
                                 "\"_TTWVRSortArrival\" 0 item)\nend");
     setStamp = scripts->compile("ref item\nint serial\nbegin Function {item, serial}\n SetFunctionValue "
@@ -162,12 +163,25 @@ bool initialize() {
     choices.order = std::clamp(int(GetPrivateProfileIntA("Inventory", "Order", 0, ini)), 0, 3);
     choices.aid = std::clamp(int(GetPrivateProfileIntA("Inventory", "Aid", 0, ini)), 0, 4);
     choices.misc = std::clamp(int(GetPrivateProfileIntA("Inventory", "Misc", 0, ini)), 0, 3);
+    checkChest = scripts->compile("ref box\nbegin Function {box}\n if box.GetLocked || box.GetDisabled\n  return\n endif\n SetFunctionValue 1\nend");
+    auto index = [](const char *master) {
+        auto body = std::string("begin Function {}\n SetFunctionValue (GetModIndex \"") + master + "\")\nend";
+        auto script = scripts->compile(body.c_str());
+        Result value{};
+        return script && scripts->call(script, nullptr, nullptr, &value, 0) && value.type == 1
+                   ? int(value.number) : -1;
+    };
+    if (checkChest)
+        configureStorage(int(GetPrivateProfileIntA("Crafting", "StorageRadius", 384, ini)),
+                         index("Fallout3.esm"), index("OldWorldBlues.esm"));
+    else log("home storage inactive: container access check unavailable");
     indexForms();
     return true;
 }
 void reset() {
     std::lock_guard guard(stateLock);
     active = false;
+    resetStorage();
     baseline = false;
     sequence = 0;
     counts.clear();
@@ -177,6 +191,7 @@ void reset() {
 }
 #ifdef SORTING_GAME_TEST
 #include "tests/Game.inc"
+#include "tests/StorageTrade.inc"
 #endif
 void message(Message *m) {
     if (!m)
@@ -200,7 +215,7 @@ void message(Message *m) {
     if (!attempted) {
         attempted = true;
         installed = initialize();
-        log(installed ? "ready 1.2.0-r1" : "inactive: unsupported menu layout or missing scripts");
+        log(installed ? "ready 1.2.0-r2" : "inactive: unsupported menu layout or missing scripts");
     }
     if (!installed)
         return;
@@ -218,10 +233,29 @@ void message(Message *m) {
         std::lock_guard guard(stateLock);
         active = true;
     }
+    if (!read<Ptr>((void *)0x11d8e90)) resetStorage();
     int event = call(poll);
 #ifdef SORTING_GAME_TEST
-    qa(event);
+    if (GetFileAttributesA("Data\\SortingTradeQA.flag") != INVALID_FILE_ATTRIBUTES)
+        storageTradeQA(event);
+    else qa(event);
 #endif
+    if (event == 1008 || event == 1053) {
+        lastLabels = -1;
+        if (!tradeEnabled || !tradeUI) return;
+        bool vendor = event == 1053;
+        int left = tradeTab(vendor, 0), right = tradeTab(vendor, 1);
+        sorting::Choices c;
+        { std::lock_guard guard(stateLock); c = choices; }
+        int label = (((left + 1) * 8 + right + 1) * 5 + c.aid) * 16 + c.misc * 4 + c.order;
+        int action = call(tradeUI, event, left, right, label, sorting::filterName(left, c.filter(left)),
+                          sorting::filterName(right, c.filter(right)), sorting::orderName(c.order));
+        if (action >= 1 && action <= 3) {
+            change(action == 2 ? right : left, action == 3);
+            refreshTrade(vendor);
+        }
+        return;
+    }
     if (!event) {
         lastLabels = -1;
         return;
@@ -247,6 +281,7 @@ void message(Message *m) {
     }
 }
 } // namespace
+bool usableStorage(Ptr ref) { return call(checkChest, ref) == 1; }
 void log(const char *message) {
     if (auto f = std::fopen("TTWVRAdvancedSorting.log", "a")) {
         std::fprintf(f, "%lu %s\n", GetTickCount(), message);
@@ -319,7 +354,7 @@ double score(Ptr form, int count) {
 extern "C" __declspec(dllexport) bool NVSEPlugin_Query(const NVSE *n, Info *info) {
     if (!n || !info)
         return false;
-    *info = {1, "TTWVR Advanced Sorting", 1020001};
+    *info = {1, "TTWVR Advanced Sorting", 1020002};
     return !n->editor && n->runtime == 0x040020d0;
 }
 extern "C" __declspec(dllexport) bool NVSEPlugin_Load(const NVSE *n) {

@@ -1,0 +1,251 @@
+// Isolated in-game fixture. No test code or spawned references ship in the release.
+bool storageTradeQA(int event) {
+    static DWORD due = GetTickCount() + 10000;
+    static int phase{};
+    static Ptr chest{}, recipe{}, sample{}, resultItem{};
+    static int cost{}, resultCount{}, carried{}, initialOutput{};
+    if (LONG(GetTickCount() - due) < 0 || phase == 99)
+        return true;
+    due = GetTickCount() + 600;
+    auto run = [](const char *body) {
+        auto script = scripts->compile((std::string("begin Function {}\n") + body + "\nend").c_str());
+        return call(script);
+    };
+    auto fail = [&](const char *why) {
+        log(why);
+        phase = 99;
+    };
+    auto lookup = [](unsigned id) -> Ptr {
+        Ptr map = read<Ptr>((void *)0x11c54c0);
+        unsigned size = read<unsigned>(map, 4);
+        for (Ptr n = read<Ptr>(read<Ptr>(map, 8), 4 * (id % size)); n; n = read<Ptr>(n))
+            if (read<unsigned>(n, 4) == id)
+                return read<Ptr>(n, 8);
+        return nullptr;
+    };
+    auto count = [](Ptr ref, Ptr item) {
+        return reinterpret_cast<int(__thiscall *)(Ptr, Ptr)>(0x575610)(ref, item);
+    };
+    auto add = [](Ptr ref, Ptr item, int n) {
+        read<void(__thiscall *)(Ptr, Ptr, Ptr, int)>(read<Ptr>(ref), 0x190)(ref, item, nullptr, n);
+    };
+    auto pc = player();
+    Ptr menu = read<Ptr>((void *)0x11d8e90);
+    if (phase == 0) {
+        run("Console \"coc MegatonPlayerHouse\"");
+        ++phase;
+        due += 1200;
+        return true;
+    }
+    if (phase == 1) {
+        if (read<unsigned>(read<Ptr>(pc, 0x40), 12) != 0x151e3)
+            return true;
+        grant("151E4", 1);
+        run("player.SetAV Repair 100");
+        auto spawn = scripts->compile("ref box\nbegin Function {}\n let box := player.PlaceAtMe "
+                                      "MetalBox01Empty 1\n SetFunctionValue box\nend");
+        Result ref{};
+        if (!spawn || !scripts->call(spawn, nullptr, nullptr, &ref, 0) || ref.type != 2) {
+            fail("QA FAIL spawn storage");
+            return true;
+        }
+        chest = read<Ptr>(&ref);
+        recipe = lookup(0x140a67);
+        Ptr out = read<Ptr>(recipe, 0x44);
+        resultItem = read<Ptr>(out, 4);
+        resultCount = read<int>(out);
+        for (Ptr n = recipe + 0x3c; n; n = read<Ptr>(n, 4)) {
+            Ptr input = read<Ptr>(n), item = read<Ptr>(input, 4);
+            if (!item)
+                continue;
+            int quantity = read<int>(input);
+            add(chest, item, quantity * 3);
+            if (!sample && count(pc, item) < quantity) {
+                sample = item;
+                cost = quantity;
+            }
+            if (item != sample)
+                add(pc, item, quantity * 2);
+        }
+        if (!sample || !resultItem) {
+            fail("QA FAIL recipe fixture requires missing component");
+            return true;
+        }
+        for (auto refobj : {pc, chest}) {
+            add(refobj, lookup(0x15169), 1);
+            add(refobj, lookup(0x151a3), 1);
+        }
+        add(pc, sample, 1);
+        carried = count(pc, sample);
+        initialOutput = count(pc, resultItem);
+        log("QA fixture home and recipe ready");
+        ++phase;
+        return true;
+    }
+    if (phase == 2) {
+        auto open = scripts->compile("ref box\nbegin Function {box}\n box.Activate player\nend");
+        call(open, chest);
+        ++phase;
+        return true;
+    }
+    if (phase == 3 && event == 1008) {
+        if (!run("SetFunctionValue (IsComponentLoaded \"ContainerMenu/NOGLOW_BRANCH/TTWVRTrade/Order\")"))
+            return true;
+        run("ClickMenuButton \"ContainerMenu/NOGLOW_BRANCH/TTWVRTrade/Order\" 1");
+        ++phase;
+        return true;
+    }
+    if (phase == 4) {
+        if (choices.order != 1) {
+            fail("QA FAIL container click");
+            return true;
+        }
+        log("QA container order clicked");
+        Ptr trade = read<Ptr>((void *)0x11d93f8);
+        *reinterpret_cast<unsigned *>(trade + 0x8c) = 3;
+        *reinterpret_cast<unsigned *>(trade + 0x90) = 3;
+        refreshTrade(false);
+        phase = 40;
+        return true;
+    }
+    if (phase == 40) {
+        run("ClickMenuButton \"ContainerMenu/NOGLOW_BRANCH/TTWVRTrade/Right\" 1");
+        phase = 41;
+        return true;
+    }
+    if (phase == 41) {
+        Ptr trade = read<Ptr>((void *)0x11d93f8);
+        bool ok = choices.aid == 1;
+        for (int offset : {0x98, 0xc8}) {
+            bool medicine = false, waterHidden = false;
+            for (Ptr n = trade + offset + 4; n; n = read<Ptr>(n, 4)) {
+                Ptr row = read<Ptr>(n), entry = read<Ptr>(row, 4);
+                unsigned id = read<unsigned>(read<Ptr>(entry, 8), 12);
+                if (id == 0x15169)
+                    medicine |= !row[8];
+                if (id == 0x151a3)
+                    waterHidden |= bool(row[8]);
+            }
+            ok &= medicine && waterHidden;
+        }
+        if (!ok) {
+            fail("QA FAIL native chest category rows");
+            return true;
+        }
+        log("QA both chest panes show Stimpaks and hide water");
+        run("CloseActiveMenu");
+        phase = 5;
+        return true;
+    }
+    if (phase == 5) {
+        run("player.ShowRecipeMenu WorkbenchRecipes");
+        ++phase;
+        return true;
+    }
+    if (phase == 6 && menu) {
+        Ptr native = recipeInventory(pc, nullptr, sample, 0);
+        int shown = read<int>(native, 4);
+        describeStorage(chest, sample);
+        if (native)
+            reinterpret_cast<void(__thiscall *)(Ptr, int)>(0x4459e0)(native, 1);
+        char msg[170];
+        std::snprintf(msg, sizeof msg,
+                      "QA home preview=%d player=%d chest=%d category=%x sourcePlayer=%d render=%d usable=%d",
+                      shown, carried, count(chest, sample), read<unsigned>(read<Ptr>(menu, 0x64), 12),
+                      read<Ptr>(menu, 0x60) == pc, read<Ptr>(read<Ptr>(chest, 0x64), 0x14) != nullptr,
+                      usableStorage(chest));
+        log(msg);
+        if (shown != carried + cost * 3 || count(pc, sample) != carried) {
+            fail("QA FAIL home preview");
+            return true;
+        }
+        Ptr list = menu + 0x6c, tile{};
+        for (Ptr n = list + 4; n; n = read<Ptr>(n, 4)) {
+            Ptr row = read<Ptr>(n);
+            if (read<Ptr>(row, 4) == recipe)
+                tile = read<Ptr>(row);
+        }
+        if (!tile) {
+            fail("QA FAIL cannot find recipe tile");
+            return true;
+        }
+        read<bool(__thiscall *)(Ptr, Ptr)>(read<Ptr>(list))(list, tile);
+        *reinterpret_cast<Ptr *>(menu + 0x9c) = list;
+        *reinterpret_cast<Ptr *>(0x11d8e94) = recipe;
+        auto quantity = reinterpret_cast<void(__cdecl *)(int)>(0x7284f0);
+        quantity(0);
+        if (count(chest, sample) != cost * 3 || count(pc, resultItem) != initialOutput) {
+            fail("QA FAIL cancelled craft");
+            return true;
+        }
+        auto lock = scripts->compile("ref box\nbegin Function {box}\n box.Lock 25\nend");
+        call(lock, chest);
+        quantity(2);
+        if (count(chest, sample) != cost * 3 || count(pc, resultItem) != initialOutput) {
+            fail("QA FAIL locked chest consumed or free output");
+            return true;
+        }
+        auto unlock = scripts->compile("ref box\nbegin Function {box}\n box.Unlock\nend");
+        call(unlock, chest);
+        quantity(2);
+        if (count(chest, sample) != cost + carried || count(pc, sample) != 0 ||
+            count(pc, resultItem) != initialOutput + resultCount * 2) {
+            fail("QA FAIL confirmed recipe quantities");
+            return true;
+        }
+        log("QA home preview, cancel, locked chest and two-batch craft passed");
+        run("CloseActiveMenu");
+        ++phase;
+        return true;
+    }
+    if (phase == 7) {
+        run("CliffBriscoeREF.ShowBarterMenu 0");
+        ++phase;
+        return true;
+    }
+    if (phase == 8 && event == 1053) {
+        if (!run("SetFunctionValue (IsComponentLoaded \"BarterMenu/NOGLOW_BRANCH/TTWVRTrade/Order\")"))
+            return true;
+        run("ClickMenuButton \"BarterMenu/NOGLOW_BRANCH/TTWVRTrade/Order\" 1");
+        ++phase;
+        return true;
+    }
+    if (phase == 9) {
+        if (choices.order != 2)
+            fail("QA FAIL vendor click");
+        else {
+            log("QA vendor order clicked");
+            run("CloseActiveMenu");
+            ++phase;
+        }
+    }
+    if (phase == 10 && !event) {
+        run("Console \"coc MegatonMoriartysSaloon\"");
+        ++phase;
+        due += 1500;
+    } else if (phase == 11 && (read<unsigned>(read<Ptr>(pc, 0x40), 12) & 0xffffff) == 0x3a35) {
+        auto setup = scripts->compile(
+            "ref box\nref part\nbegin Function {part}\n let box := player.PlaceAtMe MetalBox01Empty 1\n "
+            "box.AddItem part 10 1\n SetFunctionValue (box.GetItemCount part)\nend");
+        if (call(setup, sample) != 10) {
+            fail("QA FAIL public chest setup");
+            return true;
+        }
+        ++phase;
+    } else if (phase == 12) {
+        run("player.ShowRecipeMenu WorkbenchRecipes");
+        ++phase;
+    } else if (phase == 13 && menu) {
+        Ptr entry = recipeInventory(pc, nullptr, sample, 0);
+        int shown = read<int>(entry, 4);
+        if (entry)
+            reinterpret_cast<void(__thiscall *)(Ptr, int)>(0x4459e0)(entry, 1);
+        if (shown != count(pc, sample))
+            fail("QA FAIL public workbench borrowed from storage");
+        else {
+            log("QA PASS home storage, public exclusion and both trade menus");
+            phase = 99;
+        }
+    }
+    return true;
+}

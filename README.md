@@ -9,7 +9,7 @@ All listed add-ons support **TTWVR 1.2**.
 | Guide | What it does | Download |
 | --- | --- | --- |
 | [Advanced Holsters](mods/advanced-holsters/README.md) | Two favorites per body holster. | [Mod ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Advanced-Holsters.zip) |
-| [Advanced Sorting](mods/advanced-holsters/sorting/README.md) | Sort and filter the inventory in WristBoy and PauseBoy. | [Mod ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Advanced-Sorting.zip) |
+| [Advanced Sorting](mods/advanced-holsters/sorting/README.md) | Sort inventory, vendor and chest lists. Craft from nearby storage at home. | [Mod ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Advanced-Sorting.zip) |
 | [Alcohol](mods/alcohol/README.md) | Drinking affects vision, balance, and aim. | [Mod ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Alcohol.zip) |
 | [Bear Traps](mods/clutter-distractions/docs/bear-traps.md) | Carry, set, disarm, and repair traps by hand. | [Mod ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVRBearTraps.zip) |
 | [Clutter Audio](mods/clutter-distractions/docs/clutter-audio.md) | Distract nearby enemies with the sound of thrown or struck objects. | [Mod ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVRClutterAudio.zip) |

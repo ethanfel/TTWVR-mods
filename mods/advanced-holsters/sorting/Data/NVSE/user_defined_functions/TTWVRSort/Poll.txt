@@ -1,5 +1,11 @@
 begin Function {}
- if GetActiveMenuMode != 1002
+ int menuID
+ let menuID := GetActiveMenuMode
+ if menuID == 1008 || menuID == 1053
+  SetFunctionValue menuID
+  return
+ endif
+ if menuID != 1002
   return
  endif
  if IsComponentLoaded "InventoryMenu/GLOW_BRANCH/TTWVRSort" == 0
