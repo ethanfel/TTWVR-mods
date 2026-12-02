@@ -207,12 +207,19 @@ void processFrame(bool ok,Frame* f,bool timed) {
                 return grip.valid && grip.tracked ? grip.xyz[1] : NAN;
             };
             const auto gesture=jump.sample(t,height,gripY(0),gripY(1));
-            if (gesture!=walk::PhysicalJump::Gesture::None) {
-                jumpUntil=now+150;
-                log("physical_jump gesture=%s",gesture==walk::PhysicalJump::Gesture::Hands ? "hands" : "head");
+            const bool detected=gesture!=walk::PhysicalJump::Gesture::None;
+            if (detected) jumpUntil=now+150;
+            if (detected || jump.traceCandidate) {
+                // Capture world Z through the jump even when starting from rest.
+                if (traceUntil.load()<now+900) traceUntil=now+900;
+                const char* event=gesture==walk::PhysicalJump::Gesture::Hands ? "gesture=hands" :
+                                  detected ? "gesture=head" : "candidate=rise";
+                const auto& e=jump.evidence;
+                log("physical_jump %s rise_ms=%.0f rise_m=%.3f above_crest_m=%.3f speed_mps=%.2f hand_lift_m=%.3f,%.3f",
+                    event,e.riseTime*1000.,e.rise,e.aboveCrest,e.speed,e.leftLift,e.rightLift);
             }
         } else {
-            jump={};
+            jump.reset();
             jumpUntil=0;
         }
     }
@@ -374,7 +381,7 @@ void __cdecl message(Message* m) {
         if (toggleSprint && sprintOwnership.owned && host[layout->sprint->active]) toggleSprint();
         nativeSprint::configure();
         trip.interrupt();worldWindow={};sprintOwnership={};
-        AcquireSRWLockExclusive(&inputLock); axis={}; headGait={}; combined={}; original={}; sprintUntil=0; jumpUntil=0; jump={}; pollWindow={}; ReleaseSRWLockExclusive(&inputLock);
+        AcquireSRWLockExclusive(&inputLock); axis={}; headGait={}; combined={}; original={}; sprintUntil=0; jumpUntil=0; jump.reset(); pollWindow={}; ReleaseSRWLockExclusive(&inputLock);
         return;
     case 20: break;
     default: return;
@@ -394,7 +401,7 @@ void __cdecl message(Message* m) {
         const bool changed=selected!=walkingMode;
         if (changed) {
             walkingMode=selected; axis={}; headGait={}; combined={}; original={};
-            sprintUntil=0; jumpUntil=0; jump={}; pollWindow={}; worldWindow={};
+            sprintUntil=0; jumpUntil=0; jump.reset(); pollWindow={}; worldWindow={};
             if (selected==walk::Mode::Original) originalOptions=walk::readOriginalOptions(walk::gameIni);
         }
         ReleaseSRWLockExclusive(&inputLock);

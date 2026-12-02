@@ -65,6 +65,28 @@ static void checkPhysicalJump() {
     }
 }
 
+// A gradual dip during a forward march can be followed by a short, fast takeoff.
+// Hold the grips still so that the head path must recognize it on its own.
+static void checkMovingJump() {
+    using Gesture=walk::PhysicalJump::Gesture;
+    for (int hz : {30,72,90,120}) {
+        walk::PhysicalJump detector;
+        int events=0;
+        for (int i=0;i<4*hz;++i) {
+            double t=double(i)/hz;
+            double height=1.60;
+            if (t<1.5) height+=.025*std::sin(t*4.*3.141592653589793);
+            else if (t<2.30) height-=.085*(t-1.5)/.80;
+            else if (t<2.49) height+=-.085+.24*(t-2.30)/.19;
+            else if (t<2.69) height+=.155*(2.69-t)/.20;
+            if (detector.sample(t,height,1.20,1.30)==Gesture::None) continue;
+            assert(t>2.30 && t<=2.46);
+            ++events;
+        }
+        assert(events==1);
+    }
+}
+
 static void checkOriginalWalking() {
     walk::OriginalOptions o;
     o.strideSmoothing=0.; // Reference response used before between-step smoothing.
@@ -186,6 +208,7 @@ static void checkStrideSmoothing() {
 
 int main() {
     checkPhysicalJump();
+    checkMovingJump();
     checkOriginalWalking();
     checkSprintRamp();
     checkStrideSmoothing();

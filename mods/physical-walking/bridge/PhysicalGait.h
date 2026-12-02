@@ -16,7 +16,7 @@ inline double neckHeight(float y, const float* q) {
 }
 
 struct PhysicalGait {
-    static constexpr unsigned build=28;
+    static constexpr unsigned build=29;
     double previous=-1, raw=0, filtered=0, extremum=0, extremeTime=0;
     double lastEdge=-1, motionAt=-1, fineMotionAt=-1, level=0, rate=0, range=0, quiet=0;
     int direction=0, halves=0;
