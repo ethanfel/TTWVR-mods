@@ -11,13 +11,13 @@ Both gestures work on any WristBoy page during gameplay. You can use both effect
 
 ## Install
 
-Requires Tale of Two Wastelands, **TTWVR 1.1.9** (also supports 1.1.7 and 1.1.8), xNVSE and JIP LN NVSE.
+Requires Tale of Two Wastelands, **TTWVR 1.2** (also supports 1.1.7–1.1.9), xNVSE and JIP LN NVSE.
 
 1. [Download the addon ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Night-Vision-Gesture.zip).
 2. Install and enable the ZIP in your VR mod profile, or copy its `NVSE` folder into `Fallout New Vegas/Data`.
 3. Restart the game and load your save.
 
-For TTWVR 1.1.9, use the r2 ZIP with Frame Gen on or off.
+The 1.2.0-r1 ZIP supports Frame Gen on and off.
 
 If the gesture doesn’t respond, check `Data/NVSE/Plugins/TTWVRNightVision.log` or the same path under your mod manager’s overwrite folder.
 

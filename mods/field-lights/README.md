@@ -1,12 +1,12 @@
 # TTWVR Field Lights
 
-Throwable R-3 road flares for Tale of Two Realities 1.1.9 and 1.1.8 with ray tracing. Strike a flare with both hands, light your way through a tunnel, or pick up a burning flare and throw it again. Human NPCs can carry and use them too.
+Throwable R-3 road flares for Tale of Two Realities 1.2, 1.1.9 and 1.1.8 with ray tracing. Strike a flare with both hands, light your way through a tunnel, or pick up a burning flare and throw it again. Human NPCs can carry and use them too.
 
 **[Download Field Lights for MO2](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Field-Lights.zip)** · [Optional darker interiors](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Field-Lights-Interiors.zip)
 
 ## Install
 
-1. Start with a working TTWVR 1.1.9 or 1.1.8 installation with TTW, YUPTTW, xNVSE and JIP LN. Enable **Ray Tracing** in the VR settings.
+1. Start with a working TTWVR 1.2, 1.1.9 or 1.1.8 installation with TTW, YUPTTW, xNVSE and JIP LN. Enable **Ray Tracing** in the VR settings.
 2. Install the Field Lights ZIP in MO2 and enable **TTWVR Field Lights** and **TTWVRFieldLights.esp**. When updating, choose **Replace** for your existing entry.
 3. If you use Advanced Holsters, disable the old **TTWVR Advanced Holsters - Field Lights r12** patch in the left pane. Field Lights now includes the alternate-slot integration.
 4. If you want darker ambient light in Jury St. Tunnels and Goodsprings Cave, install and enable the separate Interiors ZIP.

@@ -468,7 +468,7 @@ void tick() {
             syncItems=scripts->compile(inventory);
             checkDrawn=scripts->compile(eligible);
             putAway=scripts->compile(release);
-            log(syncItems && checkDrawn && putAway ? "Physical Canteen 1.1.9-r2 ready" : "Could not compile canteen scripts");
+            log(syncItems && checkDrawn && putAway ? "Physical Canteen 1.2.0-r1 ready" : "Could not compile canteen scripts");
         }
         canteen::prepareDrift();
         initDrinking();
@@ -599,7 +599,7 @@ void __cdecl message(Message *m) {
 }
 extern "C" __declspec(dllexport) bool NVSEPlugin_Query(const NVSE *n, Info *p) {
     if (!n || !p) return false;
-    *p={1,"TTWVR Physical Canteen",1010902};
+    *p={1,"TTWVR Physical Canteen",1020001};
     return !n->isEditor && n->runtime==0x040020d0 && n->version>=6;
 }
 extern "C" __declspec(dllexport) bool NVSEPlugin_Load(const NVSE *n) {

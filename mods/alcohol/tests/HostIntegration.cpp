@@ -63,8 +63,11 @@ int wmain(int argc,wchar_t **argv) {
     assert(image.pollMethod(image.originalMethod(vr)));
     assert(image.pollSlot(".?AVOpenXRBackend@nvvr@@")==xr);
     assert(image.pollSlot(".?AVOpenVRBackend@nvvr@@")==vr);
-    // Only the 1.1.9 OpenXR backend has the verified scheduled frame layout.
-    bool scheduled=xr==reinterpret_cast<void**>(image.base+0xd82bd0)+6;
+    // Use the independently measured frame-mode globals for the released hosts.
+    BYTE* modeFlag=nullptr;
+    if (xr==reinterpret_cast<void**>(image.base+0xddc9c0)+6) modeFlag=image.base+0x207a5f8+0x210;
+    if (xr==reinterpret_cast<void**>(image.base+0xd82bd0)+6) modeFlag=image.base+0x201bcd8+0x210;
+    bool scheduled=modeFlag!=nullptr;
     if (scheduled) replace(xr+30,reinterpret_cast<void *>(timedDevice));
     canteen::prepareDrift();
     const auto first=canteen::installDrift(nullptr), second=canteen::installDrift(nullptr);
@@ -97,7 +100,7 @@ int wmain(int argc,wchar_t **argv) {
     assert(polls==3 && submits==1 && eyes[0].pose.orientation.z==0);
     if (scheduled) {
         using Timed=bool (__thiscall *)(void*,int64_t,canteen::TrackingFrame*);
-        auto& mode=image.base[0x201bcd8+0x210];
+        auto& mode=*modeFlag;
         auto drifted=[&] { return frame.hands[0].aim.orientation.x!=0 || frame.hands[0].aim.orientation.y!=0; };
         mode=1;
         assert(reinterpret_cast<Timed>(xr[30])(nullptr,displayTime,&frame) && drifted());

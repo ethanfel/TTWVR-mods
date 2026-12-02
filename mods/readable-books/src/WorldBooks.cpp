@@ -165,7 +165,7 @@ void __cdecl message(Message* m) {
 }
 extern "C" __declspec(dllexport) bool NVSEPlugin_Query(const NVSE* n, Info* info) {
     if (!n || !info) return false;
-    *info={1,"TTWVR Readable Books",1010901};
+    *info={1,"TTWVR Readable Books",1020001};
     return !n->isEditor && n->runtime==0x040020d0;
 }
 extern "C" __declspec(dllexport) bool NVSEPlugin_Load(const NVSE* n) {

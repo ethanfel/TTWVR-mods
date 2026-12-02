@@ -175,14 +175,15 @@ void smoke(){
         if(phase==20){
             auto host=controller::host();
             if(!host){log("smoke FAIL unknown TTWVR host");phase=9;return;}
+            const bool v120=std::strcmp(host.layout->version,"1.2")==0;
             const bool v119=std::strcmp(host.layout->version,"1.1.9")==0;
             using Supported=bool(__cdecl*)(unsigned);
-            auto accepts=reinterpret_cast<Supported>(host.base+(v119?0x1cd0f0:0x1cb810));
+            auto accepts=reinterpret_cast<Supported>(host.base+(v120?0x1ea110:v119?0x1cd0f0:0x1cb810));
             bool magnetic=accepts(world::field<unsigned char>(world::ptr(obj,0x20),4));
             bool old=accepts(world::field<unsigned char>(form(OldPhysicalFlare),4));
             bool mobile=world::mobileBody(root)!=nullptr;
             using Mass=float(__cdecl*)(Ptr);
-            float mass=reinterpret_cast<Mass>(host.base+(v119?0x1cf7b0:0x1cded0))(root);
+            float mass=reinterpret_cast<Mass>(host.base+(v120?0x1edea0:v119?0x1cf7b0:0x1cded0))(root);
             log("smoke native_glove eligible=%d legacy=%d mobile=%d mass=%.2f",magnetic,old,mobile,mass);
             if(!magnetic || old || !mobile || !(mass>0.f && mass<=1.f)){log("smoke FAIL native glove eligibility");phase=9;return;}
         }

@@ -12,4 +12,4 @@ The first command reads the original plugin records and bakes the DDS spreads. T
 
 After activating both collections, run `python tests/verify_print.py build/r7-bake <activated.zip>` to compare every packed mip to its original print. For an isolated timing run, build the probe with `python tests/timed_reader.py build/timing` and run `RBR_LAB_TIMING_OVERLAY=build/timing RBR_TEST_ZIP=<activated.zip> python tests/lab.py` on the lab host. Timing entries in `TTWVRReadableBooks.log` measure the reader's time on the game thread.
 
-The lab defaults to TTWVR 1.1.9 with the book held in the left hand. Set `RBR_LAB_TTWVR=1.1.8` to test the older host or `RBR_LAB_HAND=right` to hold the book in the right hand and turn pages with the left.
+The lab defaults to TTWVR 1.2 with the book held in the left hand. Set `RBR_LAB_TTWVR=1.1.8` to test the older host or `RBR_LAB_HAND=right` to hold the book in the right hand and turn pages with the left.

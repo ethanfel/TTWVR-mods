@@ -4,7 +4,7 @@ Independent add-ons for **Tale of Two Realities VR** in Fallout: New Vegas. Star
 
 ## Add-ons
 
-For TTWVR **1.1.9**, use the same download with Frame Gen on or off. Physical Lockpicking **r3** fixes outdoor geometry breaking up with Frame Gen enabled.
+All listed add-ons support **TTWVR 1.2** except **Physical Lockpicking**. Its latest supported host is **TTWVR 1.1.9**.
 
 | Guide | What it does | Download |
 | --- | --- | --- |
@@ -27,7 +27,7 @@ Field Lights also has an [optional darker interiors ZIP](https://github.com/etha
 
 ## Graphics patches
 
-These optional patches work with **TTWVR 1.1.9 on Windows**, **Mod Organizer 2** and **JIP LN NVSE**. You can use either patch or both.
+These optional patches work with **TTWVR 1.2 and 1.1.9** and require **JIP LN NVSE**. The steps below use Mod Organizer 2 on Windows. You can use either patch or both.
 
 ### Virtual Desktop resolution flicker
 

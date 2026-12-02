@@ -89,7 +89,7 @@ int wmain(int argc,wchar_t** argv) {
     void **system=systemTable,**compositor=compositorTable;
     auto **vr=reinterpret_cast<void**>(host.base+host.layout->vr.table);
     auto **xr=reinterpret_cast<void**>(host.base+host.layout->xr.table);
-    const bool scheduled=host.layout->timestamp==0x6b0b6d02;
+    const bool scheduled=host.layout->pulseSlot==47;
     if (scheduled) {
         replace(xr+6,reinterpret_cast<void*>(neutral));
         replace(xr+36,reinterpret_cast<void*>(timedDevice));
@@ -136,7 +136,7 @@ int wmain(int argc,wchar_t** argv) {
         auto grips=[&]{ return traps ? trap::grips() : clutter::grips(); };
         unsigned char frame[0x130]{};
         backend[0]=xr;
-        host.base[0x201bcd8+0x210]=1;
+        host.base[host.layout->manager+0x210]=1;
         for (int hand : {0,1}) {
             squeezeHand=hand+1;
             if (traps) trap::captureJawGrip(1u<<hand);
@@ -149,7 +149,7 @@ int wmain(int argc,wchar_t** argv) {
         }
         timedValid=false;
         assert(!timed(backend,displayTime,frame) && grips()==-1);
-        host.base[0x201bcd8+0x210]=0;
+        host.base[host.layout->manager+0x210]=0;
         assert(regular(backend,frame) && grips()==-1);
         std::puts("PASS timed grip, hold, release and tracking loss on both hands");
     }

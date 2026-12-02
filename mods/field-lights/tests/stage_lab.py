@@ -7,7 +7,7 @@ import os, re, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 
 project=Path(__file__).resolve().parents[1]
-local=Path(os.environ.get('FIELD_LIGHTS_LOCAL',project.parent/'local'))
+local=Path(os.environ.get('FIELD_LIGHTS_LOCAL',project.parents[2]/'local'))
 lab=local/'lockpick-lab'
 instance=lab/'instance'
 profile=instance/'profiles/TTW - VR'
@@ -39,15 +39,15 @@ def action(n):
     active=lab/'game/Data/config/TTWVRNR_test.ini'
     if active.is_file() and not active.samefile(control):active.write_text(text)
 def launch():
-    shutil.copytree(local/'author-headset/instance/mods/Tale of Two Realities 1.1.9/NVSE',folder/'NVSE')
+    shutil.copytree(local/'author-headset/instance/mods/Tale of Two Realities 1.2 (20261201)/NVSE',folder/'NVSE')
     shutil.copytree(project/'build/Data',folder,dirs_exist_ok=True)
     if optics:
         subprocess.run([local/'lockpick-dev/asset-env/bin/python', project/'tests/optics_fixture.py', folder/'meshes/FieldLights'],check=True)
     plugins=folder/'NVSE/Plugins'
     # The first Proton DXR pipeline build can take longer than TTWVR's
     # native Windows startup timeout. Extend only the lab copy.
-    host=bytearray((local/'ttwvr119/TTWVR-combined.dll').read_bytes())
-    timeout=0x86ae28
+    host=bytearray((local/'ttwvr112-20261202/TTWVR-combined.dll').read_bytes())
+    timeout=0x617268
     assert host[timeout:timeout+7]==bytes.fromhex('3d 30 75 00 00 76 0d')
     host[timeout+1:timeout+5]=(120000).to_bytes(4,'little')
     (plugins/'TTWVR.dll').write_bytes(host)

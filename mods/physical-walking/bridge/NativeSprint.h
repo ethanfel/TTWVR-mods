@@ -21,6 +21,11 @@ inline constexpr Layout v119{
     0x411706,0x411cda,0x4107d0,0xc24ec0,0xa6a9ec,
 };
 
+inline constexpr Layout v120{
+    0x436610,0x1d007be,0x435493,0x435faf,0x436005,0x435d40,
+    0x436076,0x43664a,0x435140,0xc5e3c0,0xaa2a30,
+};
+
 // TTWVR's player movement and sprint charge callbacks. A manual sprint always
 // sees the original multiplier, recovery clamp and AP rate.
 using Debit=bool (__cdecl*)(void*,float);

@@ -13,13 +13,13 @@ import zipfile
 from pathlib import Path
 
 project=Path(__file__).resolve().parents[1]
-base=project.parent
+base=Path(os.environ.get("RBR_LAB_ROOT", project.parents[2]))
 lab=base/"local/lockpick-lab"
 instance=lab/"instance"
 profile=instance/"profiles/TTW - VR"
-host_version=os.environ.get("RBR_LAB_TTWVR", "1.1.9")
-if host_version not in ("1.1.8", "1.1.9"):
-    raise ValueError("Lab fixtures are available for TTWVR 1.1.8 and 1.1.9")
+host_version=os.environ.get("RBR_LAB_TTWVR", "1.2")
+if host_version not in ("1.1.8", "1.1.9", "1.2"):
+    raise ValueError("Lab fixtures are available for TTWVR 1.1.8, 1.1.9 and 1.2")
 probe_hand={"left": 0, "right": 1}[os.environ.get("RBR_LAB_HAND", "left")]
 tag="Readable Books Integration"
 folder=instance/"mods"/tag
@@ -93,15 +93,17 @@ try:
     for name in ('modlist.txt','loadorder.txt','plugins.txt'):
         remember(profile/name)
     folder.mkdir()
-    shutil.copytree(base/"local/author-headset/instance/mods"/f"Tale of Two Realities {host_version}"/"NVSE",folder/"NVSE")
-    shutil.copyfile(base/"local"/("ttwvr"+host_version.replace(".", ""))/"TTWVR-combined.dll",folder/"NVSE/Plugins/TTWVR.dll")
+    host_folder = "Tale of Two Realities 1.2 (20261201)" if host_version == "1.2" else f"Tale of Two Realities {host_version}"
+    host_build = "ttwvr112-20261202" if host_version == "1.2" else "ttwvr"+host_version.replace(".", "")
+    shutil.copytree(base/"local/author-headset/instance/mods"/host_folder/"NVSE",folder/"NVSE")
+    shutil.copyfile(base/"local"/host_build/"TTWVR-combined.dll",folder/"NVSE/Plugins/TTWVR.dll")
     prefs=folder/"NVSE/Plugins/TTWVR/TTWVR.ini"
     prefs.write_text(prefs.read_text().replace("Ray Tracing=On","Ray Tracing=Off"))
     library_archive = os.environ.get("RBR_LAB_LIBRARY")
     if library_archive:
         with (folder/"NewVegasLibraryProject.esm").open("wb") as output:
             subprocess.run(["7z","x","-so",library_archive,"NewVegasLibraryProject.esm"],stdout=output,check=True)
-    with zipfile.ZipFile(Path(os.environ.get("RBR_TEST_ZIP",project/"build/1.1.9-r1-check/both.zip"))) as z:z.extractall(folder)
+    with zipfile.ZipFile(Path(os.environ.get("RBR_TEST_ZIP",project/"build/1.2.0-r1-check/both.zip"))) as z:z.extractall(folder)
     if timing := os.environ.get("RBR_LAB_TIMING_OVERLAY"):
         shutil.copytree(timing,folder,dirs_exist_ok=True)
     subprocess.run(["i686-w64-mingw32-g++","-std=c++17","-O2","-static","-shared","-s",f"-DRBR_PROBE_HAND={probe_hand}",str(project/"tests/PoseProbe.cpp"),"-o",str(folder/"NVSE/Plugins/RBRLabPose.dll")],check=True)

@@ -1,8 +1,6 @@
 # Holster state format and validation
 
-This editor supports the placement formats in TTWVR 1.1.5 through 1.1.8. It does not infer format support from a file extension or change a
-mod DLL. The 1.1.6 plugin hash and compatibility audit are recorded in
-[the version audit](https://github.com/ethanfel/ttwvr-linux/blob/e4f1a366/docs/ttwvr-1.1.6.md).
+TTWVR 1.2 keeps the saved placement format. An unedited state file written by 1.2, containing eight holsters and an ammo pouch, exported byte-for-byte identically. Earlier loader tests are documented below and in the [1.1.6 version audit](https://github.com/ethanfel/ttwvr-linux/blob/e4f1a366/docs/ttwvr-1.1.6.md).
 
 ## Records
 

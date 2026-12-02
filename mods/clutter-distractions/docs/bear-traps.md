@@ -4,7 +4,7 @@ Carry, set, disarm, and repair traps by hand. [Download Bear Traps](https://gith
 
 ## Install
 
-Release names follow the TTWVR version and add-on revision. Both ZIPs in this release support TTWVR 1.1.7, 1.1.8, and 1.1.9.
+Release names follow the TTWVR version and add-on revision. Both ZIPs in this release support TTWVR 1.2 and 1.1.7–1.1.9.
 
 Requires Fallout New Vegas 1.4.0.525, xNVSE 6.3+ and JIP LN NVSE.
 
