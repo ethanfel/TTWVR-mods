@@ -22,6 +22,42 @@ struct DropKey { unsigned ref; double born; };
 std::array<DropKey,16> seen{};
 unsigned nextKey;
 
+// The physics tick lacks the original stack. Join it to the successful inventory
+// removal by world reference so two copies of a weapon can have different names.
+struct DropOrigin { unsigned ref{}, form{}, pickup{}; int slot{}; };
+std::array<DropOrigin,16> origins{};
+unsigned nextOrigin{};
+struct PickupSource { unsigned ref{}, form{}; } lastPickup;
+unsigned objectId(Ptr object) {
+    unsigned id{};
+    if (object) std::memcpy(&id,object+0xc,sizeof id);
+    return id;
+}
+using SlotLookup=int (__cdecl*)(Ptr);
+using RemoveWeapon=int (__cdecl*)(Ptr,Ptr,int,Ptr*,int*,Ptr);
+thread_local int* removingSlot;
+int __cdecl observeRemovedSlot(Ptr stack) {
+    int seat=reinterpret_cast<SlotLookup>(base+0x137c90)(stack);
+    if (removingSlot && seat>=0 && seat<8) *removingSlot=seat+1;
+    return seat;
+}
+int __cdecl observeRemoval(Ptr pc,Ptr form,int requested,Ptr* world,int* previous,Ptr reason) {
+    int slot=0;
+    int* outer=removingSlot;
+    removingSlot=&slot;
+    const bool temporary=*reinterpret_cast<Ptr*>(base+0x19187f8)==form;
+    const int status=reinterpret_cast<RemoveWeapon>(base+0x131f40)(pc,form,requested,world,previous,reason);
+    removingSlot=outer;
+    if (status==0 && world && *world) {
+        const unsigned gun=objectId(form);
+        AcquireSRWLockExclusive(&dropLock);
+        unsigned pickup=temporary && lastPickup.form==gun ? lastPickup.ref : 0;
+        origins[nextOrigin++%origins.size()]={objectId(*world),gun,pickup,slot};
+        if (pickup) lastPickup={};
+        ReleaseSRWLockExclusive(&dropLock);
+    }
+    return status;
+}
 bool __cdecl observeDrop(Ptr record,double time) {
     // At creation the host sets last-update and birth to the same timestamp.
     // Copy values before its tick, which can finish the job and retire the reference.
@@ -41,7 +77,15 @@ bool __cdecl observeDrop(Ptr record,double time) {
             });
             if (prior==seen.end() && dropCount<drops.size()) {
                 seen[nextKey++%seen.size()]={ref,born};
-                drops[dropCount++]={ref,form,velocity*(1.f/motion::gameUnitsPerMetre)};
+                Drop event{ref,form,velocity*(1.f/motion::gameUnitsPerMetre)};
+                for (auto& origin:origins) {
+                    if (origin.ref!=ref || origin.form!=form) continue;
+                    event.slot=origin.slot;
+                    event.pickedReference=origin.pickup;
+                    origin={};
+                    break;
+                }
+                drops[dropCount++]=event;
             }
             ReleaseSRWLockExclusive(&dropLock);
         }
@@ -50,14 +94,18 @@ bool __cdecl observeDrop(Ptr record,double time) {
 }
 
 NativePickup notifyPickup;
-
 using NativeTake=bool (__cdecl*)(int);
-
 
 bool __cdecl takeNativeWeapon(int hand) {
     Ptr ref=held(hand);
+    const PickupSource source{objectId(ref),objectId(ref ? *reinterpret_cast<Ptr*>(ref+0x20) : nullptr)};
     notifyPickup(ref,false);
     bool taken=reinterpret_cast<NativeTake>(base+0x1fdd00)(hand);
+    if (taken) {
+        AcquireSRWLockExclusive(&dropLock);
+        lastPickup=source;
+        ReleaseSRWLockExclusive(&dropLock);
+    }
     notifyPickup(nullptr,taken);
     return taken;
 }
@@ -465,25 +513,36 @@ int recentHolster(int hand) {
 void forgetHolsters() { for (auto& event:holsterEvents) event.store(0); }
 bool observeNativeInventory(NativePickup onPickup,NativeEquip deferEquip) {
     if (!originalDropTick || !onPickup || !deferEquip) return false;
-    Ptr take=base+0x88fe36, restore=base+0x26221b;
+    struct Site { unsigned rva, original; uintptr_t callback; DWORD protection{}; };
+    Site sites[]={
+        {0x88fe36,0x11f5e,reinterpret_cast<uintptr_t>(takeNativeWeapon)},
+        {0x26221b,0x2b413,reinterpret_cast<uintptr_t>(deferEquip)},
+        {0x4d391e,0x7509,reinterpret_cast<uintptr_t>(observeRemoval)},
+        {0x132226,0x137c90,reinterpret_cast<uintptr_t>(observeRemovedSlot)}
+    };
     const unsigned char storePrologue[]={0x56,0xff,0x74,0x24,0x10,0xe8};
     const unsigned char loadPrologue[]={0x83,0xec,0x38,0x83,0x3d};
     const unsigned char readPrologue[]={0x83,0xec,0x34,0x80,0x3d};
-    if (!pointsTo(take,0x11f5e) || !pointsTo(restore,0x2b413) ||
-        std::memcmp(base+0x3cfb90,readPrologue,sizeof readPrologue) ||
+    if (std::memcmp(base+0x3cfb90,readPrologue,sizeof readPrologue) ||
         std::memcmp(base+0x3dfd30,storePrologue,sizeof storePrologue) ||
         std::memcmp(base+0x3c0220,loadPrologue,sizeof loadPrologue)) return false;
-    DWORD prevTake,prevRestore,unused;
-    if (!VirtualProtect(take,5,PAGE_EXECUTE_READWRITE,&prevTake)) return false;
-    if (!VirtualProtect(restore,5,PAGE_EXECUTE_READWRITE,&prevRestore)) {
-        VirtualProtect(take,5,prevTake,&unused); return false;
+    for (const auto& site:sites) if (!pointsTo(base+site.rva,site.original)) return false;
+    size_t writable=0;
+    for (auto& site:sites) {
+        if (!VirtualProtect(base+site.rva,5,PAGE_EXECUTE_READWRITE,&site.protection)) break;
+        ++writable;
     }
-    notifyPickup=onPickup;
-    writeCall(take,reinterpret_cast<uintptr_t>(takeNativeWeapon));
-    writeCall(restore,reinterpret_cast<uintptr_t>(deferEquip));
-    VirtualProtect(restore,5,prevRestore,&unused);
-    VirtualProtect(take,5,prevTake,&unused);
-    return true;
+    bool installed=writable==std::size(sites);
+    if (installed) {
+        notifyPickup=onPickup;
+        for (const auto& site:sites) writeCall(base+site.rva,site.callback);
+    }
+    DWORD ignored;
+    while (writable) {
+        auto& site=sites[--writable];
+        VirtualProtect(base+site.rva,5,site.protection,&ignored);
+    }
+    return installed;
 }
 bool restoreNativeWeapon(Ptr pc,Ptr gun,Ptr stack) {
     return nativeDrops() && reinterpret_cast<NativeEquip>(base+0x1333f0)(pc,gun,stack);
@@ -507,6 +566,12 @@ bool emptyNativeMagazine(Ptr pc,Ptr gun,Ptr ammo) {
 }
 bool nativeDrops() { return originalDropTick!=nullptr; }
 const char* version() { return nativeDrops() ? "1.2" : layout ? layout->version : "unavailable"; }
+void resetDrops() {
+    AcquireSRWLockExclusive(&dropLock);
+    dropCount=nextKey=nextOrigin=0;
+    origins={}; seen={}; lastPickup={};
+    ReleaseSRWLockExclusive(&dropLock);
+}
 unsigned drainDrops(DropBatch& out) {
     AcquireSRWLockExclusive(&dropLock);
     const unsigned count=dropCount;

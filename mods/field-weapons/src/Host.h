@@ -41,10 +41,11 @@ using NativeEquip=bool (__cdecl*)(Ptr,Ptr,Ptr);
 bool observeNativeInventory(NativePickup onPickup,NativeEquip deferEquip);
 bool restoreNativeWeapon(Ptr player,Ptr gun,Ptr stack);
 bool emptyNativeMagazine(Ptr player,Ptr gun,Ptr ammo);
-struct Drop { unsigned reference{}, base{}; Vec velocity{}; };
+struct Drop { unsigned reference{}, base{}; Vec velocity{}; int slot{}; unsigned pickedReference{}; };
 // Drain releases observed on TTWVR's physics path on the NVSE game thread.
 using DropBatch=std::array<Drop,16>;
 unsigned drainDrops(DropBatch& out);
+void resetDrops();
 bool observeReloadSlots(int (*slotForWornCopy)(Ptr));
 bool observeHolsters();
 bool observePouchReturns();

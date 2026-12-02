@@ -176,6 +176,56 @@ void finishEmptyPickup(Ptr pc,DWORD now) {
         pendingEmpty={};
     }
 }
+std::array<unsigned,8> nativeHomes{};
+bool homesLoaded{};
+DWORD lastHomeCheck{};
+bool compileOwnership() {
+    readSlot=scripts->compile("ref item\nbegin Function {item}\n SetFunctionValue (item.AuxVarGetFlt \"_TTWVRFieldSlot\")\nend");
+    writeSlot=scripts->compile("ref item\nint slot\nbegin Function {item slot}\n item.AuxVarSetFlt \"_TTWVRFieldSlot\" slot\nend");
+    // A null entry is a pre-r7 slot. The player reference means that the slot
+    // was filled again, even if its new weapon has since been dropped.
+    getClaim=scripts->compile(R"(int slot
+begin Function {slot}
+ SetFunctionValue (player.AuxVarGetRef "_TTWVRFieldSlotClaims" (slot - 1))
+end)");
+    exchangeClaim=scripts->compile(R"(int slot
+ref nextClaim
+ref previous
+int index
+int size
+begin Function {slot nextClaim}
+ let index := slot - 1
+ let previous := player.AuxVarGetRef "_TTWVRFieldSlotClaims" index
+ let size := player.AuxVarSize "_TTWVRFieldSlotClaims"
+ while size < index
+  player.AuxVarSetFlt "_TTWVRFieldSlotClaims" 0 -1
+  let size += 1
+ loop
+ player.AuxVarSetRef "_TTWVRFieldSlotClaims" nextClaim index
+ SetFunctionValue previous
+end)");
+    ownedLabel=scripts->compile(R"(ref item
+int owned
+int pos
+string_var displayName
+begin Function {item owned}
+ let displayName := item.LNGetName
+ let pos := sv_Find " [Yours]" displayName
+ if owned
+  if eval pos == -1 && (sv_Length displayName) <= 119
+   item.SetRefName (sv_Construct "%z [Yours]" displayName)
+  endif
+ elseif eval pos >= 0 && pos + 8 == (sv_Length displayName)
+  sv_Erase displayName pos 8
+  item.SetRefName
+  if eval (item.LNGetName) != displayName
+   item.SetRefName $displayName
+  endif
+ endif
+ sv_Destruct displayName
+end)");
+    return readSlot && writeSlot && getClaim && exchangeClaim && ownedLabel;
+}
 bool initialize() {
     if (!host::connect()) return false;
     writeClip=scripts->compile(R"(ref item
@@ -203,7 +253,9 @@ begin Function {ammo}
  SetFunctionValue cue
 end)");
     log("ammo_pouch_audio=%d",pouchSound && host::observePouchReturns());
-    if (host::nativeDrops()) return hasContact && writeClip && host::observeNativeInventory(nativePickup,deferNativeEquip);
+    keyOwner=scripts->compile("int slot\nbegin Function {slot}\n SetFunctionValue (GetHotkeyItemRef slot)\nend");
+    if (host::nativeDrops()) return keyOwner && hasContact && writeClip && compileOwnership() &&
+        host::observeNativeInventory(nativePickup,deferNativeEquip);
     gameplay=scripts->compile("int m\nbegin Function {}\n let m := GetActiveMenuMode\n SetFunctionValue (eval (m == 0 || m == 1004) && player.GetDead == 0)\nend");
     materialize=scripts->compile("ref item\nfloat hp\nbegin Function {item}\n let hp := item.GetItemRefCurrentHealth\n SetFunctionValue (item.SetItemRefCurrentHealth hp)\nend");
     holster=scripts->compile("begin Function {}\n player.HolsterWeapon\nend");
@@ -254,56 +306,11 @@ end)");
     if (*end=='\0' && seconds>0 && seconds<=MAXDWORD/1000.0)
         holsterGraceMs=static_cast<DWORD>(std::llround(seconds*1000));
     anyOwnedSlot=GetPrivateProfileIntA("Holsters","ReturnOwnedAtAnySlot",0,ini)!=0;
-    keyOwner=scripts->compile("int slot\nbegin Function {slot}\n SetFunctionValue (GetHotkeyItemRef slot)\nend");
     bool throwable=GetPrivateProfileIntA("Holsters","ThrowableWeapons",0,ini)!=0;
     if (throwable || physicalStore) {
-        readSlot=scripts->compile("ref item\nbegin Function {item}\n SetFunctionValue (item.AuxVarGetFlt \"_TTWVRFieldSlot\")\nend");
-        writeSlot=scripts->compile("ref item\nint slot\nbegin Function {item slot}\n item.AuxVarSetFlt \"_TTWVRFieldSlot\" slot\nend");
-        // A null entry is a pre-r7 slot. The player reference means that the slot
-        // was filled again, even if its new weapon has since been dropped.
-        getClaim=scripts->compile(R"(int slot
-begin Function {slot}
- SetFunctionValue (player.AuxVarGetRef "_TTWVRFieldSlotClaims" (slot - 1))
-end)");
-        exchangeClaim=scripts->compile(R"(int slot
-ref nextClaim
-ref previous
-int index
-int size
-begin Function {slot nextClaim}
- let index := slot - 1
- let previous := player.AuxVarGetRef "_TTWVRFieldSlotClaims" index
- let size := player.AuxVarSize "_TTWVRFieldSlotClaims"
- while size < index
-  player.AuxVarSetFlt "_TTWVRFieldSlotClaims" 0 -1
-  let size += 1
- loop
- player.AuxVarSetRef "_TTWVRFieldSlotClaims" nextClaim index
- SetFunctionValue previous
-end)");
-        ownedLabel=scripts->compile(R"(ref item
-int owned
-int pos
-string_var displayName
-begin Function {item owned}
- let displayName := item.LNGetName
- let pos := sv_Find " [Yours]" displayName
- if owned
-  if eval pos == -1 && (sv_Length displayName) <= 119
-   item.SetRefName (sv_Construct "%z [Yours]" displayName)
-  endif
- elseif eval pos >= 0 && pos + 8 == (sv_Length displayName)
-  sv_Erase displayName pos 8
-  item.SetRefName
-  if eval (item.LNGetName) != displayName
-   item.SetRefName $displayName
-  endif
- endif
- sv_Destruct displayName
-end)");
+        bool ownership=compileOwnership() && keyOwner;
         if (physicalStore)
             assignSlot=scripts->compile("ref item\nint slot\nbegin Function {item slot}\n SetFunctionValue (item.SetHotkeyItemRef slot)\nend");
-        bool ownership=keyOwner && readSlot && writeSlot && getClaim && exchangeClaim && ownedLabel;
         physicalStore=physicalStore && assignSlot && ownership;
         watchDraws=ownership && (throwable || physicalStore) && host::observeHolsters();
         extended=throwable && watchDraws;
@@ -701,6 +708,43 @@ void markHolsterDrop(Ptr ref,int slot) {
     call(writeSlot,ref,slot);
     call(ownedLabel,ref,1);
 }
+void loadNativeHomes() {
+    if (homesLoaded) return;
+    for (int slot=1;slot<=8;++slot) {
+        Value claim=call(getClaim,slot);
+        if (claim.type!=2 || !eligible(claim.object) || markedSlot(claim.object)!=slot) continue;
+        nativeHomes[slot-1]=id(claim.object);
+        call(ownedLabel,claim.object,1);
+    }
+    homesLoaded=true;
+}
+void nativeDropName(Ptr ref,const host::Drop& drop) {
+    int slot=drop.slot;
+    if (drop.pickedReference) {
+        auto home=std::find(nativeHomes.begin(),nativeHomes.end(),drop.pickedReference);
+        // A temporary pickup inherits only the claim on that exact world reference.
+        slot=home!=nativeHomes.end() ? static_cast<int>(home-nativeHomes.begin())+1 : 0;
+    }
+    if (slot) {
+        markHolsterDrop(ref,slot);
+        nativeHomes[slot-1]=drop.reference;
+        log("owned_drop ref=%08x slot=%d pickup=%08x native_slot=%d",drop.reference,slot,drop.pickedReference,drop.slot);
+    }
+}
+void checkNativeHomes(Ptr pc,DWORD now) {
+    if (now-lastHomeCheck<200) return;
+    lastHomeCheck=now;
+    for (int slot=1;slot<=8;++slot) {
+        auto& claim=nativeHomes[slot-1];
+        if (!claim) continue;
+        Ptr ref=lookup(claim);
+        auto occupant=call(keyOwner,slot);
+        if (occupant.type!=2 || !occupant.object) continue;
+        if (eligible(ref)) clearHome(ref,slot);
+        call(exchangeClaim,slot,pc);
+        claim=0;
+    }
+}
 void release(Ptr pc,Vec* point,Vec velocity,DWORD now) {
     auto items=stacks(pc,loan.base);
     if (!items.contains(loan.stack) || quantity(loan.stack)!=1) { cancel("instance no longer available"); return; }
@@ -916,6 +960,7 @@ void frame() {
     }
     DWORD now=GetTickCount();
     if (host::nativeDrops()) {
+        loadNativeHomes();
         finishNativeEquip(pc,now);
         finishEmptyPickup(pc,now);
         host::DropBatch drops;
@@ -924,6 +969,7 @@ void frame() {
             const auto& d=drops[i];
             Ptr ref=lookup(d.reference);
             if (!eligible(ref) || id(ptr(ref,0x20))!=d.base || ptr(ref,0x40)!=ptr(pc,0x40)) continue;
+            nativeDropName(ref,d);
             log("native_weapon_drop ref=%08x base=%08x speed=%.2f",d.reference,d.base,d.velocity.length());
             if (impact::damage(field<float>(ptr(ref,0x20),0x90),d.velocity.length())>0) {
                 Flight flight{d.reference,d.base,id(pc),ptr(pc,0x40),d.velocity,now};
@@ -931,6 +977,7 @@ void frame() {
                 flights.push_back(flight);
             }
         }
+        checkNativeHomes(pc,now);
         updateImpactsAndPouch(pc,now);
         if (npcReady) npc::update(pc,now,npcReleased);
         return;
@@ -1054,7 +1101,8 @@ void frame() {
 void __cdecl message(Message* msg) {
     switch (msg->type) {
     case 1: case 2: case 6: case 7: case 8: case 14:
-        { host::DropBatch stale; host::drainDrops(stale); }
+        host::resetDrops();
+        nativeHomes={}; homesLoaded=false; lastHomeCheck=0;
         host::takePouchReturn(0); host::takePouchReturn(1);
         watchedReloadForm=nullptr;
         { InventoryGuard guard; pendingEmpty={}; delayedEquip={}; }
@@ -1079,7 +1127,7 @@ void __cdecl message(Message* msg) {
 }
 extern "C" __declspec(dllexport) bool NVSEPlugin_Query(const NVSE* n,Info* info) {
     if (!n || !info) return false;
-    *info={1,"TTWVR Field Weapons",24};
+    *info={1,"TTWVR Field Weapons",25};
     return !n->isEditor && n->runtime==0x040020d0 && n->version>=6;
 }
 extern "C" __declspec(dllexport) bool NVSEPlugin_Load(const NVSE* n) {

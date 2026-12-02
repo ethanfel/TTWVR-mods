@@ -9,7 +9,7 @@ On TTWVR 1.2, grab a loose weapon with either hand and use TTWVR’s normal firi
 
 ## TTWVR 1.2
 
-**Field Weapons 1.2.0-r1** uses TTWVR’s own pickup, hand transfer, reload, backpack and holster handling.
+**Field Weapons 1.2.0-r2** uses TTWVR’s own pickup, hand transfer, reload, backpack and holster handling.
 
 | To do this | In game |
 | --- | --- |
@@ -17,6 +17,8 @@ On TTWVR 1.2, grab a loose weapon with either hand and use TTWVR’s normal firi
 | Store a weapon | Use TTWVR’s holsters or backpack. |
 | Hit an enemy with a thrown weapon | Throw fast enough for a solid hit. Weapon weight and impact speed determine damage. Larger targets resist stagger. A gentle release does no damage. |
 | Disable enemy throws | Set `ThrowEmptyPistols=0` under `[NPC]` in `TTWVRFieldWeapons.ini` and restart. |
+
+A weapon dropped from your numbered holster displays **[Yours]** on the ground. Filling its slot with another item clears the label. For a weapon already on the ground when upgrading from r1, holster it and drop it again to add the label.
 
 A pistol thrown by an enemy stays empty when you pick it up, even if you carry matching ammunition. Releasing a loose weapon lets Fallout finish the drop before it restores your previous weapon.
 

@@ -160,12 +160,15 @@ void testNative(host::Ptr base) {
     auto pickup=[](host::Ptr,bool) {};
     auto restore=[](host::Ptr,host::Ptr,host::Ptr) { return true; };
     auto restoreSite=base+0x26221b, takeSite=base+0x88fe36;
-    unsigned char takeOriginal[5], restoreOpcode=*restoreSite;
-    std::memcpy(takeOriginal,takeSite,sizeof takeOriginal);
-    writeBytes(restoreSite,&wrong,1);
-    assert(!host::observeNativeInventory(pickup,restore));
-    assert(!std::memcmp(takeSite,takeOriginal,sizeof takeOriginal));
-    writeBytes(restoreSite,&restoreOpcode,1);
+    host::Ptr sites[]={takeSite,restoreSite,base+0x4d391e,base+0x132226};
+    unsigned char saved[4][5];
+    for (unsigned i=0;i<4;++i) std::memcpy(saved[i],sites[i],5);
+    for (unsigned i=0;i<4;++i) {
+        writeBytes(sites[i],&wrong,1);
+        assert(!host::observeNativeInventory(pickup,restore));
+        writeBytes(sites[i],saved[i],1);
+        for (unsigned j=0;j<4;++j) assert(!std::memcmp(sites[j],saved[j],5));
+    }
     assert(host::observeNativeInventory(pickup,restore));
     std::memcpy(&dst,restoreSite+1,4);
     assert(restoreSite+5+dst==reinterpret_cast<host::Ptr>(+restore));
