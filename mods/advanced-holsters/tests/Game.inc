@@ -10,6 +10,17 @@ int __cdecl measureHand(float x, float y, float z, float *distance, float tolera
     }
     return fn<Nearby>(layout->holster.nearPoint)(x, y, z, distance, tolerance, h);
 }
+// Fixture setup uses TTWVR's empty-slot setter, so remove the previous
+// favorite explicitly if the game retained it after dropping one copy.
+bool replaceFixtureFavorite(Ptr pc, int slot, Ptr previous, Ptr next) {
+    SlotItem item{};
+    if (fn<Resolve>(layout->holster.resolve)(pc, slot, &item)) {
+        if (item.form != previous || !layout->test.clearFavorite ||
+            fn<int(__cdecl *)(Ptr, Ptr, int)>(layout->test.clearFavorite)(pc, previous, slot) != slot)
+            return false;
+    }
+    return fn<bool(__cdecl *)(Ptr, Ptr, int)>(layout->test.assignFavorite)(pc, next, slot);
+}
 void exercise(Ptr pc) {
     static unsigned phase = 0;
     static bool testKit = GetFileAttributesA("Data\\HolsterKitQA.flag") != INVALID_FILE_ATTRIBUTES;
@@ -33,7 +44,18 @@ void exercise(Ptr pc) {
                 return at<Ptr>(e, 8);
         return static_cast<Ptr>(nullptr);
     };
-    Ptr grenade = lookup(0x4330), mine = lookup(0x433c);
+    static const bool testReturn = GetFileAttributesA("Data\\HolsterReturnQA.flag") != INVALID_FILE_ATTRIBUTES;
+    static Ptr returnWeapon{};
+    static void *itemCount{};
+    static int returnCount{};
+    if (testReturn && !returnWeapon) {
+        auto setup = scripts->compile("begin Function {}\n player.AddItem Weap10mmPistol 2 1\n SetFunctionValue Weap10mmPistol\nend");
+        auto weapon = call(setup);
+        if (weapon.type == 2) returnWeapon = weapon.form;
+        itemCount = scripts->compile("ref item\nbegin Function {item}\n SetFunctionValue (player.GetItemCount item)\nend");
+        returnCount = int(call(itemCount, returnWeapon).number);
+    }
+    Ptr grenade = lookup(0x4330), mine = testReturn ? returnWeapon : lookup(0x433c);
     auto fail = [&](const char *why) {
         log(why, slot);
         phase = 2;
@@ -130,7 +152,7 @@ end)");
             log("TEST flare bridge", slot, at<unsigned>(flareToken, 12));
         }
         equipped =
-            scripts->compile("begin Function {}\n SetFunctionValue (player.GetEquipped WeapMineFrag)\nend");
+            scripts->compile("ref item\nbegin Function {item}\n SetFunctionValue (player.GetEquipped item)\nend");
         if (testFlare) {
             auto supply = scripts->compile(
                 "ref item\nint amount\nbegin Function {item}\n let amount := player.GetItemCount item\n if "
@@ -208,7 +230,7 @@ end)");
                 return fail("TEST FAIL plain grip consumed flare");
             static DWORD drawnSince{};
             if (paired && returned && (!loose || looseReady) && call(canteenDrawn, canteen).number == 1 &&
-                at<int>(host, layout->test.handSlots + 4) == slot) {
+                at<int>(host, layout->state.handSlots + 4) == slot) {
                 if (!drawnSince)
                     drawnSince = GetTickCount();
                 if (GetTickCount() - drawnSince < 650)
@@ -227,9 +249,42 @@ end)");
                 return;
             }
         }
-        if (!testFlare && call(equipped).number == 1 && at<int>(host, layout->test.handSlots + 4) == slot) {
-            verified = true;
-            log("TEST WAIT_SAVE equipped mine", slot, at<unsigned>(mine, 12));
+        static bool waitingForReturn{}, waitingForMain{}, mainDrawn{};
+        if (testReturn && waitingForMain) {
+            if (!mainDrawn && call(equipped, mine).number == 1 && at<int>(host, layout->state.handSlots + 4) == slot) {
+                mainDrawn = true;
+                log("TEST RELEASE main weapon", slot);
+            }
+            if (mainDrawn && int(call(itemCount, mine).number) == returnCount - 1) {
+                if (!replaceFixtureFavorite(pc, slot, mine, grenade))
+                    return fail("TEST FAIL restore fixture favorite");
+                log("TEST WAIT_SAVE main copy dropped after ALT return", slot);
+                verified = true;
+            }
+            if (mainDrawn) return;
+        }
+        if (testReturn && waitingForReturn) {
+            if (at<int>(host, layout->state.handSlots + 4) == slot)
+                return;
+            SlotItem main{};
+            if (returnCount < 1 || int(call(itemCount, mine).number) != returnCount ||
+                !fn<Resolve>(layout->holster.resolve)(pc, slot, &main) || main.form != grenade)
+                return fail("TEST FAIL returning ALT changed stock or primary");
+            if (!replaceFixtureFavorite(pc, slot, grenade, mine))
+                return fail("TEST FAIL assign main copy");
+            waitingForReturn = false;
+            waitingForMain = true;
+            log("TEST WAIT_MAIN alternate returned with stock and primary intact", slot);
+            return;
+        }
+        if (!testFlare && !waitingForMain && call(equipped, mine).number == 1 && at<int>(host, layout->state.handSlots + 4) == slot) {
+            if (testReturn) {
+                waitingForReturn = true;
+                log("TEST RELEASE alternate weapon", slot, at<unsigned>(mine, 12));
+            } else {
+                verified = true;
+                log("TEST WAIT_SAVE equipped mine", slot, at<unsigned>(mine, 12));
+            }
             return;
         }
         static DWORD last{};

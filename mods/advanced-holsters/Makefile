@@ -10,7 +10,7 @@ test: $(DLL)
 	./build/test-controls
 package: test
 	cp -r Data/. build/
-	cd build && zip -q -FS TTWVR-Advanced-Holsters-1.1.9-r2.zip meta.ini NVSE/Plugins/TTWVRAdvancedHolsters.dll NVSE/Plugins/TTWVRAdvancedHolsters.ini
+	cd build && zip -q -FS TTWVR-Advanced-Holsters-1.2.0-r1.zip meta.ini NVSE/Plugins/TTWVRAdvancedHolsters.dll NVSE/Plugins/TTWVRAdvancedHolsters.ini
 .PHONY: all test package
 
 build/lab.dll: Plugin.cpp Controls.h HostLayout.h ../../shared/ControllerPoll.h tests/Game.inc
@@ -31,7 +31,7 @@ flare-bridge: $(BRIDGE)
 	cd build/flare-bridge && zip -q -FS ../TTWVR-Advanced-Holsters-Field-Lights-r12.zip meta.ini NVSE/Plugins/TTWVRFieldLights.dll
 .PHONY: flare-bridge
 
-SORTZIP = build/TTWVR-Advanced-Sorting-1.1.9-r2.zip
+SORTZIP = build/TTWVR-Advanced-Sorting-1.2.0-r1.zip
 SORTSRC = sorting/Plugin.cpp sorting/Menus.cpp sorting/Legend.cpp
 SORTHEAD = sorting/Sorting.h sorting/Runtime.h ../../shared/ControllerPoll.h
 SORTDLL = build/sorting/NVSE/Plugins/TTWVRAdvancedSorting.dll

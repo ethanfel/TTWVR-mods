@@ -6,9 +6,18 @@
 #include <cstring>
 
 namespace ttwvr {
-// Both methods return the same controller frame. TTWVR 1.1.9 selects its
+// Both methods return the same controller frame. TTWVR selects its
 // gameplay sample using the VR manager's scheduled-input flag. Other polls
 // can still occur while that flag is set.
+struct ScheduledInputLayout {
+    DWORD timestamp, imageSize;
+    unsigned xrTable, modeCheck, timedCall, manager;
+};
+inline constexpr ScheduledInputLayout scheduledInputLayouts[] = {
+    {0x6b0f3ded, 0x20eb000, 0xddc9c0, 0x88ca90, 0x88cc5f, 0x207a5f8},
+    {0x6b0b6d02, 0x208a000, 0xd82bd0, 0x856390, 0x85655f, 0x201bcd8},
+};
+
 template<class Frame, void (*process)(void*, Frame*, bool)>
 class ControllerPoll {
     using Standard = bool (__thiscall*)(void*, Frame*);
@@ -74,18 +83,23 @@ public:
         if (dos->e_magic != IMAGE_DOS_SIGNATURE) return false;
         const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS32*>(base + dos->e_lfanew);
         if (nt->Signature != IMAGE_NT_SIGNATURE || nt->FileHeader.Machine != IMAGE_FILE_MACHINE_I386 ||
-            nt->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR32_MAGIC || nt->FileHeader.TimeDateStamp != 0x6b0b6d02 ||
-            nt->OptionalHeader.SizeOfImage != 0x208a000) return false;
+            nt->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR32_MAGIC) return false;
+        const ScheduledInputLayout* layout = nullptr;
+        for (const auto& entry : scheduledInputLayouts) {
+            if (nt->FileHeader.TimeDateStamp == entry.timestamp && nt->OptionalHeader.SizeOfImage == entry.imageSize)
+                layout = &entry;
+        }
+        if (!layout) return false;
 
         constexpr BYTE timedCall[]{0x52,0xff,0x74,0x24,0x4c,0x8b,0x01,0xff,0x74,0x24,0x4c,
                                    0x8b,0x80,0x90,0,0,0,0xff,0xd0};
         constexpr BYTE modeCheck[]{0x38,0x9d,0x10,0x02,0,0,0x0f,0x84,0x29,0x02,0,0};
         bool ok = false;
-        if (table == reinterpret_cast<void**>(base + 0xd82bd0) &&
-            !std::memcmp(base + 0x856390, modeCheck, sizeof modeCheck) &&
-            !std::memcmp(base + 0x85655f, timedCall, sizeof timedCall)) {
+        if (table == reinterpret_cast<void**>(base + layout->xrTable) &&
+            !std::memcmp(base + layout->modeCheck, modeCheck, sizeof modeCheck) &&
+            !std::memcmp(base + layout->timedCall, timedCall, sizeof timedCall)) {
             logger = log;
-            mode.store(base + 0x201bcd8 + 0x210);
+            mode.store(base + layout->manager + 0x210);
             ok = attach(table + 36, table[36], nextScheduled, scheduled);
             if (!ok) mode.store(nullptr);
         }

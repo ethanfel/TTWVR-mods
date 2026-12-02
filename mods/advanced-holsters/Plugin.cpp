@@ -9,6 +9,7 @@
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <vector>
 #include "Controls.h"
 #include "HostLayout.h"
 #include "../../shared/ControllerPoll.h"
@@ -212,6 +213,14 @@ void refresh() {
 
 std::mutex inputMutex;
 holsters::Hand hands[2];
+// Identify the physical grip that drew an alternate. A later grab of another
+// copy of the same weapon must receive ordinary TTWVR release behavior.
+std::atomic<unsigned> gripSequence[2]{};
+struct AlternateDraw {
+    Ptr form{};
+    unsigned grip{};
+};
+AlternateDraw heldAlternates[2]; // Game thread only.
 holsters::Touch touches[2];
 float touchStrength = .65f;
 DWORD stamp{};
@@ -240,8 +249,11 @@ template <int Backend> struct Input {
             bool valid = ok && frame && frame[0x12c] && frame[0x5c + h * 64] && frame[0x5d + h * 64];
             entered[h] = touches[h].poll(valid && ready, now);
             auto nearTime = hovering[h].load();
+            const bool wasGripping = hands[h].grip;
             hands[h].sample(valid, at<float>(frame, 0x110 + 4 * h), at<float>(frame, 0x118 + 4 * h),
                             ready && nearTime && now - nearTime < 150);
+            if (hands[h].grip && !wasGripping)
+                ++gripSequence[h];
             if (valid && ready && hands[h].mute)
                 std::memset(frame + 0x110 + 4 * h, 0, 4);
         }
@@ -373,13 +385,36 @@ void __cdecl draw(int h, int slot, Ptr frame, Ptr pc, unsigned a, unsigned b, un
     // is for primary favorites only. Keep its original state across an ALT draw.
     auto retry = reinterpret_cast<Ptr *>(host + layout->state.retry);
     Ptr prior = alternate ? retry[slot] : nullptr;
+    const unsigned grip = unsigned(h) < 2 ? gripSequence[h].load() : 0;
     actionNext(h, slot, frame, pc, a, b, c, d, e, f);
+    if (layout->release.drop && unsigned(h) < 2) {
+        heldAlternates[h] = {};
+        if (alternate && at<BYTE>(forms[slot], 4) == 0x28 &&
+            at<int>(host, layout->state.handSlots + h * sizeof(int)) == slot)
+            heldAlternates[h] = {forms[slot], grip};
+    }
     if (alternate) {
         retry[slot] = prior;
         log("alternate_pull", slot, at<unsigned>(forms[slot], 12));
     }
     if (unsigned(h) < 2)
         pulls[h] = {};
+}
+bool returningAlternate(int hand, Ptr form) {
+    return ready && form && unsigned(hand) < 2 && heldAlternates[hand].form == form &&
+           heldAlternates[hand].grip == gripSequence[hand].load();
+}
+// On 1.2, releasing either hand can assign a weapon to an empty main slot or
+// turn it into a world pickup. Let the native stow continue for ALT weapons.
+int __cdecl fillEmpty(Ptr pc, int hand, Ptr form, int primary) {
+    if (returningAlternate(hand, form))
+        return -1;
+    return fn<decltype(&fillEmpty)>(layout->release.fillEmpty)(pc, hand, form, primary);
+}
+bool __cdecl dropWeapon(Ptr pc, int hand, Ptr form, int slot, Ptr node) {
+    if (returningAlternate(hand, form))
+        return false;
+    return fn<decltype(&dropWeapon)>(layout->release.drop)(pc, hand, form, slot, node);
 }
 void __cdecl wrist(Ptr pc, int slot) {
     Ptr selected = at<Ptr>(host, layout->state.selectedForm);
@@ -580,7 +615,7 @@ bool patch(Hook &h, Ptr from, Ptr to) {
 }
 bool install() {
     auto game = reinterpret_cast<Ptr>(GetModuleHandleW(nullptr));
-    Hook hooks[] = {
+    std::vector<Hook> hooks = {
         {host + layout->calls.candidate, host + layout->holster.nearPoint, address(candidate)},
         {host + layout->calls.gateFirst, host + layout->holster.gate, address(gate)},
         {host + layout->calls.gateSecond, host + layout->holster.gate, address(gate)},
@@ -595,6 +630,12 @@ bool install() {
         {game + 0x38059d, game + 0x3019e0, address(pause<0>), L"TTWVRPhysicalLockpicking.dll"},
         {game + 0x381d25, game + 0x3019e0, address(pause<1>), L"TTWVRPhysicalLockpicking.dll"},
     };
+    if (layout->release.drop) {
+        for (auto site : layout->release.fillCalls)
+            hooks.push_back({host + site, host + layout->release.fillEmpty, address(fillEmpty)});
+        for (auto site : layout->release.dropCalls)
+            hooks.push_back({host + site, host + layout->release.drop, address(dropWeapon)});
+    }
     for (auto &h : hooks) {
         if (h.site[0] != 0xe8) {
             log("incompatible_call");
@@ -630,6 +671,8 @@ void reset() {
     loaded = false;
     refreshed = false;
     forms = {};
+    heldAlternates[0] = {};
+    heldAlternates[1] = {};
     pulls[0] = {};
     pulls[1] = {};
     flareToken = nullptr;
@@ -676,7 +719,7 @@ void __cdecl message(Message *m) {
     if (!attempted) {
         attempted = true;
         installed = inputs && compileScripts() && install();
-        log(installed ? "ready 1.1.9-r2" : "inactive (host or script mismatch)");
+        log(installed ? "ready 1.2.0-r1" : "inactive (host or script mismatch)");
     }
     if (!installed)
         return;
@@ -743,7 +786,7 @@ extern "C" __declspec(dllexport) int AdvancedHolsterFormV1(int hand, int slot) {
 extern "C" __declspec(dllexport) bool NVSEPlugin_Query(const NVSE *n, Info *info) {
     if (!n || !info)
         return false;
-    *info = {1, "TTWVR Advanced Holsters", 1010902};
+    *info = {1, "TTWVR Advanced Holsters", 1020001};
     return !n->editor && n->runtime == 0x040020d0;
 }
 extern "C" __declspec(dllexport) bool NVSEPlugin_Load(const NVSE *n) {

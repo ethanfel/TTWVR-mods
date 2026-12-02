@@ -2,7 +2,7 @@
 
 Filter and sort the **Items** list in WristBoy and PauseBoy.
 
-Install the [Advanced Sorting ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Advanced-Sorting.zip) as its own mod in MO2 and enable it. Requires Tale of Two Realities VR 1.1.8 or 1.1.9, xNVSE and JIP LN NVSE. You can install it on its own or alongside Advanced Holsters.
+Install the [Advanced Sorting ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Advanced-Sorting.zip) as its own mod in MO2 and enable it. Requires Tale of Two Realities VR 1.2, 1.1.9 or 1.1.8, xNVSE and JIP LN NVSE. You can install it on its own or alongside Advanced Holsters.
 
 | Screen | Show a group | Change the order |
 | --- | --- | --- |

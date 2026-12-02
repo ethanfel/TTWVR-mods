@@ -4,9 +4,9 @@ Carry two items in the same body holster in Tale of Two Realities VR. For exampl
 
 ## Install
 
-1. Set up Tale of Two Realities VR **1.1.9 or 1.1.8**, xNVSE and JIP LN NVSE.
+1. Set up Tale of Two Realities VR **1.2, 1.1.9 or 1.1.8**, xNVSE and JIP LN NVSE.
 2. Install the main ZIP in Mod Organizer 2 and enable it. [Download Advanced Holsters](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Advanced-Holsters.zip)
-3. **Field Lights 1.1.9-r1 and later** include alternate-slot flare support. Disable the old **TTWVR Advanced Holsters - Field Lights r12** patch when upgrading Field Lights.
+3. **If you use Field Lights**, install a version compatible with your TTWVR build. Field Lights has included alternate-slot flare support since 1.1.9-r1. Disable the old **TTWVR Advanced Holsters - Field Lights r12** patch when upgrading Field Lights.
 4. **Only if you use Field Lights 1.1.8 r12**, install the flare patch below Field Lights in MO2’s left pane so its DLL wins. Keep Field Lights and its ESP enabled. The patch shows **1.1.8.2** in MO2. [Download the Field Lights r12 patch](https://github.com/ethanfel/TTWVR-Advanced-Holsters/releases/download/v1.1.8-r5/TTWVR-Advanced-Holsters-Field-Lights-r12.zip)
 
 ## Set up a holster
@@ -22,7 +22,9 @@ Each hand gets a short vibration when it reaches an enabled body holster, includ
 
 For a canteen and flares together, assign **Vault 13 Canteen (Drink)** from Weapons as the main favorite and **R-3 Flares** as ALT on the same slot. Carry the original Vault 13 canteen and capped road flares.
 
-With **Field Weapons** holster throws enabled, releasing grip can drop or throw a main-slot gun or melee weapon. An alternate-slot weapon uses TTWVR’s normal holster controls.
+On **TTWVR 1.2**, the **Drop Weapons** setting controls main-slot weapons. You can also release a loose weapon into an empty main holster. A weapon drawn from ALT returns on grip release, even with Drop Weapons enabled. The trigger chooses the bank when you draw, so you can let go of it while carrying the weapon.
+
+On **1.1.8 and 1.1.9**, Field Weapons supplies optional main-slot throws.
 
 With **Physical Lockpicking**, the bobby-pin kit reserves its holster for the pin and screwdriver. Moving the kit frees that slot and restores its previous alternate.
 
