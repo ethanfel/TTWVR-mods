@@ -7,7 +7,18 @@ On TTWVR 1.2, grab a loose weapon with either hand and use TTWVR’s normal firi
 1. Install Tale of Two Realities VR, xNVSE and JIP LN NVSE. Enemy pistol throws also require kNVSE.
 2. Install the [Field Weapons ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Field-Weapons.zip) with your mod manager, or extract it into the game’s `Data` folder. The DLL and INI belong in `Data/NVSE/Plugins/`.
 
-## TTWVR 1.2
+## Choose your TTWVR 1.2 edition
+
+- **Standard** uses TTWVR’s Drop Weapons setting.
+- **Classic** brings the 1.1.9 Field Weapons controls to TTWVR 1.2. Install `TTWVR-Field-Weapons-Classic-1.2.0-r3.zip` as a separate mod and enable Classic in place of Standard. Both packages provide the same plugin filename.
+
+Classic switches **Drop Weapons** off in memory at startup. To switch back, enable Standard in place of Classic and restart. TTWVR reads your saved preference again.
+
+In Classic, grab a loose weapon with either hand, fire or reload normally, and release grip to drop or throw. A weapon drawn from a numbered holster can be thrown the same way. To keep a field pickup, pass your hand through a numbered holster and release within two seconds. A weapon marked **[Yours]** returns to its original slot when returned at any enabled holster. A/X stays available for reload controls.
+
+Classic uses `Data/NVSE/Plugins/TTWVRFieldWeaponsClassic.ini` and starts with [the recommended settings below](#my-recommended-settings).
+
+## Standard on TTWVR 1.2
 
 **Field Weapons 1.2.0-r3** fixes two problems with TTWVR’s native handling.
 
@@ -25,7 +36,7 @@ A weapon dropped from your numbered holster displays **[Yours]** on the ground. 
 
 A pistol thrown by an enemy stays empty when you pick it up, even if you carry matching ammunition. Releasing a loose weapon lets Fallout finish the drop before it restores your previous weapon.
 
-On 1.2, TTWVR decides what a grip release does. The add-on’s older A/X shortcut, grace timer and holster-slot overrides apply only on 1.1.7–1.1.9.
+Standard delegates grip release to TTWVR. Classic and the 1.1.7–1.1.9 builds provide the A/X shortcut, grace timer and holster-slot options described below.
 
 ## TTWVR 1.1.7–1.1.9 controls
 
@@ -93,4 +104,4 @@ The pistol leaves the NPC’s hand during the throwing animation. It stays empty
 
 ## Build
 
-Run `make package` with MinGW-w64’s i686 C++ compiler, a native C++ compiler and `zip`. The mod-manager ZIP is written to `build/`. Source is licensed under GPL-3.0-only.
+Run `make package` for Standard or `make classic` for Classic with MinGW-w64’s i686 C++ compiler, a native C++ compiler and `zip`. The mod-manager ZIP is written to `build/`. Source is licensed under GPL-3.0-only.

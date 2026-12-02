@@ -21,3 +21,18 @@ build/NVSE/Plugins/TTWVRFieldWeapons.ini: TTWVRFieldWeapons.ini
 package: $(PLUGIN) build/NVSE/Plugins/TTWVRFieldWeapons.ini test
 	cd build && zip -q -X -FS $(notdir $(ZIP)) NVSE/Plugins/TTWVRFieldWeapons.dll NVSE/Plugins/TTWVRFieldWeapons.ini
 .PHONY: all test package
+
+CLASSIC_PLUGIN := build/classic/NVSE/Plugins/TTWVRFieldWeapons.dll
+CLASSIC_INI := build/classic/NVSE/Plugins/TTWVRFieldWeaponsClassic.ini
+$(CLASSIC_PLUGIN): Makefile $(wildcard src/*.cpp src/*.h)
+	mkdir -p $(@D)
+	$(WINCXX) $(FLAGS) -DFIELD_WEAPONS_CLASSIC -DFIELD_WEAPONS_VERSION='"$(VERSION)-classic"' -static -shared -s src/Plugin.cpp src/Host.cpp src/Stagger.cpp src/NpcThrow.cpp -o $@
+$(CLASSIC_INI): TTWVRFieldWeaponsClassic.ini
+	mkdir -p $(@D)
+	cp $< $@
+classic: $(CLASSIC_PLUGIN) $(CLASSIC_INI) test
+	cd build/classic && zip -q -X -FS ../TTWVR-Field-Weapons-Classic-$(VERSION).zip NVSE/Plugins/TTWVRFieldWeapons.dll NVSE/Plugins/TTWVRFieldWeaponsClassic.ini
+.PHONY: classic
+build/test-classic-host.exe: Makefile tests/Host.cpp src/Host.cpp src/Host.h src/HostLayout.h src/DropFloor.h src/Game.h src/Motion.h
+	mkdir -p $(@D)
+	$(WINCXX) $(FLAGS) -DFIELD_WEAPONS_CLASSIC -municode -static tests/Host.cpp src/Host.cpp -o $@

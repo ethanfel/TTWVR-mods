@@ -224,6 +224,58 @@ void testNative(host::Ptr base) {
     std::puts("TTWVR 1.2 native release, field magazine distances and both ammo-pouch paths passed");
 }
 
+void testClassicOwnership(host::Ptr base) {
+    // The test process has no Fallout player. Supply only the two host getters
+    // called by this dispatch, with the same ABI as the real DLL.
+    static unsigned char settings[0x60],form[0x140],ref[0x90];
+    auto getSettings=[]() -> host::Ptr { return settings; };
+    auto heldForm=[](int) -> host::Ptr { return form; };
+    auto jump=[&](unsigned site,uintptr_t to) {
+        unsigned char bytes[5]={0xe9};
+        unsigned rel=to-reinterpret_cast<uintptr_t>(base+site+5);
+        std::memcpy(bytes+1,&rel,4);
+        writeBytes(base+site,bytes,5);
+    };
+    jump(0xcb44,reinterpret_cast<uintptr_t>(+getSettings));
+    jump(0xcb6c,reinterpret_cast<uintptr_t>(+heldForm));
+    settings[0x54]=1;
+    auto menu=base+0x4d109a;
+    const unsigned char invalid=0xcc,original=menu[0];
+    writeBytes(menu,&invalid,1);
+    assert(!host::enableClassicDrops() && settings[0x54]==1);
+    writeBytes(menu,&original,1);
+    assert(host::enableClassicDrops() && settings[0x54]==0);
+    auto favourites=reinterpret_cast<host::Ptr*>(base+0x19187c4);
+    auto remembered=reinterpret_cast<host::Ptr*>(base+0x153e338);
+    favourites[5]=form; favourites[6]=form; remembered[5]=ref; remembered[6]=form;
+    host::forgetReleasedFavourite(7,ref);
+    assert(favourites[6]==form && remembered[6]==form);
+    host::forgetReleasedFavourite(7,form);
+    assert(favourites[5]==form && !favourites[6]);
+    assert(remembered[5]==ref && !remembered[6]);
+    favourites[5]=remembered[5]=nullptr;
+    auto dest=[&](unsigned rva) {
+        int relative;
+        std::memcpy(&relative,base+rva+1,4);
+        return base+rva+5+relative;
+    };
+    auto toggle=reinterpret_cast<void (__thiscall*)(host::Ptr,int)>(dest(0x4d109a));
+    toggle(settings,1);
+    assert(settings[0x54]==0);
+    auto candidate=reinterpret_cast<host::Ptr (__cdecl*)(int)>(dest(0x88fdc2));
+    ref[4]=0x3a; form[4]=0x28;
+    *reinterpret_cast<host::Ptr*>(ref+0x20)=form;
+    base[0x182ca0d]=1;
+    *reinterpret_cast<int*>(base+0x1328050)=0;
+    *reinterpret_cast<host::Ptr*>(base+0x182d7e8)=ref;
+    assert(candidate(0)==nullptr && candidate(1)==form);
+    form[4]=0x29;
+    assert(candidate(0)==form); // ammo and other non-weapons use native dispatch
+    form[4]=0x28; form[9]=4;
+    assert(candidate(0)==form); // quest weapon
+    base[0x182ca0d]=0;
+}
+
 int wmain(int argc,wchar_t** argv) {
     host::ReloadState saved{};
     saved.magazine=0;
@@ -242,7 +294,7 @@ int wmain(int argc,wchar_t** argv) {
     if (!base) { std::printf("LoadLibrary failed: %lu\n",GetLastError()); return 3; }
     auto dos=reinterpret_cast<IMAGE_DOS_HEADER*>(base);
     auto nt=reinterpret_cast<IMAGE_NT_HEADERS32*>(base+dos->e_lfanew);
-    if (nt->FileHeader.TimeDateStamp==0x6b0f3ded) { testNative(base); return 0; }
+    if (nt->FileHeader.TimeDateStamp==0x6b0f3ded && !host::classicEdition) { testNative(base); return 0; }
     const host::detail::Layout* layout=nullptr;
     for (const auto& candidate:host::detail::layouts)
         if (candidate.timestamp==nt->FileHeader.TimeDateStamp) layout=&candidate;
@@ -320,9 +372,10 @@ int wmain(int argc,wchar_t** argv) {
     testChamber(base,reload);
     const bool v119=layout->timestamp==0x6b0b6d02;
     testPouch(base,layout->magazineReturn,layout->spareReturn,
-              v119 ? 0x18b8 : reload ? 0x1730 : 0x17b4,
-              v119 ? 0x1c9f3b0 : reload ? 0x1c12130 : 0x19f6810,
-              v119 ? 0x1c9f4ec : reload ? 0x1c1226c : 0x19f694c);
+              host::classicEdition ? 0x1894 : v119 ? 0x18b8 : reload ? 0x1730 : 0x17b4,
+              host::classicEdition ? 0x1cfaa20 : v119 ? 0x1c9f3b0 : reload ? 0x1c12130 : 0x19f6810,
+              host::classicEdition ? 0x1cfab5c : v119 ? 0x1c9f4ec : reload ? 0x1c1226c : 0x19f694c);
+    if (host::classicEdition) { testMagazineDistances(base); testClassicOwnership(base); }
     for (auto slot : slots) {
         assert(*slot!=prior);
         auto poll=reinterpret_cast<Poll>(*slot);

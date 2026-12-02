@@ -278,8 +278,9 @@ bool connect() {
     auto nt=reinterpret_cast<IMAGE_NT_HEADERS32*>(base+dos->e_lfanew);
     if (nt->Signature!=IMAGE_NT_SIGNATURE || nt->FileHeader.Machine!=IMAGE_FILE_MACHINE_I386 ||
         nt->OptionalHeader.Magic!=IMAGE_NT_OPTIONAL_HDR32_MAGIC) return false;
-    if (nt->FileHeader.TimeDateStamp==0x6b0f3ded && nt->OptionalHeader.SizeOfImage==0x20eb000)
-        return connectDropTick();
+    const bool host120=nt->FileHeader.TimeDateStamp==0x6b0f3ded && nt->OptionalHeader.SizeOfImage==0x20eb000;
+    if (classicEdition && !host120) return false;
+    if (host120 && !classicEdition) return connectDropTick();
     for (const auto& candidate : layouts) {
         if (nt->FileHeader.TimeDateStamp!=candidate.timestamp ||
             nt->OptionalHeader.SizeOfImage!=candidate.imageSize || !matches(candidate)) continue;
@@ -313,6 +314,63 @@ bool connect() {
         break;
     }
     return layout!=nullptr;
+}
+// The 1.2 grip handler gets the held base form once, before it records a
+// temporary weapon or transfers inventory. Leave eligible weapons physically
+// held until the game thread takes their exact reference using the Classic path.
+static Ptr __cdecl nativePickupCandidate(int hand) {
+    auto candidate=reinterpret_cast<Ptr (__cdecl*)(int)>(base+0xcb6c)(hand);
+    if (game::type(candidate)==0x28) {
+        Ptr ref=held(hand);
+        if (game::ptr(ref,0x20)==candidate && game::eligible(ref)) return nullptr;
+    }
+    return candidate;
+}
+static void __fastcall keepNativeDropsOff(Ptr settings,void*,int) {
+    settings[0x54]=0;
+}
+// TTWVR normally puts a drawn favourite back on an inventory copy of the same
+// form when the slot becomes empty. A Classic throw reserves it for the world reference.
+static void* volatile* pendingFavourites;
+static void* volatile* rememberedFavourites;
+void forgetReleasedFavourite(int slot,Ptr form) {
+    if (!pendingFavourites || slot<1 || slot>8 || !form) return;
+    InterlockedCompareExchangePointer(pendingFavourites+slot-1,nullptr,form);
+    InterlockedCompareExchangePointer(rememberedFavourites+slot-1,nullptr,form);
+}
+bool enableClassicDrops() {
+    if (!classicEdition || reload!=&detail::reload120 || !nativeShotBlocked || !wornReloadSlot)
+        return false;
+    auto candidate=base+0x88fdc2, menu=base+0x4d109a;
+    const unsigned char skipNull[]{0x83,0xc4,0x04,0x89,0x44,0x24,0x20,0x85,0xc0,0x0f,0x84};
+    const unsigned char optionWrite[]{0x88,0x51,0x54};
+    if (!pointsTo(candidate,0xcb6c) || std::memcmp(candidate+5,skipNull,sizeof skipNull) ||
+        !pointsTo(menu,0x1c3be) || !pointsTo(base+0x4d1062,0xcb44) ||
+        std::memcmp(base+0xb4f60,optionWrite,sizeof optionWrite)) return false;
+    Ptr favouriteTable=base+0x19187c4;
+    if (std::memcmp(base+0x261ed0,"\x89\x04\x9d",3) || game::ptr(base,0x261ed3)!=favouriteTable ||
+        std::memcmp(base+0x25de39,"\xff\x34\xb5",3) || game::ptr(base,0x25de3c)!=favouriteTable ||
+        !pointsTo(base+0x25de41,0x1d4d5)) return false;
+    Ptr rememberedTable=base+0x153e338;
+    if (std::memcmp(base+0x138669,"\x89\x04\xb5",3) || game::ptr(base,0x13866c)!=rememberedTable ||
+        std::memcmp(base+0x138685,"\x8b\x04\xb5",3) || game::ptr(base,0x138688)!=rememberedTable)
+        return false;
+    using Settings=Ptr (__cdecl*)();
+    Ptr settings=reinterpret_cast<Settings>(base+0xcb44)();
+    DWORD oldCandidate,oldMenu,ignored;
+    if (!settings || !VirtualProtect(candidate,5,PAGE_EXECUTE_READWRITE,&oldCandidate)) return false;
+    if (!VirtualProtect(menu,5,PAGE_EXECUTE_READWRITE,&oldMenu)) {
+        VirtualProtect(candidate,5,oldCandidate,&ignored);
+        return false;
+    }
+    writeCall(menu,reinterpret_cast<uintptr_t>(keepNativeDropsOff));
+    pendingFavourites=reinterpret_cast<void* volatile*>(favouriteTable);
+    rememberedFavourites=reinterpret_cast<void* volatile*>(rememberedTable);
+    settings[0x54]=0;
+    writeCall(candidate,reinterpret_cast<uintptr_t>(nativePickupCandidate));
+    VirtualProtect(menu,5,oldMenu,&ignored);
+    VirtualProtect(candidate,5,oldCandidate,&ignored);
+    return true;
 }
 bool readReload(Ptr gun,ReloadState& state) {
     using Fn=bool (__cdecl*)(ReloadState*);
@@ -451,7 +509,8 @@ extern "C" float __attribute__((force_align_arg_pointer)) fwMagazineDistance(
     auto distance=reinterpret_cast<Distance>(base+0x3c6d60);
     const float handGap=distance(hand,pouch);
     const Ptr gun=game::ptr(base,0x1cfa894);
-    if (!gun || gun!=game::ptr(base,0x19187f8)) return handGap;
+    if (!gun || (gun!=game::ptr(base,0x19187f8) &&
+        !(classicEdition && tracksChamber && tracksChamber(gun)))) return handGap;
     auto positioned=[](const Vec& p) { return p.valid() && (p.x || p.y || p.z); };
     if (!positioned(*magazine)) return handGap;
     const float magazineGap=distance(magazine,pouch);
@@ -554,7 +613,7 @@ bool observePouchReturns(PouchLog trace) {
         if (event.ammoFrameOffset>=0 || event.ammoFrameOffset < -0x4000) return false;
     }
     Ptr first=branches[0];
-    if (nativeDrops()) {
+    if (nativeDrops() || classicEdition) {
         Ptr check=base+0x3f9a71;
         const unsigned char hand[]{0x8d,0x85,0xa0,0xe6,0xff,0xff,0x50};
         const unsigned char magazine[]{0x8d,0x85,0x64,0xe6,0xff,0xff,0x50};
@@ -568,7 +627,7 @@ bool observePouchReturns(PouchLog trace) {
     SIZE_T size=branches[1]+6-first;
     DWORD old,ignored;
     if (!VirtualProtect(first,size,PAGE_EXECUTE_READWRITE,&old)) return false;
-    if (nativeDrops()) {
+    if (nativeDrops() || classicEdition) {
         pouchLog=trace;
         writeCall(first,reinterpret_cast<uintptr_t>(fwCheckMagazine));
     }

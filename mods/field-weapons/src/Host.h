@@ -33,7 +33,14 @@ bool rememberReload(Ptr gun,Ptr ammo,const ReloadState& state,int numberedSlot=0
 bool readHolsterReload(Ptr gun,int numberedSlot,unsigned& ammoID,ReloadState& state);
 bool rememberEmptyHolster(Ptr gun,Ptr ammo,int numberedSlot,const ReloadState& state);
 void applyReload(Ptr player,Ptr gun);
+#ifdef FIELD_WEAPONS_CLASSIC
+inline constexpr bool classicEdition=true;
+#else
+inline constexpr bool classicEdition=false;
+#endif
 bool connect();
+bool enableClassicDrops();
+void forgetReleasedFavourite(int slot,Ptr form);
 const char* version();
 bool nativeDrops();
 using NativePickup=void (*)(Ptr world, bool taken);

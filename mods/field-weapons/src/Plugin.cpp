@@ -238,7 +238,8 @@ begin Function {item rounds ammo}
 end)");
     // JIP exposes the actor controller and the loose rigid body's contact lists separately.
     hasContact=scripts->compile("ref item\nref actorRef\nbegin Function {item actorRef}\n SetFunctionValue (eval (item.GetHasContact actorRef) || (actorRef.GetHasContact item))\nend");
-    const char* ini=".\\Data\\NVSE\\Plugins\\TTWVRFieldWeapons.ini";
+    const char* ini=host::classicEdition ? ".\\Data\\NVSE\\Plugins\\TTWVRFieldWeaponsClassic.ini"
+                                         : ".\\Data\\NVSE\\Plugins\\TTWVRFieldWeapons.ini";
     log("stagger_rigs=%u",stagger::initialize(scripts,arrays));
     npcReady=GetPrivateProfileIntA("NPC","ThrowEmptyPistols",1,ini) &&
         GetModuleHandleW(L"kNVSE.dll") && npc::initialize(scripts,log);
@@ -298,16 +299,16 @@ end)");
         !available || !addAmmo || !removeAmmo || !selectAmmo) return false;
     host::observeReloadSlots(wornReloadSlot);
     log("empty_chamber_check=%d",host::installChamberCheck(tracksReload));
-    holdToKeep=GetPrivateProfileIntA("Holsters","HoldToKeep",1,ini)!=0;
-    physicalStore=GetPrivateProfileIntA("Holsters","PhysicalHolstering",0,ini)!=0;
+    holdToKeep=GetPrivateProfileIntA("Holsters","HoldToKeep",host::classicEdition ? 0 : 1,ini)!=0;
+    physicalStore=GetPrivateProfileIntA("Holsters","PhysicalHolstering",host::classicEdition ? 1 : 0,ini)!=0;
     char grace[64]{};
-    GetPrivateProfileStringA("Holsters","HolsterGraceSeconds","0",grace,sizeof grace,ini);
+    GetPrivateProfileStringA("Holsters","HolsterGraceSeconds",host::classicEdition ? "2" : "0",grace,sizeof grace,ini);
     char* end{};
     double seconds=std::strtod(grace,&end);
     if (*end=='\0' && seconds>0 && seconds<=MAXDWORD/1000.0)
         holsterGraceMs=static_cast<DWORD>(std::llround(seconds*1000));
-    anyOwnedSlot=GetPrivateProfileIntA("Holsters","ReturnOwnedAtAnySlot",0,ini)!=0;
-    bool throwable=GetPrivateProfileIntA("Holsters","ThrowableWeapons",0,ini)!=0;
+    anyOwnedSlot=GetPrivateProfileIntA("Holsters","ReturnOwnedAtAnySlot",host::classicEdition ? 1 : 0,ini)!=0;
+    bool throwable=GetPrivateProfileIntA("Holsters","ThrowableWeapons",host::classicEdition ? 1 : 0,ini)!=0;
     if (throwable || physicalStore) {
         bool ownership=compileOwnership() && keyOwner;
         if (physicalStore)
@@ -315,6 +316,11 @@ end)");
         physicalStore=physicalStore && assignSlot && ownership;
         watchDraws=ownership && (throwable || physicalStore) && host::observeHolsters();
         extended=throwable && watchDraws;
+    }
+    if (host::classicEdition) {
+        if ((throwable || physicalStore) && !watchDraws) return false;
+        if (!readAction || !writeAction || !pouchReady || !host::enableClassicDrops()) return false;
+        log("classic_drops active=1 native_drop_weapons=off");
     }
     return true;
 }
@@ -766,6 +772,7 @@ void release(Ptr pc,Vec* point,Vec velocity,DWORD now) {
     loan={};
     if (dropped && loose(dropped) && id(ptr(dropped,0x20))==base) {
         if (extra(dropped+0x44,0x4a)) removeExtra(dropped+0x44,0x4a);
+        if (host::classicEdition) host::forgetReleasedFavourite(slot,form);
         markHolsterDrop(dropped,slot);
         storeMagazine(dropped,clip,carried);
         flights.push_back({id(dropped),base,id(pc),ptr(pc,0x40),velocity,now});
