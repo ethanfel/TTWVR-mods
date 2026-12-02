@@ -20,12 +20,13 @@ def plugin(name):
 
 if __name__ == "__main__":
     version = sys.argv[1]
+    trap_version = sys.argv[2] if len(sys.argv) > 2 else version
     package("TTWVRClutterAudio", version, [plugin("TTWVRClutterAudio")])
     # Existing saves and holster bindings refer to the original ESP and form IDs.
     esp = "TTWVRClutterDistractions.esp"
     ini = "TTWVRClutterDistractions.ini"
     meshes = [Path("meshes/TTWVRClutter") / f for f in ("Held.nif", "Portable.nif")]
-    package("TTWVRBearTraps", version, [
+    package("TTWVRBearTraps", trap_version, [
         plugin("TTWVRBearTraps"), (Path("build", esp), esp),
         (Path("config", ini), "NVSE/Plugins/" + ini),
         *((Path("assets") / mesh, mesh.as_posix()) for mesh in meshes),

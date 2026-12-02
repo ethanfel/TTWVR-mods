@@ -3,6 +3,7 @@
 #include <windows.h>
 // SPDX-License-Identifier: GPL-3.0-only
 #include "BearTraps.h"
+#include "Addon.h"
 #include "TrapGesture.h"
 #include "TrapInput.h"
 #include "TrapCarrier.h"
@@ -21,7 +22,11 @@ Arrays* arrays;
 void (*writeLog)(const char*);
 void *scanScript,*swapScript,*positionScript,*openTrapScript,*spentScript,*skillScript,*noticeScript;
 unsigned prefix, previousTriggers=3;
-void *grantScript,*deployScript,*stockScript,*emptyScript,*bodyScript,*ownerScript,*floorScript;
+unsigned storageTarget;
+bool restoreQuestFlag;
+constexpr unsigned questItemFlag=0x400;
+double nextStorageCheck;
+void *storageScript,*grantScript,*deployScript,*stockScript,*emptyScript,*bodyScript,*ownerScript,*floorScript;
 void *caughtActorScript,*injuryScript,*creatureReactionScript,*directReactionScript,*idleReactionScript;
 void *heldVictimScript,*holdPositionScript,*releaseVictimScript,*lowerGunScript;
 Ptr carrier,neutralFaction,stockList,catchSpell,actorCatchSpell;
@@ -312,8 +317,8 @@ void keepAtJaws(Ptr trapRef,Seen& state) {
     run(holdPositionScript,victim,actorCatchSpell,int(std::lround(limit.x*16)),int(std::lround(limit.y*16)));
 }
 void scan(Ptr pc,double now) {
-    auto inventory=run(grantScript,carrier,stockList);
-    if (inventory.type==2) writeLog("bear_trap=holster_available");
+    auto inventory=run(grantScript,carrier,stockList,0);
+    if (inventory.type==2) writeLog(inventory.object==carrier ? "bear_trap=holster_available" : "bear_trap=holster_empty");
     else if (inventory.type==1 && inventory.number!=lastStockCount) {
         lastStockCount=int(inventory.number);
         char line[64];
@@ -633,11 +638,12 @@ begin Function {item faction}
  endif
  SetFunctionValue (item.GetOwner == faction)
 end)");
+    storageScript=api->compile(storeCarrier);
     grantScript=api->compile(grantCarrier);
     deployScript=api->compile(placeCarrier);
     stockScript=api->compile(bestStock);
     emptyScript=api->compile("begin Function {}\n MessageEx \"No portable bear traps in inventory.\"\nend");
-    if (!floorScript || !bodyScript || !ownerScript || !grantScript || !deployScript || !stockScript || !emptyScript) return false;
+    if (!storageScript || !floorScript || !bodyScript || !ownerScript || !grantScript || !deployScript || !stockScript || !emptyScript) return false;
     scanScript=api->compile("int kind\nbegin Function {kind}\n SetFunctionValue (player.GetRefs kind 1 1 2048)\nend");
     swapScript=api->compile(swapSource);
     positionScript=api->compile(positionSource);
@@ -798,6 +804,53 @@ end)");
     logger(line);
     return true;
 }
+bool settleDeposit(Ptr box,bool opening) {
+    // TESObjectREFR::GetItemCount, the same count used by the inventory menus.
+    auto count=reinterpret_cast<int(__thiscall *)(Ptr,Ptr)>(0x575610);
+    if (!box || count(box,carrier)<1) return false;
+    Ptr item=nullptr;
+    if (!opening && !count(player(),carrier)) {
+        auto stock=run(stockScript,stockList);
+        if (stock.type==2) item=stock.object;
+    }
+    if (run(storageScript,box,carrier,item).number!=1) return false;
+    if (item) note("stored",id(box),stockTier(id(item)&0xffffff));
+    return true;
+}
+void closeStorage() {
+    if (restoreQuestFlag)
+        *reinterpret_cast<unsigned*>(carrier+8)|=questItemFlag;
+    restoreQuestFlag=false;
+    storageTarget=0;
+}
+// The quest flag protects the holster shortcut from TTWVR's loose-weapon
+// handling. Release it only while an ordinary storage container is open.
+void storageFrame() {
+    Ptr menu=*reinterpret_cast<Ptr*>(0x11d93f8); // Fallout 1.4.0.525 ContainerMenu
+    Ptr box=ptr(menu,0x74);
+    if (field<unsigned char>(ptr(box,0x20),4)!=27) box=nullptr; // TESObjectCONT
+    unsigned target=id(box);
+    if (!target && !storageTarget) return;
+    bool opening=target!=storageTarget;
+    if (opening && storageTarget) {
+        settleDeposit(lookup(storageTarget),false);
+        closeStorage();
+    }
+    if (!target) return;
+    if (opening) {
+        storageTarget=target;
+        auto& flags=*reinterpret_cast<unsigned*>(carrier+8);
+        restoreQuestFlag=(flags&questItemFlag)!=0;
+        flags&=~questItemFlag;
+    }
+    double now=addon::seconds();
+    if (!opening && now<nextStorageCheck) return;
+    nextStorageCheck=now+.10;
+    bool moved=settleDeposit(box,opening);
+    auto inventory=run(grantScript,carrier,stockList,int(opening));
+    if (opening || moved || inventory.type==2)
+        reinterpret_cast<void(__thiscall *)(Ptr,Ptr)>(0x75c280)(menu,nullptr);
+}
 void interruptHands() {
     resetCarrier(player());
     stop(); previousGrips=3; previousValid=0; previousTriggers=3;
@@ -807,6 +860,7 @@ void suspend() {
     interruptHands();
 }
 void reset() {
+    closeStorage();
     placementHand=0; placementSheathed=false; carrierWasDrawn=false; lastStockCount=-1;
     crouch::suspend();
     blockOnWorldEntry=true;

@@ -4,6 +4,14 @@
 #include <windows.h>
 #include <cstdio>
 #include "Addon.h"
+#ifdef TTWVR_BEAR_TRAPS
+#include "BearTraps.h"
+#endif
+#ifndef TTWVR_BUILD
+#define TTWVR_BUILD 20
+#endif
+#define STR1(x) #x
+#define STR(x) STR1(x)
 #include "World.h"
 
 namespace addon {
@@ -44,6 +52,9 @@ void tick() {
         clearSession();
         return;
     }
+#ifdef TTWVR_BEAR_TRAPS
+    trap::storageFrame();
+#endif
     Value mode;
     if (!addon::scripts->call(getMode,nullptr,nullptr,&mode,0) || mode.type!=1 || mode.number<1) {
         if (playing) addon::suspend();
@@ -84,14 +95,14 @@ void __cdecl message(Message* msg) {
         getMode=addon::scripts->compile("int menu\nbegin Function {}\n let menu := GetActiveMenuMode\n if eval (menu == 0 || menu == 1004) && player.GetDead == 0\n  SetFunctionValue (1 + player.IsWeaponOut)\n endif\nend");
         ready=getMode && addon::initialize();
         if (ready) addon::reset();
-        addon::log(ready ? "ready version=" TTWVR_VERSION " build=20" : "inactive: initialization failed");
+        addon::log(ready ? "ready version=" TTWVR_VERSION " build=" STR(TTWVR_BUILD) : "inactive: initialization failed");
     }
     if (ready) tick();
 }
 }
 extern "C" __declspec(dllexport) bool NVSEPlugin_Query(const NVSE* n,Info* info) {
     if (!n || !info) return false;
-    *info={1,addon::name,20};
+    *info={1,addon::name,TTWVR_BUILD};
     return !n->isEditor && n->runtime==0x040020d0 && n->version>=6;
 }
 extern "C" __declspec(dllexport) bool NVSEPlugin_Load(const NVSE* n) {

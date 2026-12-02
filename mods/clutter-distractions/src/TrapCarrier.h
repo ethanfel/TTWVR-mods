@@ -2,15 +2,41 @@
 #pragma once
 namespace trap {
 // The condition-specific inventory forms carry all the weight.
-// The zero-weight WEAP is the persistent hotkey, including while stock is empty.
+// Save the hotkey before taking away the placement tool. Native hotkeys live
+// on inventory instances, so a newly granted tool needs its assignment back.
 constexpr char grantCarrier[]=R"(ref tool
 ref stock
+int remember
 int copies
-begin Function {tool stock}
+int tools
+int slot
+begin Function {tool stock remember}
  let copies := player.GetItemCount stock
- if eval copies > 0 && !(player.GetItemCount tool)
+ let tools := player.GetItemCount tool
+ if eval tools && (remember || !copies)
+  let slot := 1
+  while slot <= 8 && (GetHotkeyItem slot) != tool
+   let slot += 1
+  loop
+  if slot > 8
+   let slot := 0
+  endif
+  if eval slot != (player.AuxVarGetFlt "_TTWVRTrapHolster")
+   player.AuxVarSetFlt "_TTWVRTrapHolster" slot
+  endif
+ endif
+ if eval copies > 0 && !tools
   player.AddItem tool 1 1
+  let slot := player.AuxVarGetFlt "_TTWVRTrapHolster"
+  if eval slot >= 1 && slot <= 8
+   if eval !(GetHotkeyItem slot)
+    SetHotkey slot tool
+   endif
+  endif
   SetFunctionValue tool
+ elseif eval !copies && tools
+  player.RemoveItem tool tools 1
+  SetFunctionValue stock
  else
   SetFunctionValue copies
  endif
@@ -29,6 +55,29 @@ begin Function {stock}
    return
   endif
  loop
+end)";
+
+// The player can deposit the placement tool once per click. Move one existing
+// stock item to the same box, then discard the weightless inventory shortcut.
+constexpr char storeCarrier[]=R"(ref box
+ref tool
+ref item
+int tokens
+int before
+begin Function {box tool item}
+ let tokens := box.GetItemCount tool
+ if tokens < 1
+  return
+ endif
+ if eval item
+  let before := player.GetItemCount item
+  player.RemoveItemTarget item box 1
+  if eval player.GetItemCount item == before
+   return
+  endif
+ endif
+ box.RemoveItem tool tokens 1
+ SetFunctionValue 1
 end)";
 
 constexpr char placeCarrier[]=R"(ref tool

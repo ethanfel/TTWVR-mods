@@ -18,6 +18,9 @@ def fields(record):
     return out
 
 
+record_flags = {}
+
+
 def records(lo, end):
     while lo < end:
         tag, size = struct.unpack_from("<4sI", raw, lo)
@@ -26,7 +29,9 @@ def records(lo, end):
             yield from records(lo + 24, lo + size)
             lo += size
         else:
-            yield tag, struct.unpack_from("<I", raw, lo + 12)[0], fields(raw[lo + 24:lo + 24 + size])
+            flags, form = struct.unpack_from("<II", raw, lo + 8)
+            record_flags[form] = flags
+            yield tag, form, fields(raw[lo + 24:lo + 24 + size])
             lo += 24 + size
     assert lo == end
 
@@ -67,12 +72,15 @@ assert tag == b"RCPE" and struct.unpack("<4I",dict(data)[b"DATA"]) == (39,0,0x13
 assert dict(data)[b"RCOD"] == struct.pack("<I",0x01000804)
 
 tag, data = forms[0x01000830]
+assert record_flags[0x01000830] & 0x400  # Protected holster tool outside container menus.
 assert tag == b"WEAP" and dict(data)[b"WNAM"] == struct.pack("<I", 0x01000831)
 assert struct.unpack("<IIfHB", dict(data)[b"DATA"])[2:] == (0., 0, 0)
 assert dict(data)[b"MODL"] == dict(forms[0x01000831][1])[b"MODL"] == b"TTWVRClutter\\Held.nif\0"
 stock = [int.from_bytes(v, "little") for t, v in forms[0x01000833][1] if t == b"LNAM"]
 assert len(stock) == len(set(stock)) == 21
 for tier, item in enumerate(stock):
+    assert forms[item][0] == b"MISC" and not (record_flags[item] & 0x400)
+    assert struct.unpack("<If", dict(forms[item][1])[b"DATA"])[1] == 10.0
     assert dict(forms[item][1])[b"FULL"] == f"Portable Bear Trap ({tier * 5}%)".encode() + b"\0"
     if tier % 5:
         assert forms[0x01000920 + tier][0] == b"ACTI"

@@ -9,7 +9,7 @@ Two independent add-ons for Tale of Two Wastelands VR. Install either one or bot
 
 ## Install
 
-Release names follow the TTWVR version and add-on revision. Both ZIPs in this release support TTWVR 1.2 and 1.1.7–1.1.9.
+Release names follow the TTWVR version and add-on revision. Both add-ons support TTWVR 1.2 and 1.1.7–1.1.9.
 
 Requires Fallout New Vegas 1.4.0.525, xNVSE 6.3+ and JIP LN NVSE.
 
@@ -30,6 +30,8 @@ Grab a loose object and release your grip during the swing to throw it. Open a s
 3. Draw the tool. Grip the opposite jaw with your free hand and pull until the latch clicks. Release the free hand, then press the drawing-hand trigger to drop the trap. It arms when it lands. You can also place a closed trap and pull its jaws apart on the ground. Arming requires **Repair 55** by default.
 4. To reach the floor, hold the right stick down for three seconds. From deep crouch, tap once for regular crouch and again to stand.
 5. To disarm, hold both sides for a moment or activate the trap and choose **Disarm**. After it springs, activate the folded trap to pick it up.
+
+To store a trap, open a container and transfer **Portable Bear Trap (Place)** from Weapons. Each transfer stores one 10-pound trap, starting with the best condition. You can also select a specific condition under **Misc**. Take a trap back from Misc to restore the placement tool and its holster if the slot is still free.
 
 A sprung trap holds an enemy for four seconds, interrupts firing, and injures a leg. The player is caught for one second. Each snap costs 10 condition points by default. Disarming costs nothing. One scrap metal restores 25 points at a workbench.
 
