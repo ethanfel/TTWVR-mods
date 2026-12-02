@@ -59,12 +59,25 @@ inline constexpr HostLayout host119{
     {0x1346fb, 0x1348c0, 0x148a9a}, 0xcab3, {0x10ce96, 0x28bf}, {0x144ffe, 0x12a900},
     {0x14b102, 0x14e3f74, 0x14e3fb0, {0x14dba0, 0x1483e0}, 0x39}, 47};
 
+inline constexpr HostLayout host120{
+    "1.2",
+    {0x13d97d4, 0x1916c18, 0x132b000, 0x19186d0, 0x1918750, 0x13da824, 0x13de3d8, 0x132b17c, 32},
+    {0xddcb88, 0x3f62, 0x854150, 0x27b06, 0x851960},
+    {0xddc9c0, 0x28a6a, 0x87e5c0, 0x4638, 0x868560}, 0,
+    {0x865576, 0x26f4e}, {0x25e9d6, 0x25b100}, {0x24c625, 0x227a00}, {0x23768e, 0x249970},
+    {0x13912b, 0x1392f0, 0x14d93a}, 0xcb44, {0x10eb96, 0x28ce}, {0x149e4e, 0x12e940},
+    {0x14ffa2, 0x153e274, 0x153e2b0, {0x152a40, 0x14d230}, 0x39}, 47};
+
 // Only the pre-Frame-Gen renderers use the addon's legacy motion shader packages.
 inline constexpr bool needsLegacyMotionShaders(const HostLayout *host) {
   return host == &host116 || host == &host117 || host == &host118;
 }
 
 inline const HostLayout *identifyHost(std::string_view sha256) {
+  if (sha256 == "31625212d1d9e9a70f427d18435bdc1cf38b7f7c6c5079795f9b21b3fdfc6950" ||
+      sha256 == "1b208884eacb75c316357a6fca572d2670a6a596e63fe7a32bf8d9e4d79162d6" ||
+      sha256 == "a965327c208a9cb5e47a8df6476078e72df24ca9c775f21574d390007e0c16e4" ||
+      sha256 == "a5198b0e839f2f718407415bac67b744e5d5ea930680bb218e680efabab1f6f4") return &host120;
   if (sha256 == "1cffc5d2387d9745cfb5fd52512071bb5b58533e39be7d79ca3a5813d876624d" ||
       sha256 == "312423a1d4c8cef7ad0255b1b8d7ba0a4e66096813097dc3885d1e35e503413c" ||
       sha256 == "3e9b583ac65dfbfe17b1d01ab4275ac2c79ca0fdcdeeb3b7ab467c9bd8784554" ||

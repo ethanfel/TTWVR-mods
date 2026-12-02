@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Build a mod-manager-ready TTWVR Physical Lockpicking 1.1.9-r3 mod from local assets."""
+"""Build a mod-manager-ready TTWVR Physical Lockpicking 1.2.0-r1 mod from local assets."""
 import argparse
 import hashlib
 import json
@@ -16,6 +16,10 @@ ROOT = Path(__file__).resolve().parent
 SOURCE = ROOT / "source"
 TOOLS = SOURCE / "tools"
 SUPPORTED = {
+    "31625212d1d9e9a70f427d18435bdc1cf38b7f7c6c5079795f9b21b3fdfc6950": "1.2",
+    "1b208884eacb75c316357a6fca572d2670a6a596e63fe7a32bf8d9e4d79162d6": "1.2",
+    "a965327c208a9cb5e47a8df6476078e72df24ca9c775f21574d390007e0c16e4": "1.2",
+    "a5198b0e839f2f718407415bac67b744e5d5ea930680bb218e680efabab1f6f4": "1.2",
     "1cffc5d2387d9745cfb5fd52512071bb5b58533e39be7d79ca3a5813d876624d": "1.1.9",
     "312423a1d4c8cef7ad0255b1b8d7ba0a4e66096813097dc3885d1e35e503413c": "1.1.9",
     "3e9b583ac65dfbfe17b1d01ab4275ac2c79ca0fdcdeeb3b7ab467c9bd8784554": "1.1.9",
@@ -70,7 +74,7 @@ def main():
         parser.error("TTWVR.dll is missing from the supplied TTWVR mod")
     version = SUPPORTED.get(hashlib.sha256(dll.read_bytes()).hexdigest())
     if not version:
-        parser.error("Unsupported TTWVR.dll. 1.1.9-r3 supports TTWVR 1.1.6, 1.1.7, 1.1.8 and 1.1.9.")
+        parser.error("Unsupported TTWVR.dll. 1.2.0-r1 supports TTWVR 1.1.6, 1.1.7, 1.1.8, 1.1.9 and 1.2.")
     roots = []
     if args.mods:
         roots = [args.mods / row[1:] for row in args.modlist.read_text(encoding="utf-8-sig").splitlines()
@@ -141,7 +145,7 @@ def main():
         shutil.copyfile(SOURCE / "TTWVRPhysicalLockpicking.ini", plugins / "TTWVRPhysicalLockpicking.ini")
         for manifest in (SOURCE / "manifest").glob("*.json"):
             shutil.copyfile(manifest, assets / manifest.name)
-        (mod / "meta.ini").write_text("[General]\nversion=1.1.9-r3\ncomments=TTWVR Physical Lockpicking 1.1.9-r3\n", encoding="utf-8")
+        (mod / "meta.ini").write_text("[General]\nversion=1.2.0-r1\ncomments=TTWVR Physical Lockpicking 1.2.0-r1\n", encoding="utf-8")
         profiles = json.loads((TOOLS / "target_profiles.json").read_text())
         meshes = mod / "meshes/TTWVRPhysicalLockpicking"
         required = [mod / "TTWVRLockKit.esp", assets / "kit-pinch.bin", assets / "kit-world.bin", assets / "kit-surfaces.bin",
@@ -154,7 +158,7 @@ def main():
         share_identical_images(assets, "*.rgba")
         share_identical_images(mod / "textures/TTWVRPhysicalLockpicking", "*.dds")
         mod.rename(output)
-    print(f"1.1.9-r3 prepared in {output}. Enable this mod and TTWVRLockKit.esp and launch TTWVR as usual.")
+    print(f"1.2.0-r1 prepared in {output}. Enable this mod and TTWVRLockKit.esp and launch TTWVR as usual.")
 
 
 if __name__ == "__main__":

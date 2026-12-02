@@ -1,7 +1,7 @@
 # Install on Linux
 
 1. Download the [ready-to-play ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Physical-Lockpicking-Ready-to-Play.zip).
-2. In Fluorine, use **Install a mod from an archive** and select the ZIP. Enable the mod and **TTWVRLockKit.esp** in the profile you use for TTWVR 1.1.6, 1.1.7, 1.1.8 or 1.1.9.
+2. In Fluorine, use **Install a mod from an archive** and select the ZIP. Enable the mod and **TTWVRLockKit.esp** in the profile you use for TTWVR 1.1.6, 1.1.7, 1.1.8, 1.1.9 or 1.2.
 3. Start TTWVR with your usual headset and launcher.
 
 If upgrading from the old installer, enable just one copy of the addon. You can remove its old OpenXR registry entry and `TTWVR_PHYSICAL_LOCKPICKING=1` launch option.

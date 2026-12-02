@@ -2,6 +2,7 @@
 // Run under 32-bit Windows/Wine with the stock TTWVR DLL as an argument.
 // The host's real OpenVR poll and haptic methods run against test devices.
 #include "HostInput.h"
+#include "ControllerPoll.h"
 #include "Shared.h"
 #include <cassert>
 #include <cstdarg>
@@ -102,13 +103,21 @@ void ProcessHostInput(void *backend,HostPulse pulse,HostFrame &frame,bool valid,
 }
 int wmain(int argc,wchar_t **argv) {
   using namespace locks;
-  if ((argc != 3 && argc != 4) || (wcscmp(argv[1],L"116") && wcscmp(argv[1],L"117") && wcscmp(argv[1],L"118") && wcscmp(argv[1],L"119"))) return 2;
+  if (argc != 3 && argc != 4) return 2;
+  const struct { const wchar_t* argument; const HostLayout* layout; } versions[]{
+      {L"116", &host116}, {L"117", &host117}, {L"118", &host118},
+      {L"119", &host119}, {L"120", &host120}};
+  const HostLayout* selected = nullptr;
+  for (const auto& version : versions)
+    if (!wcscmp(argv[1], version.argument)) selected = version.layout;
+  if (!selected) return 2;
+  const auto& build = *selected;
   const bool direct = argc == 4 && wcscmp(argv[3], L"direct") == 0;
   const bool wrapped = argc == 4 && wcscmp(argv[3], L"wrapped") == 0;
   const bool mixed = argc == 4 && wcscmp(argv[3], L"mixed") == 0;
   if (argc == 4 && !direct && !wrapped && !mixed) return 2;
-  const auto &build = !wcscmp(argv[1],L"119") ? host119 : !wcscmp(argv[1],L"118") ? host118 : !wcscmp(argv[1],L"117") ? host117 : host116;
-  assert(needsLegacyMotionShaders(&build) == (wcscmp(argv[1],L"119") != 0));
+  const bool hasTimed = &build == &host119 || &build == &host120;
+  assert(needsLegacyMotionShaders(&build) == !hasTimed);
   assert(!needsLegacyMotionShaders(nullptr));
   HMODULE host=LoadLibraryW(argv[2]);
   if (!host) { std::printf("LoadLibrary failed %lu\n",GetLastError()); return 3; }
@@ -166,7 +175,6 @@ int wmain(int argc,wchar_t **argv) {
       ++i;
     }
   }
-  const bool hasTimed = &build == &host119;
   if (hasTimed) {
     DWORD old, ignored;
     assert(VirtualProtect(xrTable+36, sizeof(void*), PAGE_READWRITE, &old));
@@ -193,7 +201,11 @@ int wmain(int argc,wchar_t **argv) {
   if (hasTimed) {
     using Timed = bool (__thiscall*)(void*, int64_t, HostFrame*);
     auto timed = reinterpret_cast<Timed>(xrTable[36]);
-    auto& mode = reinterpret_cast<BYTE*>(host)[0x201bcd8+0x210];
+    unsigned manager = 0;
+    for (const auto& entry : ttwvr::scheduledInputLayouts)
+      if (entry.xrTable == build.openXR.table) manager = entry.manager;
+    assert(manager);
+    auto& mode = reinterpret_cast<BYTE*>(host)[manager+0x210];
     xrBackend = &xrTable;
     xrPulse = reinterpret_cast<HostPulse>(xrTable[build.pulseSlot]);
     mode = 1;

@@ -10,7 +10,7 @@ import sys
 from prepare import SUPPORTED
 
 HERE = Path(__file__).resolve().parent
-MOD = "TTWVR Physical Lockpicking - 1.1.9-r3"
+MOD = "TTWVR Physical Lockpicking - 1.2.0-r1"
 
 
 def ask(label, default=None):
@@ -29,8 +29,8 @@ def main():
     if sys.version_info[:2] not in ((3, 11), (3, 12)):
         raise ValueError("Run the installer with Python 3.11 or 3.12.")
     if not (HERE / "bin/TTWVRPhysicalLockpicking.dll").is_file():
-        raise ValueError("Extract the complete 1.1.9-r3 release ZIP and run install.py there.")
-    print("TTWVR Physical Lockpicking · 1.1.9-r3\nClose Fallout and the mod manager before continuing.")
+        raise ValueError("Extract the complete 1.2.0-r1 release ZIP and run install.py there.")
+    print("TTWVR Physical Lockpicking · 1.2.0-r1\nClose Fallout and the mod manager before continuing.")
     game = local(ask("Managed game folder containing FalloutNV.exe"))
     if not (game / "FalloutNV.exe").is_file():
         raise ValueError(f"FalloutNV.exe is missing from {game}")
@@ -57,7 +57,7 @@ def main():
         raise ValueError("The selected profile has no enabled TTWVR.dll in that mods folder.")
     digest = hashlib.sha256((host / "NVSE/Plugins/TTWVR.dll").read_bytes()).hexdigest()
     if digest not in SUPPORTED:
-        raise ValueError(f"The enabled TTWVR.dll in {host} does not match TTWVR 1.1.6, 1.1.7, 1.1.8 or 1.1.9.")
+        raise ValueError(f"The enabled TTWVR.dll in {host} does not match TTWVR 1.1.6, 1.1.7, 1.1.8, 1.1.9 or 1.2.")
     output = mods / MOD
     if output.exists():
         raise ValueError(f"{output} already exists. For an update or a second profile, use the manual preparation command in the guide.")

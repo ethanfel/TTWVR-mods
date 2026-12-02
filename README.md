@@ -4,7 +4,7 @@ Independent add-ons for **Tale of Two Realities VR** in Fallout: New Vegas. Star
 
 ## Add-ons
 
-All listed add-ons support **TTWVR 1.2** except **Physical Lockpicking**. Its latest supported host is **TTWVR 1.1.9**.
+All listed add-ons support **TTWVR 1.2**.
 
 | Guide | What it does | Download |
 | --- | --- | --- |
