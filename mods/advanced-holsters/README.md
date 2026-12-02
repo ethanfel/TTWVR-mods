@@ -18,7 +18,7 @@ Assign the first item to a numbered favorite and enable its body holster in TTWV
 | Main item | Grip the holster and pull away. |
 | Alternate item | Hold trigger on the drawing hand, grip the holster, then pull away. |
 
-Each hand gets a short vibration when it reaches an enabled body holster, including while carrying an item back. Adjust `TouchStrength` (0–100, default 65) in `NVSE/Plugins/TTWVRAdvancedHolsters.ini`. Set it to 0 to turn the vibration off.
+Each hand gets one short tap when it enters a holster, including when returning an item. On TTWVR 1.2 this replaces the continuous hover buzz. Set `TouchStrength` in `NVSE/Plugins/TTWVRAdvancedHolsters.ini` to adjust the tap (0–100, default 65). Set it to 0 for silent holster contact. Restart the game after editing.
 
 For a canteen and flares together, assign **Vault 13 Canteen (Drink)** from Weapons as the main favorite and **R-3 Flares** as ALT on the same slot. Carry the original Vault 13 canteen and capped road flares.
 

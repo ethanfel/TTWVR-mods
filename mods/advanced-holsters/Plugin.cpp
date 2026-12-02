@@ -223,6 +223,7 @@ struct AlternateDraw {
 AlternateDraw heldAlternates[2]; // Game thread only.
 holsters::Touch touches[2];
 float touchStrength = .65f;
+bool nativeHoverReplaced{}; // Game thread only.
 DWORD stamp{};
 std::atomic<DWORD> hovering[2]{};
 bool raw(int hand, bool bank) {
@@ -613,6 +614,30 @@ bool patch(Hook &h, Ptr from, Ptr to) {
     VirtualProtect(h.site, 5, old, &ignored);
     return ok;
 }
+// TTWVR 1.2 records the nearest zone for each hand, then sends a 100 ms pulse
+// every 90 ms. Keep its zone detection and skip only that periodic output.
+bool replaceNativeHover() {
+    Ptr compare = host + layout->hoverComparison;
+    Ptr check = compare + 0x26;
+    const unsigned char zoneCompare[]{0x3b, 0x1c, 0xb5};
+    const unsigned char skipIfOutside[]{0x85, 0xdb, 0x78, 0x5f};
+    const unsigned char timer[]{0x83, 0xf9, 0x5a, 0x72, 0x3e};
+    const unsigned char pulseCall[]{0xff, 0x92, 0xbc, 0, 0, 0};
+    if (std::memcmp(compare, zoneCompare, sizeof zoneCompare) ||
+        at<Ptr>(compare, 3) != host + layout->hoverZones ||
+        std::memcmp(check, skipIfOutside, sizeof skipIfOutside) ||
+        std::memcmp(check + 0x20, timer, sizeof timer) ||
+        std::memcmp(check + 0x4f, pulseCall, sizeof pulseCall))
+        return false;
+    Ptr jump = check + 2;
+    DWORD previous, ignored;
+    if (!VirtualProtect(jump, 1, PAGE_EXECUTE_READWRITE, &previous))
+        return false;
+    *jump = 0xeb; // All zones skip to the next hand, including occupied holsters.
+    FlushInstructionCache(GetCurrentProcess(), jump, 1);
+    VirtualProtect(jump, 1, previous, &ignored);
+    return true;
+}
 bool install() {
     auto game = reinterpret_cast<Ptr>(GetModuleHandleW(nullptr));
     std::vector<Hook> hooks = {
@@ -664,6 +689,10 @@ bool install() {
             }
             return false;
         }
+    if (layout->hoverComparison) {
+        nativeHoverReplaced = replaceNativeHover();
+        log(nativeHoverReplaced ? "native_hover_replaced" : "native_hover_layout_mismatch");
+    }
     return true;
 }
 void reset() {
@@ -719,7 +748,7 @@ void __cdecl message(Message *m) {
     if (!attempted) {
         attempted = true;
         installed = inputs && compileScripts() && install();
-        log(installed ? "ready 1.2.0-r1" : "inactive (host or script mismatch)");
+        log(installed ? "ready 1.2.0-r2" : "inactive (host or script mismatch)");
     }
     if (!installed)
         return;
@@ -761,9 +790,16 @@ void __cdecl message(Message *m) {
         int nearest = play && pc ? fn<int(__cdecl *)(Ptr, int)>(layout->holster.nearHand)(pc, h) : -1;
         {
             std::lock_guard guard(inputMutex);
-            if (play && pc)
-                touches[h].locate(slotOK(nearest) ? nearest : -1, GetTickCount());
-            else
+            if (play && pc) {
+                int zone = slotOK(nearest) ? nearest : -1;
+                if (zone < 0 && nativeHoverReplaced) {
+                    // The native hover pass also recognizes two unnumbered zones.
+                    int native = at<int>(host, layout->hoverZones + sizeof(int) * h);
+                    if (native == 8 || native == 9)
+                        zone = native;
+                }
+                touches[h].locate(zone, GetTickCount());
+            } else
                 touches[h] = {};
         }
         int slot = occupied ? -1 : nearest;
@@ -786,7 +822,7 @@ extern "C" __declspec(dllexport) int AdvancedHolsterFormV1(int hand, int slot) {
 extern "C" __declspec(dllexport) bool NVSEPlugin_Query(const NVSE *n, Info *info) {
     if (!n || !info)
         return false;
-    *info = {1, "TTWVR Advanced Holsters", 1020001};
+    *info = {1, "TTWVR Advanced Holsters", 1020002};
     return !n->editor && n->runtime == 0x040020d0;
 }
 extern "C" __declspec(dllexport) bool NVSEPlugin_Load(const NVSE *n) {
