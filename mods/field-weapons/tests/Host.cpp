@@ -39,6 +39,53 @@ extern "C" void exercisePouch(void* site,void* frame,int inside);
 asm("_exercisePouch: pushl %ebp; movl 12(%esp),%ebp; movl 8(%esp),%edx;"
     "cmpl $0,16(%esp); call *%edx; popl %ebp; ret");
 
+// Enter the real 1.2 release sequence after the native code resolves the pouch
+// center into EAX. Its distance call cleans up six earlier arguments as well.
+extern "C" int releaseMagazineAt(void* site,void* frame,const Vec* pouch);
+asm("_releaseMagazineAt: pushl %ebp; movl 12(%esp),%ebp; movl 8(%esp),%edx;"
+    "movl 16(%esp),%eax; pushl $.LpouchExit; subl $24,%esp; jmp *%edx;"
+    ".LpouchExit: popl %ebp; ret");
+
+void testMagazineDistances(host::Ptr base) {
+    constexpr unsigned site=0x3f9ac3;
+    unsigned char frame[0x2300]{},ammo[0x10]{},gun[0x10]{};
+    auto top=frame+sizeof frame;
+    auto ammoPtr=ammo;
+    ammo[4]=0x29;
+    const unsigned id=0x4485;
+    std::memcpy(ammo+0xc,&id,4);
+    std::memcpy(top-0x1894,&ammoPtr,4);
+    const Vec pouch{50,20,10},inside{51,20,10},outside{100,20,10},dock{50,36,10};
+    const float units=8.f;
+    std::memcpy(top-0x1840,&units,4);
+    std::memcpy(top-0x1db4,&dock,sizeof dock);
+    const unsigned char radiusOne[]{0xd9,0xe8,0xc3}; // fld1, ret
+    writeBytes(base+0x3dd320,radiusOne,sizeof radiusOne);
+    const unsigned char accepted[]{0xb8,1,0,0,0,0xc3},dropped[]{0x31,0xc0,0xc3};
+    writeBytes(base+site+6,dropped,sizeof dropped);
+    writeBytes(base+site+6+0x82,accepted,sizeof accepted);
+    *reinterpret_cast<host::Ptr*>(base+0x1cfa894)=gun;
+    auto release=[&](bool field, Vec hand, Vec magazine, int count, bool accepted) {
+        *reinterpret_cast<host::Ptr*>(base+0x19187f8)=field ? gun : nullptr;
+        auto& rounds=*reinterpret_cast<int*>(base+0x1cfaa20);
+        rounds=count;
+        std::memcpy(top-0x1960,&hand,sizeof hand);
+        std::memcpy(top-0x199c,&magazine,sizeof magazine);
+        assert(releaseMagazineAt(base+0x3f9a69,top,&pouch)==int(accepted));
+        assert(host::takePouchReturn(0)==(accepted && count ? id : 0));
+        assert(host::takePouchReturn(0)==0 && rounds==count);
+    };
+    release(true,outside,inside,7,true);
+    release(true,outside,dock,7,true);
+    release(true,inside,outside,7,true);
+    release(true,outside,outside,7,false);
+    release(true,outside,{58,20,10},7,false); // exactly at native radius
+    release(true,outside,inside,0,true);
+    release(false,outside,inside,7,false);
+    release(false,inside,outside,7,true);
+    *reinterpret_cast<host::Ptr*>(base+0x1cfa894)=nullptr;
+}
+
 void testPouch(host::Ptr base,unsigned magSite,unsigned spareSite,int offset,
                unsigned magazineRounds,unsigned spareRounds) {
     assert(host::observePouchReturns());
@@ -173,7 +220,8 @@ void testNative(host::Ptr base) {
     std::memcpy(&dst,restoreSite+1,4);
     assert(restoreSite+5+dst==reinterpret_cast<host::Ptr>(+restore));
     testPouch(base,0x3f9ac3,0x3fc55c,0x1894,0x1cfaa20,0x1cfab5c);
-    std::puts("TTWVR 1.2 native release and both ammo-pouch paths passed");
+    testMagazineDistances(base);
+    std::puts("TTWVR 1.2 native release, field magazine distances and both ammo-pouch paths passed");
 }
 
 int wmain(int argc,wchar_t** argv) {

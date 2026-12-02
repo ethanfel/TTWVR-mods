@@ -1,6 +1,6 @@
 WINCXX ?= i686-w64-mingw32-g++
 FLAGS := -std=c++17 -O2 -Wall -Wextra -Werror
-VERSION := 1.2.0-r2
+VERSION := 1.2.0-r3
 PLUGIN := build/NVSE/Plugins/TTWVRFieldWeapons.dll
 ZIP := build/TTWVR-Field-Weapons-$(VERSION).zip
 
@@ -12,7 +12,7 @@ test: tests/Motion.cpp src/Motion.h src/Impact.h src/HolsterGrace.h
 	mkdir -p build
 	$(CXX) $(FLAGS) tests/Motion.cpp -o build/test-motion
 	./build/test-motion
-build/test-host.exe: tests/Host.cpp src/Host.cpp src/Host.h src/HostLayout.h src/Motion.h
+build/test-host.exe: tests/Host.cpp src/Host.cpp src/Host.h src/HostLayout.h src/DropFloor.h src/Game.h src/Motion.h
 	mkdir -p build
 	$(WINCXX) $(FLAGS) -municode -static tests/Host.cpp src/Host.cpp -o $@
 build/NVSE/Plugins/TTWVRFieldWeapons.ini: TTWVRFieldWeapons.ini

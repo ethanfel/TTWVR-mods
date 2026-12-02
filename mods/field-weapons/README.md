@@ -9,7 +9,10 @@ On TTWVR 1.2, grab a loose weapon with either hand and use TTWVR’s normal firi
 
 ## TTWVR 1.2
 
-**Field Weapons 1.2.0-r2** uses TTWVR’s own pickup, hand transfer, reload, backpack and holster handling.
+**Field Weapons 1.2.0-r3** fixes two problems with TTWVR’s native handling.
+
+- Dropped weapons check for solid floors and ledges while the game hands them over to physics.
+- To store rounds from a field weapon, move the held magazine into your ammo pouch and release grip. The magazine can reach the pouch even when your hand is just outside its radius.
 
 | To do this | In game |
 | --- | --- |

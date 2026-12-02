@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstring>
 #include "Host.h"
+#include "DropFloor.h"
 #include "HostLayout.h"
 
 namespace host {
@@ -15,6 +16,8 @@ const Layout* layout;
 const ReloadLayout* reload;
 using DropTick=bool (__cdecl*)(Ptr,double);
 DropTick originalDropTick;
+thread_local bool nativeGameThread;
+bool floorLayout;
 SRWLOCK dropLock=SRWLOCK_INIT;
 DropBatch drops;
 unsigned dropCount;
@@ -90,6 +93,22 @@ bool __cdecl observeDrop(Ptr record,double time) {
             ReleaseSRWLockExclusive(&dropLock);
         }
     }
+    if (nativeGameThread && floorLayout && game::field<int>(record,0x68)<2) {
+        const float dt=static_cast<float>(std::clamp(time-lastUpdate,0.0,0.05));
+        Ptr pc=game::player();
+        Ptr ref=game::lookup(game::field<unsigned>(record,0));
+        if (dt>0.f && pc && game::eligible(ref) && game::ptr(pc,0x40)==game::ptr(ref,0x40) &&
+            game::id(game::ptr(ref,0x20))==game::field<unsigned>(record,4)) {
+            using Settings=Ptr (__cdecl*)();
+            const Ptr settings=reinterpret_cast<Settings>(base+0xcb44)();
+            const float gravity=9.81f*game::field<float>(settings,0x28);
+            Vec position=game::field<Vec>(record,8), velocity=game::field<Vec>(record,0x14);
+            if (dropfloor::constrain(pc,position,velocity,dt,gravity)) {
+                std::memcpy(record+0x10,&position.z,sizeof(float));
+                std::memcpy(record+0x1c,&velocity.z,sizeof(float));
+            }
+        }
+    }
     return originalDropTick(record,time);
 }
 
@@ -130,6 +149,13 @@ bool connectDropTick() {
         return false;
     DWORD old,ignored;
     if (!VirtualProtect(call,5,PAGE_EXECUTE_READWRITE,&old)) return false;
+    // Match the native phase check, gravity accessor, and final position write.
+    const unsigned char phase[]={0x83,0x7f,0x68,0x02};
+    const unsigned char units[]={0xe8,0x93,0x6b,0xb3,0xff};
+    const unsigned char positionZ[]={0xf3,0x0f,0x11,0x4f,0x10};
+    floorLayout=!std::memcmp(base+0x4d5f96,phase,sizeof phase) &&
+        !std::memcmp(base+0x4d5fac,units,sizeof units) &&
+        !std::memcmp(base+0x4d6009,positionZ,sizeof positionZ);
     originalDropTick=reinterpret_cast<DropTick>(base+0x4d5ed0);
     DWORD dest=DWORD(reinterpret_cast<uintptr_t>(observeDrop)-reinterpret_cast<uintptr_t>(call+5));
     std::memcpy(call+1,&dest,sizeof dest);
@@ -416,6 +442,45 @@ int holsterAt(Ptr player,int hand) {
     int index=reinterpret_cast<int (__cdecl*)(Ptr,int)>(fn)(player,hand);
     return unsigned(index)<8 ? index+1 : 0;
 }
+// TTWVR 1.2 uses a hand interaction point to decide where a pulled magazine
+// landed. A per-weapon grip can put the magazine itself well away from that point.
+using Distance=float (__cdecl*)(const Vec*,const Vec*);
+static PouchLog pouchLog;
+extern "C" float __attribute__((force_align_arg_pointer)) fwMagazineDistance(
+        const Vec* hand,const Vec* pouch,const Vec* magazine,const Vec* dock) {
+    auto distance=reinterpret_cast<Distance>(base+0x3c6d60);
+    const float handGap=distance(hand,pouch);
+    const Ptr gun=game::ptr(base,0x1cfa894);
+    if (!gun || gun!=game::ptr(base,0x19187f8)) return handGap;
+    auto positioned=[](const Vec& p) { return p.valid() && (p.x || p.y || p.z); };
+    if (!positioned(*magazine)) return handGap;
+    const float magazineGap=distance(magazine,pouch);
+    // Compare mesh origins as well. The native dock transform includes the
+    // model's offset from the pouch interaction point, particularly on cells.
+    float gap=std::fmin(handGap,magazineGap);
+    float dockGap=-1.f;
+    if (positioned(*dock)) {
+        dockGap=distance(magazine,dock);
+        gap=std::fmin(gap,dockGap);
+    }
+    if (pouchLog) pouchLog("field_magazine_release gun=%08x hand_gap=%.2f magazine_gap=%.2f dock_gap=%.2f",
+                          objectId(gun),handGap,magazineGap,dockGap);
+    return gap;
+}
+extern "C" void fwCheckMagazine();
+asm(R"(
+.text
+_fwCheckMagazine:
+    leal -0x1db4(%ebp), %eax
+    pushl %eax
+    leal -0x199c(%ebp), %eax
+    pushl %eax
+    pushl 16(%esp)
+    pushl 16(%esp)
+    call _fwMagazineDistance
+    addl $16,%esp
+    ret
+)");
 // These two branches are taken only when TTWVR accepts a release in its pouch.
 // The neighbouring world-drop path supplies the active ammo and round count.
 struct PouchReturn {
@@ -465,7 +530,7 @@ _fwSpareReturned:
     popfl
     ret
 )");
-bool observePouchReturns() {
+bool observePouchReturns(PouchLog trace) {
     if (!layout && !nativeDrops()) return false;
     Ptr branches[]{base+(layout ? layout->magazineReturn : 0x3f9ac3),
                    base+(layout ? layout->spareReturn : 0x3fc55c)};
@@ -488,16 +553,31 @@ bool observePouchReturns() {
         if (roundsRva>imageSize-sizeof(int)) return false;
         if (event.ammoFrameOffset>=0 || event.ammoFrameOffset < -0x4000) return false;
     }
-    // Both conditional jumps lie in this single range. Only change their destinations.
-    SIZE_T size=branches[1]+6-branches[0];
+    Ptr first=branches[0];
+    if (nativeDrops()) {
+        Ptr check=base+0x3f9a71;
+        const unsigned char hand[]{0x8d,0x85,0xa0,0xe6,0xff,0xff,0x50};
+        const unsigned char magazine[]{0x8d,0x85,0x64,0xe6,0xff,0xff,0x50};
+        const unsigned char dock[]{0x8d,0x85,0x4c,0xe2,0xff,0xff,0x50};
+        if (!pointsTo(check,0x3c6d60) || !pointsTo(base+0x3f9a51,0x3c52f0) ||
+            !pointsTo(base+0x3f9ae9,0x3d47e0) || std::memcmp(check-7,hand,sizeof hand) ||
+            std::memcmp(base+0x3f9ad5,magazine,sizeof magazine) ||
+            std::memcmp(base+0x3f9a56,dock,sizeof dock)) return false;
+        first=check;
+    }
+    SIZE_T size=branches[1]+6-first;
     DWORD old,ignored;
-    if (!VirtualProtect(branches[0],size,PAGE_EXECUTE_READWRITE,&old)) return false;
+    if (!VirtualProtect(first,size,PAGE_EXECUTE_READWRITE,&old)) return false;
+    if (nativeDrops()) {
+        pouchLog=trace;
+        writeCall(first,reinterpret_cast<uintptr_t>(fwCheckMagazine));
+    }
     for (unsigned i=0;i<2;++i) {
         auto offset=DWORD(reinterpret_cast<uintptr_t>(observers[i])-reinterpret_cast<uintptr_t>(branches[i]+6));
         std::memcpy(branches[i]+2,&offset,sizeof offset);
     }
-    FlushInstructionCache(GetCurrentProcess(),branches[0],size);
-    VirtualProtect(branches[0],size,old,&ignored);
+    FlushInstructionCache(GetCurrentProcess(),first,size);
+    VirtualProtect(first,size,old,&ignored);
     return true;
 }
 unsigned takePouchReturn(unsigned kind) {
@@ -573,6 +653,7 @@ void resetDrops() {
     ReleaseSRWLockExclusive(&dropLock);
 }
 unsigned drainDrops(DropBatch& out) {
+    nativeGameThread=true;
     AcquireSRWLockExclusive(&dropLock);
     const unsigned count=dropCount;
     std::copy_n(drops.begin(),count,out.begin());

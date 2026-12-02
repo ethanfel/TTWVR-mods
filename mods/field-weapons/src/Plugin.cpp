@@ -252,7 +252,8 @@ begin Function {ammo}
  PlaySound cue
  SetFunctionValue cue
 end)");
-    log("ammo_pouch_audio=%d",pouchSound && host::observePouchReturns());
+    const bool pouchReady=host::observePouchReturns(log);
+    log("ammo_pouch_return=%d ammo_pouch_audio=%d",pouchReady,pouchReady && pouchSound);
     keyOwner=scripts->compile("int slot\nbegin Function {slot}\n SetFunctionValue (GetHotkeyItemRef slot)\nend");
     if (host::nativeDrops()) return keyOwner && hasContact && writeClip && compileOwnership() &&
         host::observeNativeInventory(nativePickup,deferNativeEquip);
@@ -1127,7 +1128,7 @@ void __cdecl message(Message* msg) {
 }
 extern "C" __declspec(dllexport) bool NVSEPlugin_Query(const NVSE* n,Info* info) {
     if (!n || !info) return false;
-    *info={1,"TTWVR Field Weapons",25};
+    *info={1,"TTWVR Field Weapons",26};
     return !n->isEditor && n->runtime==0x040020d0 && n->version>=6;
 }
 extern "C" __declspec(dllexport) bool NVSEPlugin_Load(const NVSE* n) {
