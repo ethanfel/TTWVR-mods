@@ -12,6 +12,7 @@
 #include "Trip.h"
 #include "PhysicalGait.h"
 #include "OriginalSettings.h"
+#include "PhysicalJump.h"
 #include "NativeSprint.h"
 #include <chrono>
 #include <string>
@@ -55,6 +56,9 @@ unsigned char* host;
 const ControllerLayout* layout=nullptr;
 Scripts* scripts;
 void* gameplay;
+void* jumpAction=nullptr;
+walk::PhysicalJump jump; // Input thread, under inputLock.
+std::atomic<ULONGLONG> jumpUntil{};
 SOCKET input=INVALID_SOCKET;
 walk::Axis axis;
 walk::PhysicalGait headGait;
@@ -196,6 +200,22 @@ void processFrame(bool ok,Frame* f,bool timed) {
     if (walkingMode==walk::Mode::Physical || directed) eligible=headReady && gameplayInput;
     const double t=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     const double height=headReady ? walk::neckHeight(f->head.xyz[1],f->head.quat) : 0.;
+    if (jumpAction) {
+        if (gameplayInput && headReady && std::isfinite(height) && (directed || walkingMode==walk::Mode::Physical)) {
+            const auto gripY=[&](int side) {
+                const auto& grip=f->hands[side].grip;
+                return grip.valid && grip.tracked ? grip.xyz[1] : NAN;
+            };
+            const auto gesture=jump.sample(t,height,gripY(0),gripY(1));
+            if (gesture!=walk::PhysicalJump::Gesture::None) {
+                jumpUntil=now+150;
+                log("physical_jump gesture=%s",gesture==walk::PhysicalJump::Gesture::Hands ? "hands" : "head");
+            }
+        } else {
+            jump={};
+            jumpUntil=0;
+        }
+    }
     float physical=directed ? 0.f : static_cast<float>(headGait.sample(t,height,eligible && walkingMode!=walk::Mode::Webcam));
     auto movement=axis.apply(x,y,eligible,now);
     float chosen=axis.needsNeutral ? 0.f : axis.value;
@@ -307,6 +327,18 @@ bool connect() {
     }
     gameplay=scripts->compile("int m\nbegin Function {}\n let m := GetActiveMenuMode\n SetFunctionValue (eval (m == 0 || m == 1004) && player.GetDead == 0)\nend");
     if(!gameplay) return false;
+    if (!std::strcmp(layout->version,"1.2") && GetPrivateProfileIntW(L"Walking",L"PhysicalJump",0,walk::gameIni)) {
+        // TTWVR remaps the physical button. Ask for the logical Jump control
+        // so Fallout handles its normal player-state and movement restrictions.
+        jumpAction=scripts->compile(
+            "begin Function {}\n"
+            " if GetPlayerControlsDisabled 1 0 0 0 0 0 0\n"
+            "  SetFunctionValue -1\n"
+            " else\n"
+            "  SetFunctionValue (TapControl 12)\n"
+            " endif\nend");
+        log("physical_jump control=%s",jumpAction ? "ready" : "unavailable");
+    }
     walkingMode=walk::readGameMode();
     if (walkingMode==walk::Mode::Original) originalOptions=walk::readOriginalOptions(walk::gameIni);
     log("walking_mode=%s",modeName(walkingMode));
@@ -342,7 +374,7 @@ void __cdecl message(Message* m) {
         if (toggleSprint && sprintOwnership.owned && host[layout->sprint->active]) toggleSprint();
         nativeSprint::configure();
         trip.interrupt();worldWindow={};sprintOwnership={};
-        AcquireSRWLockExclusive(&inputLock); axis={}; headGait={}; combined={}; original={}; sprintUntil=0; pollWindow={}; ReleaseSRWLockExclusive(&inputLock);
+        AcquireSRWLockExclusive(&inputLock); axis={}; headGait={}; combined={}; original={}; sprintUntil=0; jumpUntil=0; jump={}; pollWindow={}; ReleaseSRWLockExclusive(&inputLock);
         return;
     case 20: break;
     default: return;
@@ -362,7 +394,7 @@ void __cdecl message(Message* m) {
         const bool changed=selected!=walkingMode;
         if (changed) {
             walkingMode=selected; axis={}; headGait={}; combined={}; original={};
-            sprintUntil=0; pollWindow={}; worldWindow={};
+            sprintUntil=0; jumpUntil=0; jump={}; pollWindow={}; worldWindow={};
             if (selected==walk::Mode::Original) originalOptions=walk::readOriginalOptions(walk::gameIni);
         }
         ReleaseSRWLockExclusive(&inputLock);
@@ -371,6 +403,13 @@ void __cdecl message(Message* m) {
     Value result;
     bool playing=scripts->call(gameplay,nullptr,nullptr,&result,0) && result.type==1 && result.number==1;
     gameUntil=playing ? now+160 : 0;
+    if (jumpAction && jumpUntil.exchange(0)>now && playing && !host[layout->wheelOpen]) {
+        Value accepted{};
+        const bool called=scripts->call(jumpAction,nullptr,nullptr,&accepted,0) && accepted.type==1;
+        const char* outcome=!called ? "unavailable" : accepted.number==1 ? "requested" :
+            accepted.number==-1 ? "movement_disabled" : "unbound";
+        log("physical_jump action=%s",outcome);
+    }
     if (toggleSprint && (walkingMode==walk::Mode::Original || sprintOwnership.requested)) {
         const bool supported=sprintControls || (!originalOptions.gradualSprint && originalOptions.sprintConsumesAP);
         const bool want=supported && walkingMode==walk::Mode::Original && playing && now<sprintUntil.load();

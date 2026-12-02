@@ -22,6 +22,7 @@ Edit `NVSE/Plugins/TTWVRPhysicalWalking.ini` inside the installed mod and restar
 | Setting | Default | What it changes |
 | --- | --- | --- |
 | `Mode` | `Original` | Use the stick to choose direction. Choose `Physical` to march forward hands-free. |
+| `PhysicalJump` | `0` | Under `[Walking]`, set to `1` on TTWVR 1.2 to jump in place. Dip briefly and rise briskly. Swinging both hands up allows a smaller hop. You can also keep your hands on a weapon and make a more pronounced hop. Works with the stick centered or held. |
 | `VelocitySensitivity` | `2.5` | Raise it to travel faster with smaller steps. |
 | `StrideSmoothingMs` | `220` | Evens out speed between footsteps. Set to `0` for the unsmoothed response. |
 | `MinimumHeadMotion` | `0.0` | Raise it slightly if small head movements start you walking while the stick is held. |

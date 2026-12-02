@@ -1,10 +1,69 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "PhysicalGait.h"
 #include "TestLane.h"
+#include "PhysicalJump.h"
 #include "OriginalWalking.h"
 #include <cassert>
 #include <cstdio>
 
+
+// Exercise the detector with tracking-space motion sampled at headset and game rates.
+static void checkPhysicalJump() {
+    using Gesture=walk::PhysicalJump::Gesture;
+    enum Trace { Assisted, Steady, OneArm, NoSwing, OppositeArms, Running, ArmsOnly, Crouch,
+                 GripLost, HeadLost, HandsUntracked };
+    for (int hz : {30,72,90,120}) {
+        for (const auto scenario : {Assisted, Steady, OneArm, NoSwing, OppositeArms, Running,
+                                    ArmsOnly, Crouch, GripLost, HeadLost, HandsUntracked}) {
+            walk::PhysicalJump detector;
+            int events=0;
+            for (int i=0;i<3*hz;++i) {
+                const double t=double(i)/hz;
+                double head=1.6,left=1.2,right=1.3;
+                if (scenario<=OppositeArms || scenario==GripLost || scenario==HandsUntracked) {
+                    const bool strongHop=scenario==Steady || scenario==HandsUntracked;
+                    const double u=std::fmod(t,1.5)-.55;
+                    const double height=strongHop ? .15 : .065;
+                    double offset=0.,swing=0.;
+                    if (u>=0. && u<.15) offset=-.09*u/.15;
+                    else if (u>=.15 && u<.31) {
+                        const double p=(u-.15)/.16;
+                        offset=-.09+(.09+height)*p; swing=.13*p;
+                    } else if (u>=.31 && u<.50) {
+                        const double p=1.-(u-.31)/.19;
+                        offset=height*p; swing=.13*p;
+                    }
+                    head+=offset;
+                    if (!strongHop) {
+                        left+=offset+(scenario==NoSwing ? 0. : swing);
+                        right+=offset+(scenario==OppositeArms ? -swing : scenario==OneArm || scenario==NoSwing ? 0. : swing);
+                    }
+                    if (scenario==HandsUntracked) left=right=NAN;
+                    if (scenario==GripLost && u>.17 && u<.27) right=NAN;
+                } else if (scenario==Running) {
+                    // Running with opposite arm swing, then coming to a stop.
+                    double phase=2.*3.141592653589793*2.1*std::clamp(t-.4,0.,2.);
+                    head+=.065*std::sin(phase); left+=.13*std::sin(phase); right-=.13*std::sin(phase);
+                } else if (scenario==ArmsOnly) {
+                    left+=.2*std::sin(t*12.); right+=.2*std::sin(t*12.);
+                } else if (scenario==Crouch) {
+                    // Lower, hold a crouch, rise, then tracking recenters.
+                    head-=.28*std::clamp((t-.35)/.42,0.,1.);
+                    head+=.28*std::clamp((t-1.6)/.28,0.,1.)+(t>2.3 ? .3 : 0.);
+                } else if (scenario==HeadLost) {
+                    head=t<.75 ? head : t<.9 ? head-.08 : t<1.10 ? NAN : head+.13;
+                }
+                const auto g=detector.sample(t,head,left,right);
+                if (g!=Gesture::None) {
+                    assert(g==(scenario==Assisted ? Gesture::Hands : Gesture::Head));
+                    ++events;
+                }
+                assert(detector.sample(t,head,left,right)==Gesture::None);
+            }
+            assert(events==(scenario==Assisted || scenario==Steady || scenario==HandsUntracked ? 2 : 0));
+        }
+    }
+}
 
 static void checkOriginalWalking() {
     walk::OriginalOptions o;
@@ -126,6 +185,7 @@ static void checkStrideSmoothing() {
 }
 
 int main() {
+    checkPhysicalJump();
     checkOriginalWalking();
     checkSprintRamp();
     checkStrideSmoothing();
