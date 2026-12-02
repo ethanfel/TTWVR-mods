@@ -12,7 +12,7 @@ VERSION = re.compile(r"-v?\d+\.\d+\.\d+(?:-r\d+)?(?=-Ready-to-Play\.zip$|\.zip$)
 PACKAGES = {
     "TTWVR-Advanced-Holsters.zip", "TTWVR-Advanced-Sorting.zip", "TTWVR-Alcohol.zip",
     "TTWVRBearTraps.zip", "TTWVRClutterAudio.zip", "TTWVR-Field-Lights.zip",
-    "TTWVR-Field-Lights-Interiors.zip", "TTWVR-Field-Weapons.zip",
+    "TTWVR-Field-Lights-Interiors.zip", "TTWVR-Field-Weapons.zip", "TTWVR-Field-Weapons-Classic.zip",
     "TTWVR-Night-Vision-Gesture.zip", "TTWVR-OBS-Control.zip", "TTWVR-Physical-Canteen.zip",
     "TTWVR-Physical-Lockpicking-Ready-to-Play.zip", "TTWVR-Physical-Walking.zip",
     "TTWVR-Readable-Books-Kit.zip", "TTWVR-Holster-Editor.zip", "TTWVR-Holster-Editor.html",
