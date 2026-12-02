@@ -89,7 +89,7 @@ struct Flight {
     Vec releaseVelocity;
     DWORD since, lastSample{}, lastMoving{};
     float incomingSpeed{};
-    bool launched{};
+    bool launched{}, nativeDrop{};
 };
 std::vector<Flight> flights;
 void log(const char* format,...) {
@@ -104,7 +104,106 @@ template<class... Args> Value call(void* script,Args... args) {
     if (!scripts->call(script,nullptr,nullptr,&v,sizeof...(args),args...)) return {};
     return v;
 }
+struct NativeRestore {
+    unsigned previous{}, released{};
+    Ptr stack{}, cell{};
+    DWORD since{};
+    bool passedFrame{};
+};
+NativeRestore delayedEquip;
+SRWLOCK inventoryLock=SRWLOCK_INIT;
+struct InventoryGuard {
+    InventoryGuard() { AcquireSRWLockExclusive(&inventoryLock); }
+    ~InventoryGuard() { ReleaseSRWLockExclusive(&inventoryLock); }
+};
+// Fallout can still be processing the removal when TTWVR requests the prior gun.
+bool __cdecl deferNativeEquip(Ptr pc,Ptr gun,Ptr stack) {
+    if (!pc || !gun) return false;
+    InventoryGuard guard;
+    delayedEquip={id(gun),id(equipped(pc)),stack,ptr(pc,0x40),GetTickCount()};
+    return true;
+}
+void finishNativeEquip(Ptr pc,DWORD now) {
+    NativeRestore request;
+    {
+        InventoryGuard guard;
+        if (!delayedEquip.previous) return;
+        if (!delayedEquip.passedFrame) { delayedEquip.passedFrame=true; return; }
+        if (static_cast<LONG>(now-delayedEquip.since)<250) return;
+        request=delayedEquip;
+        delayedEquip={};
+    }
+    if (request.cell!=ptr(pc,0x40) || now-request.since>1000) return;
+    Ptr form=lookup(request.previous), current=equipped(pc);
+    if (!form || (current && current!=form && id(current)!=request.released && id(current)!=0x1f4)) return;
+    const auto inventory=stacks(pc,form);
+    if (current==form && (!request.stack || inventory.worn()==request.stack)) return;
+    if (!inventory.contains(request.stack) && inventory.listed.size()>1) return;
+    Ptr exact=inventory.contains(request.stack) ? request.stack : nullptr;
+    log("native_weapon_restore base=%08x accepted=%d",request.previous,host::restoreNativeWeapon(pc,form,exact));
+}
+struct EmptyPickup { unsigned source{},form{},ammo{}; Ptr cell{}; DWORD since{}; };
+EmptyPickup pendingEmpty;
+thread_local EmptyPickup enteringPickup;
+void nativePickup(Ptr ref,bool taken) {
+    if (ref) {
+        enteringPickup={};
+        if (!eligible(ref)) return;
+        Ptr form=ptr(ref,0x20), bonus=extra(ref+0x44,0x6e);
+        if (bonus && !field<unsigned>(bonus,0x10) && supportsAmmo(form,ptr(bonus,0xc)))
+            enteringPickup={id(ref),id(form),id(ptr(bonus,0xc)),ptr(ref,0x40),GetTickCount()};
+        log("native_weapon_pickup ref=%08x base=%08x empty=%d",id(ref),id(form),bool(enteringPickup.source));
+    } else {
+        if (taken) {
+            InventoryGuard guard;
+            pendingEmpty=enteringPickup;
+            delayedEquip={};
+        }
+        enteringPickup={};
+    }
+}
+void finishEmptyPickup(Ptr pc,DWORD now) {
+    InventoryGuard guard;
+    if (!pendingEmpty.source) return;
+    if (ptr(pc,0x40)!=pendingEmpty.cell || static_cast<LONG>(now-pendingEmpty.since)>2000) { pendingEmpty={}; return; }
+    Ptr form=equipped(pc), info=ammoInfo(pc);
+    Ptr ammo=lookup(pendingEmpty.ammo);
+    if (id(form)!=pendingEmpty.form || !info || !supportsAmmo(form,ammo)) return;
+    if (host::emptyNativeMagazine(pc,form,ammo)) {
+        int zero=0;
+        std::memcpy(info+4,&zero,sizeof zero);
+        log("native_empty_pickup ref=%08x base=%08x",pendingEmpty.source,pendingEmpty.form);
+        pendingEmpty={};
+    }
+}
 bool initialize() {
+    if (!host::connect()) return false;
+    writeClip=scripts->compile(R"(ref item
+int rounds
+ref ammo
+begin Function {item rounds ammo}
+ item.AuxVarSetFlt "_TTWVRFieldMagazine" rounds
+ item.AuxVarSetRef "_TTWVRFieldMagazine" ammo 1
+ item.AuxVarSetFlt "_TTWVRFieldMagazine" 1 2
+end)");
+    // JIP exposes the actor controller and the loose rigid body's contact lists separately.
+    hasContact=scripts->compile("ref item\nref actorRef\nbegin Function {item actorRef}\n SetFunctionValue (eval (item.GetHasContact actorRef) || (actorRef.GetHasContact item))\nend");
+    const char* ini=".\\Data\\NVSE\\Plugins\\TTWVRFieldWeapons.ini";
+    log("stagger_rigs=%u",stagger::initialize(scripts,arrays));
+    npcReady=GetPrivateProfileIntA("NPC","ThrowEmptyPistols",1,ini) &&
+        GetModuleHandleW(L"kNVSE.dll") && npc::initialize(scripts,log);
+    pouchSound=scripts->compile(R"(ref ammo
+ref cue
+begin Function {ammo}
+ let cue := GetPickupSound ammo
+ if eval !cue
+  let cue := ITMAmmunitionUp
+ endif
+ PlaySound cue
+ SetFunctionValue cue
+end)");
+    log("ammo_pouch_audio=%d",pouchSound && host::observePouchReturns());
+    if (host::nativeDrops()) return hasContact && writeClip && host::observeNativeInventory(nativePickup,deferNativeEquip);
     gameplay=scripts->compile("int m\nbegin Function {}\n let m := GetActiveMenuMode\n SetFunctionValue (eval (m == 0 || m == 1004) && player.GetDead == 0)\nend");
     materialize=scripts->compile("ref item\nfloat hp\nbegin Function {item}\n let hp := item.GetItemRefCurrentHealth\n SetFunctionValue (item.SetItemRefCurrentHealth hp)\nend");
     holster=scripts->compile("begin Function {}\n player.HolsterWeapon\nend");
@@ -120,14 +219,6 @@ begin Function {item}
 end)");
     readAmmo=scripts->compile("ref item\nbegin Function {item}\n SetFunctionValue (item.AuxVarGetRef \"_TTWVRFieldMagazine\" 1)\nend");
     fundedClip=scripts->compile("ref item\nbegin Function {item}\n SetFunctionValue (item.AuxVarSize \"_TTWVRFieldMagazine\")\nend");
-    writeClip=scripts->compile(R"(ref item
-int rounds
-ref ammo
-begin Function {item rounds ammo}
- item.AuxVarSetFlt "_TTWVRFieldMagazine" rounds
- item.AuxVarSetRef "_TTWVRFieldMagazine" ammo 1
- item.AuxVarSetFlt "_TTWVRFieldMagazine" 1 2
-end)");
     // Each world reference owns its reload snapshot. Store unsigned words as
     // exact doubles in JIP; split the input because xNVSE script ints are signed.
     readAction=scripts->compile(R"(ref item
@@ -147,30 +238,13 @@ begin Function {item word lo hi}
  item.AuxVarSetFlt "_TTWVRFieldAction" (lo + (hi * 65536.0)) word
 end)");
     available=scripts->compile("ref ammo\nbegin Function {ammo}\n SetFunctionValue (player.GetItemCount ammo)\nend");
-    // JIP exposes the actor controller and the loose rigid body's contact lists separately.
-    hasContact=scripts->compile("ref item\nref actorRef\nbegin Function {item actorRef}\n SetFunctionValue (eval (item.GetHasContact actorRef) || (actorRef.GetHasContact item))\nend");
     addAmmo=scripts->compile("ref ammo\nint n\nbegin Function {ammo n}\n player.AddItem ammo n 1\nend");
     removeAmmo=scripts->compile("ref ammo\nint n\nbegin Function {ammo n}\n player.RemoveItem ammo n 1\nend");
     selectAmmo=scripts->compile("ref ammo\nbegin Function {ammo}\n player.EquipItem ammo 0 1\nend");
-    const char* ini=".\\Data\\NVSE\\Plugins\\TTWVRFieldWeapons.ini";
-    log("stagger_rigs=%u",stagger::initialize(scripts,arrays));
-    npcReady=GetPrivateProfileIntA("NPC","ThrowEmptyPistols",1,ini) &&
-        GetModuleHandleW(L"kNVSE.dll") && npc::initialize(scripts,log);
     if (!gameplay || !materialize || !holster || !readClip || !readAmmo || !fundedClip || !writeClip ||
-        !available || !addAmmo || !removeAmmo || !selectAmmo || !host::connect()) return false;
+        !available || !addAmmo || !removeAmmo || !selectAmmo) return false;
     host::observeReloadSlots(wornReloadSlot);
     log("empty_chamber_check=%d",host::installChamberCheck(tracksReload));
-    pouchSound=scripts->compile(R"(ref ammo
-ref cue
-begin Function {ammo}
- let cue := GetPickupSound ammo
- if eval !cue
-  let cue := ITMAmmunitionUp
- endif
- PlaySound cue
- SetFunctionValue cue
-end)");
-    log("ammo_pouch_audio=%d",pouchSound && host::observePouchReturns());
     holdToKeep=GetPrivateProfileIntA("Holsters","HoldToKeep",1,ini)!=0;
     physicalStore=GetPrivateProfileIntA("Holsters","PhysicalHolstering",0,ini)!=0;
     char grace[64]{};
@@ -706,7 +780,12 @@ void npcReleased(Ptr actor,Ptr item,Ptr ammo,Vec velocity) {
     Ptr extraList=item+0x44;
     Ptr bonus=extra(extraList,0x6e); // ExtraAmmo
     unsigned pickupRounds=field<unsigned>(bonus,0x10);
-    if (bonus) removeExtra(extraList,0x6e);
+    if (host::nativeDrops() && ammo) {
+        if (Ptr node=worldAmmo(item,ammo)) {
+            unsigned empty=0;
+            std::memcpy(node+0x10,&empty,sizeof empty);
+        } else if (bonus) removeExtra(extraList,0x6e);
+    } else if (bonus) removeExtra(extraList,0x6e);
     if (ammo) call(writeClip,item,0,ammo);
     flights.push_back({id(item),id(ptr(item,0x20)),id(actor),ptr(actor,0x40),velocity,GetTickCount()});
     log("npc_throw actor=%08x target=%08x ref=%08x base=%08x speed=%.2f clip=0 reserve=0 pickup_rounds_removed=%u",
@@ -743,7 +822,7 @@ bool finishFlight(Flight& flight, Ptr pc, DWORD now) {
     float weight=field<float>(ptr(ref,0x20),0x90);
     if (!flight.launched) {
         float speed=flight.releaseVelocity.length();
-        if (speed>.18f) launch(body,flight.releaseVelocity);
+        if (!flight.nativeDrop && speed>.18f) launch(body,flight.releaseVelocity);
         log("world_body ref=%08x speed=%.2f",flight.ref,speed);
         if (!hasContact || impact::damage(weight,speed)<=0) return true;
         flight.launched=true;
@@ -815,6 +894,19 @@ void followHolster(Ptr pc,DWORD now) {
         id(form),hand,slot,clip.ammo?clip.rounds:-1,
         clip.hasAction?int(clip.action.magazine):-1,clip.hasAction?clip.action.magazineRounds:-1);
 }
+void updateImpactsAndPouch(Ptr pc,DWORD now) {
+    for (unsigned kind=0;kind<2;++kind) {
+        unsigned ammo=host::takePouchReturn(kind);
+        if (!ammo) continue;
+        Ptr form=lookup(ammo);
+        if (type(form)!=0x29 || !pouchSound) continue;
+        Value cue=call(pouchSound,form);
+        if (cue.type==2 && cue.object)
+            log("ammo_pouch_sound ammo=%08x sound=%08x",ammo,id(cue.object));
+    }
+    flights.erase(std::remove_if(flights.begin(),flights.end(),
+        [pc,now](Flight& flight){return finishFlight(flight,pc,now);}),flights.end());
+}
 void frame() {
     Ptr pc=player();
     if (!pc || !ptr(pc,0x40)) {
@@ -823,6 +915,26 @@ void frame() {
         return;
     }
     DWORD now=GetTickCount();
+    if (host::nativeDrops()) {
+        finishNativeEquip(pc,now);
+        finishEmptyPickup(pc,now);
+        host::DropBatch drops;
+        unsigned count=host::drainDrops(drops);
+        for (unsigned i=0;i<count;++i) {
+            const auto& d=drops[i];
+            Ptr ref=lookup(d.reference);
+            if (!eligible(ref) || id(ptr(ref,0x20))!=d.base || ptr(ref,0x40)!=ptr(pc,0x40)) continue;
+            log("native_weapon_drop ref=%08x base=%08x speed=%.2f",d.reference,d.base,d.velocity.length());
+            if (impact::damage(field<float>(ptr(ref,0x20),0x90),d.velocity.length())>0) {
+                Flight flight{d.reference,d.base,id(pc),ptr(pc,0x40),d.velocity,now};
+                flight.nativeDrop=true;
+                flights.push_back(flight);
+            }
+        }
+        updateImpactsAndPouch(pc,now);
+        if (npcReady) npc::update(pc,now,npcReleased);
+        return;
+    }
     int route=host::timedInputActive();
     if (route!=lastInputRoute && (host::input(0).tracked || host::input(1).tracked)) {
         log("controller_input route=%s",route ? "scheduled" : "regular");
@@ -846,17 +958,7 @@ void frame() {
         }
         observedWorldWeapon[h]=seen;
     }
-    for (unsigned kind=0;kind<2;++kind) {
-        unsigned ammo=host::takePouchReturn(kind);
-        if (!ammo) continue;
-        Ptr form=lookup(ammo);
-        if (type(form)!=0x29 || !pouchSound) continue;
-        Value cue=call(pouchSound,form);
-        if (cue.type==2 && cue.object)
-            log("ammo_pouch_sound ammo=%08x sound=%08x",ammo,id(cue.object));
-    }
-    flights.erase(std::remove_if(flights.begin(),flights.end(),
-        [pc,now](Flight& flight){return finishFlight(flight,pc,now);}),flights.end());
+    updateImpactsAndPouch(pc,now);
     // JIP display names are session-local. Reapply the persistent slot marker on focus after loading.
     if (ownedLabel && readSlot) {
         Ptr ui=*reinterpret_cast<Ptr*>(0x11d8a80);
@@ -952,8 +1054,10 @@ void frame() {
 void __cdecl message(Message* msg) {
     switch (msg->type) {
     case 1: case 2: case 6: case 7: case 8: case 14:
+        { host::DropBatch stale; host::drainDrops(stale); }
         host::takePouchReturn(0); host::takePouchReturn(1);
         watchedReloadForm=nullptr;
+        { InventoryGuard guard; pendingEmpty={}; delayedEquip={}; }
         host::forgetHolsters(); npc::reset(); loan={}; flights.clear(); pendingTake={}; restoring={}; reported=0; lastFocus=0; gated=3;
         observedWorldWeapon[0]=observedWorldWeapon[1]=0; lastInputRoute=-1;
         loaded=msg->type==14 || (msg->type==8 && msg->data); return;
@@ -961,8 +1065,13 @@ void __cdecl message(Message* msg) {
         if (!loaded) return;
         if (!initialized) {
             initialized=true; ready=initialize();
-            log("version=%s host=%s ready=%d impacts=%d npc_throws=%d throwable_holsters=%d physical_holstering=%d any_owned_slot=%d hold_to_keep=%d holster_grace_ms=%lu",
-                FIELD_WEAPONS_VERSION,host::version(),ready,hasContact!=nullptr,npcReady,extended,physicalStore,anyOwnedSlot,holdToKeep,holsterGraceMs);
+            if (host::nativeDrops()) {
+                log("version=%s host=%s ready=%d impacts=%d npc_throws=%d player_drops=TTWVR",
+                    FIELD_WEAPONS_VERSION,host::version(),ready,hasContact!=nullptr,npcReady);
+            } else {
+                log("version=%s host=%s ready=%d impacts=%d npc_throws=%d throwable_holsters=%d physical_holstering=%d any_owned_slot=%d hold_to_keep=%d holster_grace_ms=%lu",
+                    FIELD_WEAPONS_VERSION,host::version(),ready,hasContact!=nullptr,npcReady,extended,physicalStore,anyOwnedSlot,holdToKeep,holsterGraceMs);
+            }
         }
         if (ready) frame();
     }
@@ -970,7 +1079,7 @@ void __cdecl message(Message* msg) {
 }
 extern "C" __declspec(dllexport) bool NVSEPlugin_Query(const NVSE* n,Info* info) {
     if (!n || !info) return false;
-    *info={1,"TTWVR Field Weapons",23};
+    *info={1,"TTWVR Field Weapons",24};
     return !n->isEditor && n->runtime==0x040020d0 && n->version>=6;
 }
 extern "C" __declspec(dllexport) bool NVSEPlugin_Load(const NVSE* n) {

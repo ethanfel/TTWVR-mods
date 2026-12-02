@@ -35,6 +35,16 @@ bool rememberEmptyHolster(Ptr gun,Ptr ammo,int numberedSlot,const ReloadState& s
 void applyReload(Ptr player,Ptr gun);
 bool connect();
 const char* version();
+bool nativeDrops();
+using NativePickup=void (*)(Ptr world, bool taken);
+using NativeEquip=bool (__cdecl*)(Ptr,Ptr,Ptr);
+bool observeNativeInventory(NativePickup onPickup,NativeEquip deferEquip);
+bool restoreNativeWeapon(Ptr player,Ptr gun,Ptr stack);
+bool emptyNativeMagazine(Ptr player,Ptr gun,Ptr ammo);
+struct Drop { unsigned reference{}, base{}; Vec velocity{}; };
+// Drain releases observed on TTWVR's physics path on the NVSE game thread.
+using DropBatch=std::array<Drop,16>;
+unsigned drainDrops(DropBatch& out);
 bool observeReloadSlots(int (*slotForWornCopy)(Ptr));
 bool observeHolsters();
 bool observePouchReturns();

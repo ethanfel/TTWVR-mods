@@ -1,15 +1,28 @@
 # TTWVR Field Weapons
 
-Pick up a loose gun or melee weapon in Fallout: New Vegas VR and use it immediately. Fallout temporarily equips the copy in your hand. Loaded guns bring their ammunition with them. You can fire it or eject the magazine using TTWVR’s usual controls.
+On TTWVR 1.2, grab a loose weapon with either hand and use TTWVR’s normal firing and reloading controls. Field Weapons adds impact damage and stagger to thrown weapons, a sound when ammunition goes back into the pouch, and an optional empty-pistol throw for human enemies.
 
 ## Install
 
-1. Set up Tale of Two Realities VR **1.1.9** (1.1.7 and 1.1.8 also supported), xNVSE and JIP LN NVSE. NPC throws also use kNVSE Animation Plugin.
-2. Install the [Field Weapons release ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Field-Weapons.zip) through your mod manager, or extract it into the game’s `Data` folder. The DLL and settings file go in `Data/NVSE/Plugins/`.
+1. Install Tale of Two Realities VR, xNVSE and JIP LN NVSE. Enemy pistol throws also require kNVSE.
+2. Install the [Field Weapons ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Field-Weapons.zip) with your mod manager, or extract it into the game’s `Data` folder. The DLL and INI belong in `Data/NVSE/Plugins/`.
 
-Version **1.1.9-r2** supports grip pickup and release with TTWVR Frame Gen on or off. When upgrading, keep your existing `TTWVRFieldWeapons.ini` to preserve your holster settings.
+## TTWVR 1.2
 
-## Controls
+**Field Weapons 1.2.0-r1** uses TTWVR’s own pickup, hand transfer, reload, backpack and holster handling.
+
+| To do this | In game |
+| --- | --- |
+| Drop or throw a holstered weapon | Turn on **VR Settings → Drop Weapons**. Draw the weapon and release grip away from your holsters. |
+| Store a weapon | Use TTWVR’s holsters or backpack. |
+| Hit an enemy with a thrown weapon | Throw fast enough for a solid hit. Weapon weight and impact speed determine damage. Larger targets resist stagger. A gentle release does no damage. |
+| Disable enemy throws | Set `ThrowEmptyPistols=0` under `[NPC]` in `TTWVRFieldWeapons.ini` and restart. |
+
+A pistol thrown by an enemy stays empty when you pick it up, even if you carry matching ammunition. Releasing a loose weapon lets Fallout finish the drop before it restores your previous weapon.
+
+On 1.2, TTWVR decides what a grip release does. The add-on’s older A/X shortcut, grace timer and holster-slot overrides apply only on 1.1.7–1.1.9.
+
+## TTWVR 1.1.7–1.1.9 controls
 
 | Action | Control |
 | --- | --- |
@@ -29,7 +42,7 @@ A thrown weapon damages the first NPC or creature it physically hits. Heavier we
 
 A hard hit can also stagger the target once. Wider, taller actors resist lighter throws. For example, a thrown pistol can stagger a raider while a super mutant takes a heavier or faster throw. The target plays a brief hit animation if its skeleton has a compatible one.
 
-## INI settings
+## TTWVR 1.1.7–1.1.9 INI settings
 
 Edit `Data/NVSE/Plugins/TTWVRFieldWeapons.ini` and restart the game. With the defaults, you can throw weapons you pick up in the world. Weapons drawn from your holsters use the usual TTWVR controls.
 

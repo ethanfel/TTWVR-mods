@@ -39,21 +39,18 @@ extern "C" void exercisePouch(void* site,void* frame,int inside);
 asm("_exercisePouch: pushl %ebp; movl 12(%esp),%ebp; movl 8(%esp),%edx;"
     "cmpl $0,16(%esp); call *%edx; popl %ebp; ret");
 
-void testPouch(host::Ptr base,const host::detail::Layout& layout) {
+void testPouch(host::Ptr base,unsigned magSite,unsigned spareSite,int offset,
+               unsigned magazineRounds,unsigned spareRounds) {
     assert(host::observePouchReturns());
     unsigned char frame[0x2000]{}, ammo[0x10]{};
     // Independent expectations from each host's magazine/spare drop arguments.
-    const bool newest=layout.timestamp==0x6b0b6d02;
-    const int offset=newest ? 0x18b8 : (layout.reload ? 0x1730 : 0x17b4);
-    const unsigned magazineRounds=newest ? 0x1c9f3b0 : (layout.reload ? 0x1c12130 : 0x19f6810);
-    const unsigned spareRounds=newest ? 0x1c9f4ec : (layout.reload ? 0x1c1226c : 0x19f694c);
     auto ammoPtr=ammo;
     std::memcpy(frame+sizeof frame-offset,&ammoPtr,sizeof ammoPtr);
     ammo[4]=0x29;
     unsigned id=0x4241;
     std::memcpy(ammo+0xc,&id,4);
     for (unsigned kind=0;kind<2;++kind) {
-        unsigned site=kind ? layout.spareReturn : layout.magazineReturn;
+        unsigned site=kind ? spareSite : magSite;
         auto rounds=reinterpret_cast<int*>(base+(kind ? spareRounds : magazineRounds));
         const unsigned char ret=0xc3;
         writeBytes(base+site+6,&ret,1);
@@ -126,6 +123,56 @@ void testChamber(host::Ptr base,const host::detail::ReloadLayout* reload) {
     base[reload->active]=0;
 }
 
+unsigned char nativeRecord[0x128]{};
+int updates;
+bool __cdecl fakeNativeTick(host::Ptr record,double time) {
+    assert(record==nativeRecord && time==14.25);
+    ++updates;
+    return updates%2!=0;
+}
+void testNative(host::Ptr base) {
+    auto site=base+0x4d7422;
+    unsigned char wrong=0xcc,expected=*site;
+    writeBytes(site,&wrong,1);
+    assert(!host::connect() && !host::nativeDrops());
+    writeBytes(site,&expected,1);
+    assert(host::connect() && host::connect() && host::nativeDrops());
+    assert(!std::strcmp(host::version(),"1.2"));
+    unsigned char jump[]={0xe9,0,0,0,0};
+    auto native=base+0x4d5ed0;
+    unsigned rel=reinterpret_cast<uintptr_t>(fakeNativeTick)-reinterpret_cast<uintptr_t>(native+5);
+    std::memcpy(jump+1,&rel,sizeof rel);
+    writeBytes(native,jump,sizeof jump);
+    int dst;
+    std::memcpy(&dst,site+1,4);
+    auto tick=reinterpret_cast<bool (__cdecl*)(host::Ptr,double)>(site+5+dst);
+    unsigned ids[]={0xff000123,0x434f};
+    Vec velocity{0,140,0};
+    double born=13.0;
+    std::memcpy(nativeRecord,ids,sizeof ids);
+    std::memcpy(nativeRecord+0x14,&velocity,sizeof velocity);
+    std::memcpy(nativeRecord+0x50,&born,sizeof born);
+    std::memcpy(nativeRecord+0x58,&born,sizeof born);
+    assert(tick(nativeRecord,14.25) && !tick(nativeRecord,14.25));
+    host::DropBatch events;
+    assert(host::drainDrops(events)==1 && host::drainDrops(events)==0 && updates==2);
+    assert(events[0].reference==ids[0] && events[0].base==ids[1] && events[0].velocity.y==2.f);
+    auto pickup=[](host::Ptr,bool) {};
+    auto restore=[](host::Ptr,host::Ptr,host::Ptr) { return true; };
+    auto restoreSite=base+0x26221b, takeSite=base+0x88fe36;
+    unsigned char takeOriginal[5], restoreOpcode=*restoreSite;
+    std::memcpy(takeOriginal,takeSite,sizeof takeOriginal);
+    writeBytes(restoreSite,&wrong,1);
+    assert(!host::observeNativeInventory(pickup,restore));
+    assert(!std::memcmp(takeSite,takeOriginal,sizeof takeOriginal));
+    writeBytes(restoreSite,&restoreOpcode,1);
+    assert(host::observeNativeInventory(pickup,restore));
+    std::memcpy(&dst,restoreSite+1,4);
+    assert(restoreSite+5+dst==reinterpret_cast<host::Ptr>(+restore));
+    testPouch(base,0x3f9ac3,0x3fc55c,0x1894,0x1cfaa20,0x1cfab5c);
+    std::puts("TTWVR 1.2 native release and both ammo-pouch paths passed");
+}
+
 int wmain(int argc,wchar_t** argv) {
     host::ReloadState saved{};
     saved.magazine=0;
@@ -144,6 +191,7 @@ int wmain(int argc,wchar_t** argv) {
     if (!base) { std::printf("LoadLibrary failed: %lu\n",GetLastError()); return 3; }
     auto dos=reinterpret_cast<IMAGE_DOS_HEADER*>(base);
     auto nt=reinterpret_cast<IMAGE_NT_HEADERS32*>(base+dos->e_lfanew);
+    if (nt->FileHeader.TimeDateStamp==0x6b0f3ded) { testNative(base); return 0; }
     const host::detail::Layout* layout=nullptr;
     for (const auto& candidate:host::detail::layouts)
         if (candidate.timestamp==nt->FileHeader.TimeDateStamp) layout=&candidate;
@@ -219,7 +267,11 @@ int wmain(int argc,wchar_t** argv) {
         assert(!host::readHolsterReload(gun,4,savedAmmo,read));
     }
     testChamber(base,reload);
-    testPouch(base,*layout);
+    const bool v119=layout->timestamp==0x6b0b6d02;
+    testPouch(base,layout->magazineReturn,layout->spareReturn,
+              v119 ? 0x18b8 : reload ? 0x1730 : 0x17b4,
+              v119 ? 0x1c9f3b0 : reload ? 0x1c12130 : 0x19f6810,
+              v119 ? 0x1c9f4ec : reload ? 0x1c1226c : 0x19f694c);
     for (auto slot : slots) {
         assert(*slot!=prior);
         auto poll=reinterpret_cast<Poll>(*slot);

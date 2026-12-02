@@ -13,6 +13,82 @@ using namespace detail;
 Ptr base;
 const Layout* layout;
 const ReloadLayout* reload;
+using DropTick=bool (__cdecl*)(Ptr,double);
+DropTick originalDropTick;
+SRWLOCK dropLock=SRWLOCK_INIT;
+DropBatch drops;
+unsigned dropCount;
+struct DropKey { unsigned ref; double born; };
+std::array<DropKey,16> seen{};
+unsigned nextKey;
+
+bool __cdecl observeDrop(Ptr record,double time) {
+    // At creation the host sets last-update and birth to the same timestamp.
+    // Copy values before its tick, which can finish the job and retire the reference.
+    unsigned ref,form;
+    double born,lastUpdate;
+    std::memcpy(&born,record+0x50,sizeof born);
+    std::memcpy(&lastUpdate,record+0x58,sizeof lastUpdate);
+    if (born==lastUpdate) {
+        std::memcpy(&ref,record,4);
+        std::memcpy(&form,record+4,4);
+        Vec velocity;
+        std::memcpy(&velocity,record+0x14,sizeof velocity);
+        if (ref && form && velocity.valid()) {
+            AcquireSRWLockExclusive(&dropLock);
+            const auto prior=std::find_if(seen.begin(),seen.end(),[&](const DropKey& k){
+                return k.ref==ref && k.born==born;
+            });
+            if (prior==seen.end() && dropCount<drops.size()) {
+                seen[nextKey++%seen.size()]={ref,born};
+                drops[dropCount++]={ref,form,velocity*(1.f/motion::gameUnitsPerMetre)};
+            }
+            ReleaseSRWLockExclusive(&dropLock);
+        }
+    }
+    return originalDropTick(record,time);
+}
+
+NativePickup notifyPickup;
+
+using NativeTake=bool (__cdecl*)(int);
+
+
+bool __cdecl takeNativeWeapon(int hand) {
+    Ptr ref=held(hand);
+    notifyPickup(ref,false);
+    bool taken=reinterpret_cast<NativeTake>(base+0x1fdd00)(hand);
+    notifyPickup(nullptr,taken);
+    return taken;
+}
+
+bool pointsTo(Ptr site,unsigned target) {
+    int disp;
+    std::memcpy(&disp,site+1,4);
+    return *site==0xe8 && site+5+disp==base+target;
+}
+void writeCall(Ptr site,uintptr_t to) {
+    unsigned displacement=to-reinterpret_cast<uintptr_t>(site+5);
+    std::memcpy(site+1,&displacement,4);
+    FlushInstructionCache(GetCurrentProcess(),site,5);
+}
+
+bool connectDropTick() {
+    // Shared tick for immediate and deferred TTWVR 1.2 drops, including either hand.
+    const unsigned char expected[]={0x50,0xe8,0xa9,0xea,0xff,0xff,0x83,0xc4,0x0c,0x84,0xc0};
+    const unsigned char reads[]={0xf2,0x0f,0x5c,0x4f,0x58,0xff,0x37,0xf2,0x0f,0x11,0x5f,0x58};
+    Ptr call=base+0x4d7422;
+    if (std::memcmp(call-1,expected,sizeof expected) || std::memcmp(base+0x4d5f1c,reads,sizeof reads))
+        return false;
+    DWORD old,ignored;
+    if (!VirtualProtect(call,5,PAGE_EXECUTE_READWRITE,&old)) return false;
+    originalDropTick=reinterpret_cast<DropTick>(base+0x4d5ed0);
+    DWORD dest=DWORD(reinterpret_cast<uintptr_t>(observeDrop)-reinterpret_cast<uintptr_t>(call+5));
+    std::memcpy(call+1,&dest,sizeof dest);
+    FlushInstructionCache(GetCurrentProcess(),call,5);
+    VirtualProtect(call,5,old,&ignored);
+    return true;
+}
 using WeaponSlot=int (__cdecl*)(Ptr);
 int (*wornReloadSlot)(Ptr);
 int __cdecl reloadSlot(Ptr gun) {
@@ -120,7 +196,7 @@ bool __fastcall timedPoll(void* self,void*,int64_t displayTime,Ptr frame) {
 }
 }
 bool connect() {
-    if (layout) return true;
+    if (layout || originalDropTick) return true;
     base = reinterpret_cast<Ptr>(GetModuleHandleW(L"TTWVR.dll"));
     if (!base) return false;
     auto dos=reinterpret_cast<IMAGE_DOS_HEADER*>(base);
@@ -128,6 +204,8 @@ bool connect() {
     auto nt=reinterpret_cast<IMAGE_NT_HEADERS32*>(base+dos->e_lfanew);
     if (nt->Signature!=IMAGE_NT_SIGNATURE || nt->FileHeader.Machine!=IMAGE_FILE_MACHINE_I386 ||
         nt->OptionalHeader.Magic!=IMAGE_NT_OPTIONAL_HDR32_MAGIC) return false;
+    if (nt->FileHeader.TimeDateStamp==0x6b0f3ded && nt->OptionalHeader.SizeOfImage==0x20eb000)
+        return connectDropTick();
     for (const auto& candidate : layouts) {
         if (nt->FileHeader.TimeDateStamp!=candidate.timestamp ||
             nt->OptionalHeader.SizeOfImage!=candidate.imageSize || !matches(candidate)) continue;
@@ -340,8 +418,10 @@ _fwSpareReturned:
     ret
 )");
 bool observePouchReturns() {
-    if (!layout) return false;
-    Ptr branches[]{base+layout->magazineReturn,base+layout->spareReturn};
+    if (!layout && !nativeDrops()) return false;
+    Ptr branches[]{base+(layout ? layout->magazineReturn : 0x3f9ac3),
+                   base+(layout ? layout->spareReturn : 0x3fc55c)};
+    unsigned imageSize=layout ? layout->imageSize : 0x20eb000;
     void (*observers[])()={fwMagazineReturned,fwSpareReturned};
     // Verify both destinations and the push instructions for the native drop arguments.
     for (unsigned i=0;i<2;++i) {
@@ -357,7 +437,7 @@ bool observePouchReturns() {
         std::memcpy(&event.rounds,args+2,4);
         std::memcpy(&event.ammoFrameOffset,args+8,4);
         auto roundsRva=reinterpret_cast<uintptr_t>(event.rounds)-reinterpret_cast<uintptr_t>(base);
-        if (roundsRva>layout->imageSize-sizeof(int)) return false;
+        if (roundsRva>imageSize-sizeof(int)) return false;
         if (event.ammoFrameOffset>=0 || event.ammoFrameOffset < -0x4000) return false;
     }
     // Both conditional jumps lie in this single range. Only change their destinations.
@@ -383,7 +463,58 @@ int recentHolster(int hand) {
     return selected==int(event&255)-1 ? selected+1 : 0;
 }
 void forgetHolsters() { for (auto& event:holsterEvents) event.store(0); }
-const char* version() { return layout ? layout->version : "unavailable"; }
+bool observeNativeInventory(NativePickup onPickup,NativeEquip deferEquip) {
+    if (!originalDropTick || !onPickup || !deferEquip) return false;
+    Ptr take=base+0x88fe36, restore=base+0x26221b;
+    const unsigned char storePrologue[]={0x56,0xff,0x74,0x24,0x10,0xe8};
+    const unsigned char loadPrologue[]={0x83,0xec,0x38,0x83,0x3d};
+    const unsigned char readPrologue[]={0x83,0xec,0x34,0x80,0x3d};
+    if (!pointsTo(take,0x11f5e) || !pointsTo(restore,0x2b413) ||
+        std::memcmp(base+0x3cfb90,readPrologue,sizeof readPrologue) ||
+        std::memcmp(base+0x3dfd30,storePrologue,sizeof storePrologue) ||
+        std::memcmp(base+0x3c0220,loadPrologue,sizeof loadPrologue)) return false;
+    DWORD prevTake,prevRestore,unused;
+    if (!VirtualProtect(take,5,PAGE_EXECUTE_READWRITE,&prevTake)) return false;
+    if (!VirtualProtect(restore,5,PAGE_EXECUTE_READWRITE,&prevRestore)) {
+        VirtualProtect(take,5,prevTake,&unused); return false;
+    }
+    notifyPickup=onPickup;
+    writeCall(take,reinterpret_cast<uintptr_t>(takeNativeWeapon));
+    writeCall(restore,reinterpret_cast<uintptr_t>(deferEquip));
+    VirtualProtect(restore,5,prevRestore,&unused);
+    VirtualProtect(take,5,prevTake,&unused);
+    return true;
+}
+bool restoreNativeWeapon(Ptr pc,Ptr gun,Ptr stack) {
+    return nativeDrops() && reinterpret_cast<NativeEquip>(base+0x1333f0)(pc,gun,stack);
+}
+bool emptyNativeMagazine(Ptr pc,Ptr gun,Ptr ammo) {
+    if (!nativeDrops() || !base[0x1cfa82d] || *reinterpret_cast<Ptr*>(base+0x1cfa894)!=gun)
+        return false;
+    int slot=*reinterpret_cast<int*>(base+0x13331ec);
+    if (slot!=-1) return false;
+    using Capture=bool (__cdecl*)(ReloadState*);
+    using Remember=void (__cdecl*)(Ptr,int,Ptr,const ReloadState*);
+    using Restore=void (__cdecl*)(Ptr);
+    ReloadState current{};
+    if (!reinterpret_cast<Capture>(base+0x3cfb90)(&current)) return false;
+    // Keep an already-empty action exactly as the host recorded it.
+    if (!current.live && !current.magazineRounds && !current.chamber) return true;
+    ReloadState empty{};
+    reinterpret_cast<Remember>(base+0x3dfd30)(gun,slot,ammo,&empty);
+    reinterpret_cast<Restore>(base+0x3c0220)(pc);
+    return true;
+}
+bool nativeDrops() { return originalDropTick!=nullptr; }
+const char* version() { return nativeDrops() ? "1.2" : layout ? layout->version : "unavailable"; }
+unsigned drainDrops(DropBatch& out) {
+    AcquireSRWLockExclusive(&dropLock);
+    const unsigned count=dropCount;
+    std::copy_n(drops.begin(),count,out.begin());
+    dropCount=0;
+    ReleaseSRWLockExclusive(&dropLock);
+    return count;
+}
 bool timedInputActive() {
     return layout && nextTimedPoll && base[layout->manager+layout->timedMode]!=0;
 }
@@ -394,6 +525,14 @@ Input input(int hand) {
     return {bool(value&1),bool(value&4),bool(value&16)};
 }
 Ptr held(int hand) {
+    if (nativeDrops()) {
+        constexpr GrabSlot primary{0x182ca0d,0x1328050,0x182d7e8}, secondary{0x182cadc,0x182cae0,0x182cae4};
+        for (const auto* slot:{&primary,&secondary})
+            if (base[slot->active] && *reinterpret_cast<int*>(base+slot->hand)==hand)
+                return *reinterpret_cast<Ptr*>(base+slot->object);
+        return nullptr;
+    }
+    if (!layout) return nullptr;
     for (const GrabSlot* slot : {&layout->primary,&layout->secondary}) {
         if (base[slot->active] && *reinterpret_cast<int*>(base+slot->hand)==hand)
             return *reinterpret_cast<Ptr*>(base+slot->object);
