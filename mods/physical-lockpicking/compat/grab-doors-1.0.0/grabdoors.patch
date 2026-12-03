@@ -1,0 +1,117 @@
+--- a/source/grabdoors.cpp
++++ b/source/grabdoors.cpp
+@@ -32,8 +32,8 @@
+ };
+ #define AT(p, off, T) (*(T*)((char*)(p) + (off)))
+ static const char* kName = "TTWVR Grab Doors";
+-static const char* kVersion = "1.0.0";
++static const char* kVersion = "1.0.0 (Physical Lockpicking compatibility r1)";
+-
++
+ // ---------------- config ----------------
+ static struct Cfg {
+     bool enabled = true, log = true, verbose = false, hands[2] = { true, true };
+@@ -734,6 +734,20 @@
+     }
+     d.ok = !d.leaves.empty();
+ }
++static Door* prepared_door(void* ref) {
++    void* root = ref_3d(ref);
++    if (!root) return nullptr;
++    u32 id = AT(ref, 0xC, u32);
++    Door& d = g_doors[id];
++    if (d.ref != ref || d.root != root) {
++        d = Door();
++        d.refId = id;
++        d.ref = ref;
++        d.root = root;
++        prepare(d);
++    }
++    return d.ok ? &d : nullptr;
++}
+ // current opening (0..1) of a leaf from its node pose
+ static float leaf_frac(const Leaf& L, M3 R, V3 T) {
+     if (L.kind == 1) { float a = signed_angle_about(mul(R, tr(L.R0)), L.axis); return fabsf(L.total) > 1e-3f ? a / L.total : 0; }
+@@ -822,10 +836,8 @@
+     for (u32 id : onlyRef ? one : g_doorIds) {
+         void* ref = lookup_form(id); if (!ref || !readable(ref, 0x68)) continue;
+         if (len(ref_pos(ref) - hp) > cfg.scanRadius) continue;
+-        void* root = ref_3d(ref); if (!root) continue;
+-        Door& d = g_doors[id];
+-        if (d.ref != ref || d.root != root) { d = Door(); d.refId = id; d.ref = ref; d.root = root; prepare(d); }
+-        if (!d.ok) continue;
++        Door* door = prepared_door(ref); if (!door) continue;
++        Door& d = *door;
+         tested++;
+         for (int li = 0; li < (int)d.leaves.size(); li++) {
+             Leaf& L = d.leaves[li]; V3 q = to_local(L.node, hp);
+@@ -844,7 +856,7 @@
+     Door& d = *best;
+     if (d.grabHand >= 0 && d.grabHand != hand) logf("door %08X passed to the %s hand\n", d.refId, hand ? "right" : "left");
+     int locked = call_int(d.ref, "GetLocked");
+-    if (locked == 1) {
++    if (locked > 0) {
+         logf("door %08X is locked\n", d.refId);
+         if (cfg.rattle && d.leaves[bestLeaf].kind == 1) { if (!d.owned) { Leaf& L = d.leaves[bestLeaf]; d.frac = std::max(0.f, leaf_frac(L, xr(L.node, 0x34), AT(L.node, 0x58, V3))); own(d, true); } d.rattleT = 0; }
+         DWORD t = GetTickCount();
+@@ -1031,15 +1043,34 @@
+ static DWORD g_mainTid; static long g_blocked;
+ typedef bool(__thiscall* Activate_t)(void*, void*, u32, u32, u32); static Activate_t o_activate;
+ static bool __fastcall h_activate(void* ref, void*, void* who, u32 a, u32 b, u32 c) {
+-    if (cfg.enabled && cfg.blockActivate && !g_selfActivate && GetCurrentThreadId() == g_mainTid && who && who == *(void**)PTR_Player &&
++    if (cfg.enabled && !g_selfActivate && GetCurrentThreadId() == g_mainTid && who && who == *(void**)PTR_Player &&
+         readable(ref, 0x24) && AT(ref, 4, u8) == 0x3A) {
+         void* base = AT(ref, 0x20, void*);
+-        if (readable(base, 8) && AT(base, 4, u8) == 0x1C)
+-            for (int h = 0; h < 2; h++) {
++        if (readable(base, 8) && AT(base, 4, u8) == 0x1C) {
++            // Let Fallout run the lock transaction while the player still grips a tool.
++            // Its usual door grip filter takes over again as soon as the door is unlocked.
++            if (GetModuleHandleA("TTWVRPhysicalLockpicking.dll") && call_int(ref, "GetLocked") > 0) {
++                if ((cfg.hands[0] || cfg.hands[1]) &&
++                    call_int(ref, "AuxVarGetFlt \"*_TTWVRLockKitKeyTurn\"") == 1 &&
++                    call_int(ref, "IsScripted") == 0) {
++                    Door* d = prepared_door(ref);
++                    if (d && (!d->load || cfg.loadDoors)) {
++                        const u32 id = d->refId;
++                        run_on(ref, "Unlock");
++                        bool unlocked = call_int(ref, "GetLocked") == 0;
++                        logf("physical key on door %08X: unlocked %d, waiting for grab\n", id, unlocked);
++                        return unlocked;
++                    }
++                }
++                vlogf("locked door %08X: passing activation to Physical Lockpicking\n", AT(ref, 0xC, u32));
++                return o_activate(ref, who, a, b, c);
++            }
++            if (cfg.blockActivate) for (int h = 0; h < 2; h++) {
+                 if (!cfg.hands[h] || g_grip[h] < cfg.activateGrip) continue;
+                 int li; Door* d = find_edge(h, li, ref, true);
+                 if (d) { if (g_blocked++ < 50) logf("blocked activation of door %08X (%s grip %.2f on its edge)\n", d->refId, h ? "right" : "left", g_grip[h]); return false; }
+             }
++        }
+     }
+     return o_activate(ref, who, a, b, c);
+ }
+@@ -1440,7 +1471,7 @@
+     float frac = d.owned ? d.frac : std::max(0.f, std::min(1.f, leaf_frac(L, xr(L.node, 0x34), AT(L.node, 0x58, V3))));
+     if (frac < cfg.pushMinOpen && !(d.owned && d.vel > 0)) {   // closed (and not just shot open by an earlier pellet): only an unlocked door, only the way it opens, only past the latch
+         if ((!cfg.shootClosed && !strstr(what, "swing")) || (strstr(what, "swing") && !cfg.meleeBash) || dv <= 0) { vlogf("door %08X %s while closed (%+.2f/s): stays shut\n", id, what, dv); return; }
+-        if (call_int(d.ref, "GetLocked") == 1) { vlogf("door %08X %s while closed and locked: stays shut\n", id, what); return; }
++        if (call_int(d.ref, "GetLocked") > 0) { vlogf("door %08X %s while closed and locked: stays shut\n", id, what); return; }
+         d.latchAcc = std::max(0.f, d.latchAcc * expf(-(float)(GetTickCount() - d.latchT) / (1000.f * std::max(0.05f, cfg.latchFade)))) + dv; d.latchT = GetTickCount();
+         if (d.latchAcc < cfg.latch) { vlogf("door %08X %s while closed: latch holds (%.2f of %.2f)\n", id, what, d.latchAcc, cfg.latch); return; }
+         dv = d.latchAcc; d.latchAcc = 0;
+@@ -1454,11 +1485,8 @@
+ static Door* door_near(u32 id, V3 p, float reach) {   // a door with a known moving leaf near p
+     void* ref = lookup_form(id); if (!ref || !readable(ref, 0x68)) return nullptr;
+     if (len(ref_pos(ref) - p) > reach) return nullptr;
+-    void* root = ref_3d(ref); if (!root) return nullptr;
+-    Door& d = g_doors[id];
+-    if (d.ref != ref || d.root != root) { d = Door(); d.refId = id; d.ref = ref; d.root = root; prepare(d); }
+-    if (!d.ok || d.load || d.leaves.empty()) return nullptr;
+-    return &d;
++    Door* d = prepared_door(ref);
++    return d && !d->load ? d : nullptr;
+ }
+ static bool proj_hit(V3 a, V3 b, float speed, float force, float damage, float share) {   // world segment; true if it hit a door leaf
+     V3 mid = (a + b) * 0.5f; float half = len(b - a) * 0.5f;

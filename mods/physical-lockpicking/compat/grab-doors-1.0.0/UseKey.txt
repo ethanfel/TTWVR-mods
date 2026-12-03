@@ -1,0 +1,23 @@
+ref lockRef
+ref expectedKey
+ref ownedKey
+begin Function {lockRef expectedKey}
+ SetFunctionValue 0
+ if eval !lockRef || !expectedKey || lockRef.GetDisabled
+  return
+ endif
+ let ownedKey := Call (CompileScript "TTWVRLockKit/MatchingKey.txt") lockRef
+ if ownedKey != expectedKey
+  return
+ endif
+ if lockRef.GetType == 28
+  ; Only the validated key-turn activation on this door is eligible for manual opening.
+  lockRef.AuxVarSetFlt "*_TTWVRLockKitKeyTurn" 1
+  lockRef.Activate player
+  lockRef.AuxVarErase "*_TTWVRLockKitKeyTurn"
+  SetFunctionValue (lockRef.GetLocked == 0)
+ else
+  lockRef.Activate player
+  SetFunctionValue 1
+ endif
+end

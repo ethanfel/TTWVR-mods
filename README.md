@@ -19,7 +19,7 @@ All listed add-ons support **TTWVR 1.2**.
 | [OBS Control](mods/obs-control/README.md) | Control recording, streaming, and replays from your Pip-Boy. | [Mod ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-OBS-Control.zip) |
 | [Personal VR Defaults](mods/personal-vr-defaults/README.md) | Press Y in VR Settings to restore your own preset. | [Mod ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Personal-VR-Defaults.zip) |
 | [Physical Canteen](mods/physical-canteen/README.md) | Drink from the Vault 13 canteen to save. | [Mod ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Physical-Canteen.zip) |
-| [Physical Lockpicking](mods/physical-lockpicking/README.md) | Use a bobby pin and screwdriver to pick locks with both hands. | [Mod ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Physical-Lockpicking-Ready-to-Play.zip) |
+| [Physical Lockpicking](mods/physical-lockpicking/README.md) | Use a bobby pin and screwdriver to pick locks with both hands. | [Mod ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Physical-Lockpicking-Ready-to-Play.zip) · [Grab Doors patch](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Physical-Lockpicking-Grab-Doors.zip) |
 | [Physical Walking](mods/physical-walking/README.md) | Walk in place to move and vary your speed. | [Mod ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Physical-Walking.zip) |
 | [Readable Books](mods/readable-books/README.md) | Open books, turn pages, and learn skills in VR. | [Activator kit](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Readable-Books-Kit.zip) |
 

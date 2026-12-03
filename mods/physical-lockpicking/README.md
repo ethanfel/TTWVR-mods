@@ -18,6 +18,12 @@ For a manual installation, back up any matching files in `Fallout New Vegas/Data
 
 The addon takes controller input and haptics from the backend TTWVR selects, including OpenVR and OpenXR. The same ZIP works with stock textures and optional texture packs such as NMC. Install the same ZIP on Windows or Linux. Python, asset conversion, OpenXR registration and extra launch options are unnecessary.
 
+## If you use Grab Doors
+
+With **Grab Doors 1.0.0** and **Physical Lockpicking 1.2.0-r1** on TTWVR 1.2, picking unlocks a supported door and leaves it shut. Release grip, then grab the door and swing it open. Turning a matching physical key works the same way on ordinary grabbable doors. Scripted key doors use their normal activation.
+
+Enable both mods, install the patch as a separate mod and give it higher file priority than both. In MO2, place it below both in the left pane. Keep `bBlockGripActivate=1` under `[Grab]` in `TTWVR Grab Doors.ini` and restart Fallout. [Download the Grab Doors compatibility patch](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Physical-Lockpicking-Grab-Doors.zip)
+
 ## When you have the key
 
 If you own the matching key, approach the locked door or container with your tools stowed.
