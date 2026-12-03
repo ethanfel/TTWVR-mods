@@ -35,6 +35,7 @@ void describeStorage(Ptr, Ptr);
 void refreshPause();
 int tradeTab(bool vendor, int side);
 extern bool tradeEnabled;
+bool installTradeClicks();
 void refreshTrade(bool vendor);
 bool usableStorage(Ptr);
 void configureStorage(int range, int fo3Index, int owbIndex);

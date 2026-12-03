@@ -8,7 +8,7 @@ Install the [Advanced Sorting ZIP](https://github.com/ethanfel/TTWVR-mods/releas
 | --- | --- | --- |
 | WristBoy | Hold either grip and use the previous-tab control. | Hold either grip and use the next-tab control. |
 | PauseBoy | Click **Show** in Aid or Misc. | Click **Order** in any Items tab. |
-| Vendor or chest (full trade screen) | Open Aid or Misc on either side and click **Show** above that list. | Click **Order** to sort both lists. Recently acquired applies to your side. |
+| Vendor or chest (full trade screen) | In Aid or Misc, point at **Show** below the list and click. | Point at **Order** at the bottom center and click to sort both lists. Recently acquired applies to your side. |
 
 **Aid** has Medicine, Chems, Food & drink, and Other. **Misc** has Cases & hulls, Crafting components, and Other. The mod reads ammo and recipe records from your load order. A case used in a recipe appears under Cases & hulls. Choose **All** to see the whole tab. Both trade panes share the group choice when they show the same category.
 

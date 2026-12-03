@@ -139,6 +139,12 @@ struct TradeMenu {
 };
 constexpr TradeMenu container{containerAddress, 0x8c, 0x98, 0x75d130};
 constexpr TradeMenu barter{barterAddress, 0x9c, 0xa8, 0x72f070};
+// The menu supplies the native predicate independently for each pane.
+template<const TradeMenu &T, int Side> struct PaneFilter {
+    Ptr list{};
+    Predicate predicate{};
+};
+template<const TradeMenu &T, int Side> PaneFilter<T, Side> paneFilter{};
 thread_local Predicate nativeTradeFilter{};
 thread_local int filteringTab = -1;
 bool __cdecl hideTradeRow(Ptr entry) {
@@ -149,6 +155,7 @@ bool __cdecl hideTradeRow(Ptr entry) {
 }
 template<const TradeMenu &T, int Side>
 void __fastcall filterTrade(Ptr list, void *, Predicate original) {
+    paneFilter<T, Side> = {list, original};
     Ptr menu = read<Ptr>(reinterpret_cast<void *>(T.singleton));
     int tab = menu ? read<int>(menu, T.leftFilter + Side * 4) - 1 : -1;
     auto apply = reinterpret_cast<void(__thiscall *)(Ptr, Predicate)>(0x730bb0);
@@ -279,63 +286,150 @@ int tradeTab(bool vendor, int side) {
     Ptr menu = read<Ptr>(reinterpret_cast<void *>(t.singleton));
     return menu ? read<int>(menu, t.leftFilter + side * 4) - 1 : -1;
 }
+namespace {
+using MenuClick = void(__thiscall *)(Ptr, int, Ptr);
+using Hover = void(__thiscall *)(Ptr, int, Ptr);
+MenuClick stockClick[2]{};
+
+Ptr tradeChild(Ptr parent, const char *name) {
+    for (Ptr node = read<Ptr>(parent, 4); node; node = read<Ptr>(node)) {
+        Ptr tile = read<Ptr>(node, 8);
+        const char *tileName = read<const char *>(tile, 0x20);
+        if (tileName && std::strcmp(tileName, name) == 0) return tile;
+    }
+    return nullptr;
+}
+
+Ptr visibleEntry(Ptr list, Ptr tile) {
+    if (!tile) return nullptr;
+    for (Ptr node = list + 4; node; node = read<Ptr>(node, 4)) {
+        Ptr row = read<Ptr>(node);
+        if (row && !row[8] && read<Ptr>(row) == tile) return read<Ptr>(row, 4);
+    }
+    return nullptr;
+}
+
+constexpr const char *footerNames[]{"Left", "Order", "Right"};
+constexpr int footerIDs[]{29583, 29585, 29584};
+
+Ptr footerBar(Ptr menu) {
+    return tradeChild(tradeChild(read<Ptr>(menu, 4), "NOGLOW_BRANCH"), "TTWVRTrade");
+}
+
+Ptr footerButton(Ptr bar, int index) {
+    Ptr tile = tradeChild(bar, footerNames[index]);
+    auto visible = reinterpret_cast<bool(__thiscall *)(Ptr, unsigned)>(0xa01230);
+    return tile && visible(tile, 0xfa3) ? tile : nullptr;
+}
+
+template<bool Vendor> void __fastcall tradeClick(Ptr menu, void *, int id, Ptr clicked) {
+    const auto &t = Vendor ? barter : container;
+    auto next = stockClick[Vendor];
+    constexpr int rowID = Vendor ? 23 : 20;
+    if (id != rowID || read<Ptr>(reinterpret_cast<void *>(t.singleton)) != menu) {
+        next(menu, id, clicked);
+        return;
+    }
+    // A VR confirm can name the highlighted list row while the cursor is on
+    // a footer control. Dispatch the single click to the visible control.
+    Ptr ui = read<Ptr>((void *)0x11d8a80);
+    Ptr pointer = read<Ptr>(ui, 0xcc);
+    if (pointer) {
+        Ptr bar = footerBar(menu);
+        for (int i = 0; i < 3; ++i) {
+            if (pointer == footerButton(bar, i)) {
+                next(menu, footerIDs[i], pointer);
+                return;
+            }
+        }
+    }
+
+    // Fallout transfers the global action entry from the active pane. The
+    // click can arrive before hover has updated either, especially across panes.
+    Ptr left = menu + t.leftList, right = left + 0x30;
+    Ptr focus = read<Ptr>(menu, t.leftList + 0x60);
+    if (!clicked && (focus == left || focus == right)) clicked = read<Ptr>(focus, 0x10);
+    for (auto list : {left, right}) {
+        Ptr entry = visibleEntry(list, clicked);
+        if (!entry) continue;
+        Ptr *selection = reinterpret_cast<Ptr *>(t.singleton + 4);
+        if (list != focus || read<Ptr>(list, 0x10) != clicked || *selection != entry) {
+            auto hover = read<Hover>(read<Ptr>(menu), 0x10);
+            if (list != focus) hover(menu, (Vendor ? 0 : 21) + int(list == right), nullptr);
+            read<bool(__thiscall *)(Ptr, Ptr)>(read<Ptr>(list))(list, clicked);
+            hover(menu, rowID, clicked);
+        }
+        if (read<Ptr>(menu, t.leftList + 0x60) == list && *selection == entry)
+            next(menu, id, clicked);
+        return;
+    }
+    // A filtered or removed row has no valid stock transfer.
+}
+
+template<const TradeMenu &T, int Side> void reorderPane(Ptr menu) {
+    Ptr list = menu + T.leftList + Side * 0x30;
+    auto saved = paneFilter<T, Side>;
+    if (saved.list != list) return;
+    filterTrade<T, Side>(list, nullptr, saved.predicate);
+    read<void(__thiscall *)(Ptr, Compare)>(read<Ptr>(list), 0x20)(list, compareTrade<T, Side>);
+}
+} // namespace
+
+// Called after JIP registers our callbacks. Ordinary clicks continue through
+// the previous handler, including JIP and other mods' menu events.
+bool installTradeClicks() {
+    constexpr unsigned vtables[]{0x10721ac, 0x10706ec};
+    void *clicks[]{reinterpret_cast<void *>(tradeClick<false>), reinterpret_cast<void *>(tradeClick<true>)};
+    constexpr unsigned span = 4;
+    DWORD protection[2]{};
+    for (int i = 0; i < 2; ++i) {
+        if (!VirtualProtect(reinterpret_cast<void *>(vtables[i] + 0xc), span, PAGE_READWRITE, &protection[i])) {
+            if (i) {
+                DWORD ignored;
+                VirtualProtect(reinterpret_cast<void *>(vtables[0] + 0xc), span, protection[0], &ignored);
+            }
+            return false;
+        }
+    }
+    for (int i = 0; i < 2; ++i) {
+        auto table = reinterpret_cast<void **>(vtables[i]);
+        if (table[3] != clicks[i]) {
+            stockClick[i] = reinterpret_cast<MenuClick>(table[3]);
+            table[3] = clicks[i];
+        }
+    }
+    for (int i = 1; i >= 0; --i) {
+        DWORD ignored;
+        VirtualProtect(reinterpret_cast<void *>(vtables[i] + 0xc), span, protection[i], &ignored);
+    }
+    return true;
+}
+
 void refreshTrade(bool vendor) {
     const auto &t = vendor ? barter : container;
-    auto singleton = reinterpret_cast<Ptr *>(t.singleton);
-    Ptr menu = *singleton;
+    Ptr menu = read<Ptr>(reinterpret_cast<void *>(t.singleton));
     if (!menu) return;
     Ptr left = menu + t.leftList, right = left + 0x30;
     Ptr list = read<Ptr>(menu, t.leftList + 0x60);
     bool focused = list == left || list == right;
-    Ptr form{}, extra{};
-    bool offered = false;
-    if (focused) {
-        Ptr tile = read<Ptr>(list, 0x10);
-        for (Ptr node = list + 4; node; node = read<Ptr>(node, 4)) {
-            Ptr row = read<Ptr>(node), entry = read<Ptr>(row, 4);
-            if (entry && tile && read<Ptr>(row) == tile && !row[8]) {
-                form = read<Ptr>(entry, 8);
-                extra = read<Ptr>(read<Ptr>(entry));
-                offered = vendor && isOffered(tile);
-                break;
-            }
-        }
-    }
-    if (vendor)
-        reinterpret_cast<void(__cdecl *)(int)>(0x730690)(1);
-    else
-        reinterpret_cast<void(__thiscall *)(Ptr, Ptr)>(0x75c280)(menu, nullptr);
-    if (!focused || *singleton != menu) return;
-
-    // The trade menus recycle both tiles and display entries. Identify the
-    // stack on its original side before restoring the game's action target.
-    Ptr match{};
-    if (form) {
-        for (Ptr node = list + 4; node; node = read<Ptr>(node, 4)) {
-            Ptr row = read<Ptr>(node), entry = read<Ptr>(row, 4), tile = read<Ptr>(row);
-            if (!tile || row[8] || read<Ptr>(entry, 8) != form ||
-                read<Ptr>(read<Ptr>(entry)) != extra || (vendor && isOffered(tile) != offered))
-                continue;
-            if (match) {
-                match = nullptr;
-                break;
-            }
-            match = tile;
-        }
-    }
-    using Hover = void(__thiscall *)(Ptr, int, Ptr);
-    auto hover = read<Hover>(read<Ptr>(menu), 0x10);
-    if (read<Ptr>(menu, t.leftList + 0x60) != list)
-        hover(menu, (vendor ? 0 : 21) + int(list == right), nullptr);
-    read<bool(__thiscall *)(Ptr, Ptr)>(read<Ptr>(list))(list, match);
-    int rowID = vendor ? 23 : 20;
-    if (match) {
-        read<void(__thiscall *)(Ptr)>(read<Ptr>(list), 0x10)(list);
-        hover(menu, rowID, match);
+    Ptr tile = focused ? read<Ptr>(list, 0x10) : nullptr;
+    if (vendor) {
+        reorderPane<barter, 0>(menu);
+        reorderPane<barter, 1>(menu);
     } else {
-        // Fallout's hover-leave clears details but retains its action entry.
-        singleton[1] = nullptr;
-        read<Hover>(read<Ptr>(menu), 0x14)(menu, rowID, nullptr);
+        reorderPane<container, 0>(menu);
+        reorderPane<container, 1>(menu);
+    }
+    if (!focused) return;
+    if (!visibleEntry(list, tile)) tile = nullptr;
+    auto vtbl = read<Ptr>(list);
+    read<bool(__thiscall *)(Ptr, Ptr)>(vtbl)(list, tile);
+    if (tile) {
+        read<void(__thiscall *)(Ptr)>(vtbl, 0x10)(list);
+        read<Hover>(read<Ptr>(menu), 0x10)(menu, vendor ? 23 : 20, tile);
+    } else {
+        *reinterpret_cast<Ptr *>(t.singleton + 4) = nullptr;
+        read<Hover>(read<Ptr>(menu), 0x14)(menu, vendor ? 23 : 20, nullptr);
     }
 }
 void clearGrip() { gripTime = 0; }

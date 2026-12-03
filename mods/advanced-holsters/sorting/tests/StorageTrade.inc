@@ -18,7 +18,7 @@ bool tradeLayoutQA(bool vendor) {
     bool buttons = true;
     int buttonCount = 0;
     for (auto name : {"Left", "Order", "Right"}) {
-        Ptr button = childNamed(bar, name), label = childNamed(button, "Label");
+        Ptr button = childNamed(bar, name), label = childNamed(button, "button_text");
         if (!button || !label) return false;
         if (layoutTrait(button, 0xfa3) == 0) continue;
         ++buttonCount;
@@ -26,20 +26,24 @@ bool tradeLayoutQA(bool vendor) {
         float width = layoutTrait(button, 0xfb1), height = layoutTrait(button, 0xfb0);
         float inkWidth = layoutTrait(label, 0xfb1), inkHeight = layoutTrait(label, 0xfb0);
         float inset = layoutTrait(label, 0xfa1);
-        buttons &= start >= right && inset >= 0 && inkWidth > 0 && inset + inkWidth <= width + 1 &&
+        buttons &= start >= right && inset >= 0 && inkWidth > 0 && inkWidth <= width + 1 &&
                    inkHeight > 0 && inkHeight <= height && width - inkWidth <= 17;
         right = start + width;
         bottom = std::max(bottom, y + height);
     }
-    float header = 100000.f;
+    auto bracket = childNamed(branch, vendor ? "BM_BottomBracket" : "CM_BottomBracket");
+    if (!bracket) return false;
+    float footer = layoutTrait(bracket, 0xfa2) + layoutTrait(bracket, 0xfb0);
+    float actionsBottom = 0;
+    auto actions = childNamed(branch, vendor ? "BM_ButtonRect" : "CM_ButtonRect");
+    for (Ptr node = read<Ptr>(actions, 4); node; node = read<Ptr>(node)) {
+        Ptr action = read<Ptr>(node, 8);
+        actionsBottom = std::max(actionsBottom, layoutTrait(actions, 0xfa2) + layoutTrait(action, 0xfa2) + layoutTrait(action, 0xfb0));
+    }
     int painted = 0, hiddenPainted = 0, overlaps = 0;
     for (int side : {0, 1}) {
         std::string prefix = std::string(vendor ? "BM_" : "CM_") + (side ? "Container" : "Items");
-        Ptr pane = childNamed(branch, prefix + "Rect");
-        Ptr title = childNamed(pane, prefix + "Title"), arrow = childNamed(pane, prefix + "_LeftFilterArrow");
-        if (!title || !arrow) return false;
-        header = std::min(header, layoutTrait(pane, 0xfa2) +
-                                  std::min(layoutTrait(title, 0xfa2), layoutTrait(arrow, 0xfa2)));
+        if (!childNamed(branch, prefix + "Rect")) return false;
         std::vector<std::pair<float, float>> rows;
         Ptr list = menu + (vendor ? 0xa8 : 0x98) + side * 0x30;
         for (Ptr n = list + 4; n; n = read<Ptr>(n, 4)) {
@@ -55,10 +59,10 @@ bool tradeLayoutQA(bool vendor) {
         painted += int(rows.size());
     }
     char msg[220];
-    std::snprintf(msg, sizeof msg, "QA %s toolbar y=%.1f..%.1f header=%.1f label_fit=%d painted=%d hidden_painted=%d row_overlaps=%d",
-                  vendor ? "vendor" : "chest", y, bottom, header, buttons, painted, hiddenPainted, overlaps);
+    std::snprintf(msg, sizeof msg, "QA %s toolbar y=%.1f..%.1f footer=%.1f label_fit=%d painted=%d hidden_painted=%d row_overlaps=%d",
+                  vendor ? "vendor" : "chest", y, bottom, footer, buttons, painted, hiddenPainted, overlaps);
     log(msg);
-    return y >= 0 && bottom + 2 <= header && buttons && buttonCount == 3 && painted > 0 && !hiddenPainted && !overlaps;
+    return y >= footer && y > actionsBottom && bottom <= 960 && buttons && buttonCount == 3 && painted > 0 && !hiddenPainted && !overlaps;
 }
 
 // Drive the same list selection and hover callbacks used by Fallout's trade screens.
@@ -177,6 +181,7 @@ bool storageTradeQA(int event) {
             add(refobj, lookup(0x15169), 1);
             add(refobj, lookup(0x151a3), 1);
         }
+        add(pc, lookup(0x151a4), 1);
         add(pc, sample, 1);
         carried = count(pc, sample);
         initialOutput = count(pc, resultItem);
@@ -200,7 +205,14 @@ bool storageTradeQA(int event) {
             return true;
         }
         waterBefore = count(pc, water);
-        run("ClickMenuButton \"ContainerMenu/NOGLOW_BRANCH/TTWVRTrade/Order\" 1");
+        // Point at the footer with a stock list item still highlighted, then
+        // send an ordinary confirm through Fallout's interface manager.
+        Ptr ui = read<Ptr>((void *)0x11d8a80);
+        Ptr bar = childNamed(childNamed(read<Ptr>(trade, 4), "NOGLOW_BRANCH"), "TTWVRTrade");
+        Ptr sort = childNamed(bar, "Order"), prior = read<Ptr>(ui, 0xcc);
+        *reinterpret_cast<Ptr *>(ui + 0xcc) = sort;
+        reinterpret_cast<void(__thiscall *)(Ptr, int)>(0x70f6e0)(ui, 9);
+        *reinterpret_cast<Ptr *>(ui + 0xcc) = prior;
         ++phase;
         return true;
     }
@@ -221,10 +233,22 @@ bool storageTradeQA(int event) {
             return true;
         }
         log("QA chest sort followed by native Take transferred exactly one water");
+        // Recreate the Windows crash state. Dirty Water is clicked on the
+        // player side while the action entry belongs to a different pane.
+        Ptr dirty = lookup(0x151a4);
+        int playerDirty = count(pc, dirty), chestDirty = count(chest, dirty);
+        if (!highlightTradeItem(trade, false, false, dirty)) { fail("QA FAIL no Dirty Water"); return true; }
+        Ptr leftTile = read<Ptr>(trade + 0x98, 0x10);
+        *reinterpret_cast<Ptr *>(trade + 0xf8) = trade + 0xc8;
+        read<void(__thiscall *)(Ptr, int, Ptr)>(read<Ptr>(trade), 0xc)(trade, 20, leftTile);
+        if (count(pc, dirty) != playerDirty - 1 || count(chest, dirty) != chestDirty + 1) {
+            fail("QA FAIL mismatched Dirty Water click"); return true;
+        }
+        log("QA locker: mismatched Dirty Water click transferred one from player");
         add(chest, water, 1);
         *reinterpret_cast<unsigned *>(trade + 0x8c) = 3;
         *reinterpret_cast<unsigned *>(trade + 0x90) = 3;
-        refreshTrade(false);
+        reinterpret_cast<void(__thiscall *)(Ptr, Ptr)>(0x75c280)(trade, nullptr);
         phase = 40;
         return true;
     }
@@ -239,7 +263,11 @@ bool storageTradeQA(int event) {
     }
     if (phase == 41) {
         Ptr trade = read<Ptr>((void *)0x11d93f8);
-        bool ok = choices.aid == 1 && tradeTargets(trade, false, true, nullptr);
+        // Controller navigation may already have highlighted the next visible
+        // medicine after the water disappeared. Its action entry must agree.
+        Ptr action = read<Ptr>((void *)0x11d93fc);
+        Ptr selectedForm = read<Ptr>(action, 8);
+        bool ok = choices.aid == 1 && selectedForm != water && tradeTargets(trade, false, true, selectedForm);
         for (int offset : {0x98, 0xc8}) {
             bool medicine = false, waterHidden = false;
             for (Ptr n = trade + offset + 4; n; n = read<Ptr>(n, 4)) {
@@ -258,6 +286,14 @@ bool storageTradeQA(int event) {
         }
         geometryOK &= tradeLayoutQA(false);
         log("QA both chest panes show Stimpaks and hide water");
+        Ptr filtered{};
+        for (Ptr n = trade + 0xc8 + 4; n; n = read<Ptr>(n, 4)) {
+            Ptr row = read<Ptr>(n);
+            if (read<Ptr>(read<Ptr>(row, 4), 8) == water) filtered = read<Ptr>(row);
+        }
+        if (!filtered) { fail("QA FAIL missing filtered row"); return true; }
+        read<void(__thiscall *)(Ptr, int, Ptr)>(read<Ptr>(trade), 0xc)(trade, 20, filtered);
+        if (count(chest, water) != 1) { fail("QA FAIL filtered row transferred"); return true; }
         run("ClickMenuButton \"ContainerMenu/NOGLOW_BRANCH/TTWVRTrade/Right\" 1");
         // Fallout can change category before the queued toolbar click is polled.
         *reinterpret_cast<unsigned *>(trade + 0x90) = 4;
@@ -349,7 +385,14 @@ bool storageTradeQA(int event) {
             return true;
         }
         offer = read<float>(trade, 0x84);
-        run("ClickMenuButton \"BarterMenu/NOGLOW_BRANCH/TTWVRTrade/Order\" 1");
+        // TTWVR sometimes dispatches the selected row even with the pointer
+        // over Order. The footer gets that press and the offer stays untouched.
+        Ptr ui = read<Ptr>((void *)0x11d8a80);
+        Ptr bar = childNamed(childNamed(read<Ptr>(trade, 4), "NOGLOW_BRANCH"), "TTWVRTrade");
+        Ptr prior = read<Ptr>(ui, 0xcc);
+        *reinterpret_cast<Ptr *>(ui + 0xcc) = childNamed(bar, "Order");
+        activateTradeItem(trade, true, false);
+        *reinterpret_cast<Ptr *>(ui + 0xcc) = prior;
         ++phase;
         return true;
     }
@@ -386,7 +429,7 @@ bool storageTradeQA(int event) {
         *reinterpret_cast<unsigned *>(trade + 0xa0) = 4;
         choices.misc = 2;
         choices.order = sorting::Recent;
-        refreshTrade(true);
+        reinterpret_cast<void(__cdecl *)(int)>(0x730690)(1);
         phase = 90;
     }
     if (phase == 90 && event == 1053) {

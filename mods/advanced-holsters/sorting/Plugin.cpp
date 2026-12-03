@@ -215,7 +215,7 @@ void message(Message *m) {
     if (!attempted) {
         attempted = true;
         installed = initialize();
-        log(installed ? "ready 1.2.0-r4" : "inactive: unsupported menu layout or missing scripts");
+        log(installed ? "ready 1.2.0-r5" : "inactive: unsupported menu layout or missing scripts");
     }
     if (!installed)
         return;
@@ -226,6 +226,10 @@ void message(Message *m) {
     next = now + 120;
     if (!baseline) {
         exactEvents = call(init) == 2;
+        if (tradeEnabled && !installTradeClicks()) {
+            tradeEnabled = false;
+            log("trade controls unavailable: click handlers could not be installed");
+        }
         log(exactEvents ? "acquisitions: ShowOff" : "acquisitions: inventory changes");
     }
     sampleInventory();
@@ -356,7 +360,7 @@ double score(Ptr form, int count) {
 extern "C" __declspec(dllexport) bool NVSEPlugin_Query(const NVSE *n, Info *info) {
     if (!n || !info)
         return false;
-    *info = {1, "TTWVR Advanced Sorting", 1020004};
+    *info = {1, "TTWVR Advanced Sorting", 1020005};
     return !n->editor && n->runtime == 0x040020d0;
 }
 extern "C" __declspec(dllexport) bool NVSEPlugin_Load(const NVSE *n) {
