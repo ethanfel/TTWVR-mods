@@ -13,7 +13,7 @@ Tested on TTWVR 1.1.9 with Virtual Desktop’s VDXR runtime on Windows, includin
 1. In Mod Organizer 2, choose **Install a new mod from an archive**, select the downloaded ZIP, and enable **TTWVR Physical Walking** in your VR profile. For a manual install, extract the ZIP into Fallout New Vegas’s `Data` folder.
 2. Launch TTWVR as usual and load a save. Hold the left stick forward and take a few steps in place. Stick-directed walking is enabled on first launch.
 
-For an existing v0.2.0 install, update only `NVSE/Plugins/TTWVRWebcamWalk.dll` to keep your INI settings.
+When updating, replace `NVSE/Plugins/TTWVRWebcamWalk.dll` and keep your existing INI. Auto-walk suppression defaults to on if the setting is missing.
 
 ## Settings
 
@@ -22,6 +22,7 @@ Edit `NVSE/Plugins/TTWVRPhysicalWalking.ini` inside the installed mod and restar
 | Setting | Default | What it changes |
 | --- | --- | --- |
 | `Mode` | `Original` | Use the stick to choose direction. Choose `Physical` to march forward hands-free. |
+| `SuppressAutoWalk` | `1` | Under `[Walking]`, prevents a long left-stick click from engaging TTWVR 1.2 auto-walk. Set to `0` to toggle auto-walk by holding the stick clicked for one second. |
 | `PhysicalJump` | `0` | Under `[Walking]`, set to `1` on TTWVR 1.2 to jump in place. Dip briefly and rise briskly. Swinging both hands up allows a smaller hop. You can also keep your hands on a weapon and make a more pronounced hop. Works with the stick centered or held. |
 | `VelocitySensitivity` | `2.5` | Raise it to travel faster with smaller steps. |
 | `StrideSmoothingMs` | `220` | Evens out speed between footsteps. Set to `0` for the unsmoothed response. |

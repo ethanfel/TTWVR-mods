@@ -14,6 +14,8 @@
 #include "OriginalSettings.h"
 #include "PhysicalJump.h"
 #include "NativeSprint.h"
+#include "StuckStick.h"
+#include "VirtualPad.h"
 #include <chrono>
 #include <string>
 
@@ -64,6 +66,11 @@ walk::Axis axis;
 walk::PhysicalGait headGait;
 walk::OriginalWalking original;
 walk::OriginalOptions originalOptions;
+walk::VirtualPad* virtualPad=nullptr;
+unsigned char* directionHold=nullptr;
+bool suppressAutoWalk=true;
+walk::StuckStick stuckStick; // Protected by inputLock.
+ULONGLONG nextReleaseLog=0;
 walk::SprintOwnership sprintOwnership; // Game thread only.
 std::atomic<ULONGLONG> sprintUntil{};
 std::atomic<float> sprintFraction{};
@@ -79,6 +86,11 @@ const char* modeName(walk::Mode m) {
 }
 SRWLOCK inputLock=SRWLOCK_INIT;
 std::atomic<ULONGLONG> gameUntil{}, traceUntil{};
+// Both the game and input threads can extend the same diagnostic window.
+void extendTrace(ULONGLONG until) {
+    auto previous=traceUntil.load();
+    while (previous<until && !traceUntil.compare_exchange_weak(previous,until)) {}
+}
 std::atomic<float> lastApplied{};
 std::atomic<bool> loaded{false};
 bool attempted=false, ready=false;
@@ -106,7 +118,10 @@ void updateTrip(const unsigned char* player, bool playing, ULONGLONG now) {
             if (std::hypot(pos[0]-trip.previousX,pos[1]-trip.previousY)<.05f) ++worldWindow.stationary;
             worldWindow.longestInterval=std::max<ULONGLONG>(worldWindow.longestInterval,now-trip.previousMs);
         }
-        trip.sample(space,pos[0],pos[1],scale,now);
+        const double speed=trip.sample(space,pos[0],pos[1],scale,now);
+        // Keep sampling through a moving player's stop, even after the stick trace expires.
+        if (walkingMode==walk::Mode::Original && lastApplied.load()==0.f && speed>.15)
+            extendTrace(now+400);
     } else trip.interrupt();
 
     if (now<nextTripReport) return;
@@ -133,6 +148,7 @@ struct InputSample {
     float outputX=0, outputY=0;
     bool headTracked=false, leftTracked=false;
     float headY=0, physicalPace=0, selectedPace=0;
+    float headX=0, headZ=0;
 };
 InputSample details;
 struct PollWindow {
@@ -184,7 +200,7 @@ void processFrame(bool ok,Frame* f,bool timed) {
         int n=recv(input,packet,sizeof(packet),0);
         if(n==SOCKET_ERROR) break;
         if(n==4 && !std::memcmp(packet,"WCD1",4)) {
-            traceUntil=now+4000;
+            extendTrace(now+4000);
         } else {
             axis.packet(packet,n,wallUs(),now);
         }
@@ -211,7 +227,7 @@ void processFrame(bool ok,Frame* f,bool timed) {
             if (detected) jumpUntil=now+150;
             if (detected || jump.traceCandidate) {
                 // Capture world Z through the jump even when starting from rest.
-                if (traceUntil.load()<now+900) traceUntil=now+900;
+                extendTrace(now+900);
                 const char* event=gesture==walk::PhysicalJump::Gesture::Hands ? "gesture=hands" :
                                   detected ? "gesture=head" : "candidate=rise";
                 const auto& e=jump.evidence;
@@ -246,7 +262,11 @@ void processFrame(bool ok,Frame* f,bool timed) {
     details={x,y,axis.value,tracked,gameUntil.load()>now,wheel,
              axis.needsNeutral,axis.until>now ? axis.until-now : 0};
     details.pollTick=now;
-    details.headY=headReady ? f->head.xyz[1] : 0.f;
+    if (headReady) {
+        details.headX=f->head.xyz[0];
+        details.headY=f->head.xyz[1];
+        details.headZ=f->head.xyz[2];
+    }
     details.physicalPace=physical;
     details.selectedPace=chosen;
     details.applied=forward;
@@ -260,6 +280,27 @@ void processFrame(bool ok,Frame* f,bool timed) {
     if (eligible || (directed && gameplayInput && ok && f && f->valid)) {
         f->sticks[0]=movement.x;
         f->sticks[1]=movement.y;
+    }
+    const bool nativeAutoWalk=directionHold && __atomic_load_n(directionHold,__ATOMIC_RELAXED)!=0;
+    if (nativeAutoWalk && suppressAutoWalk && gameplayInput && tracked) {
+        // Release the native direction hold at its source, leaving the button
+        // event available to sprint and other TTWVR controls.
+        if (__atomic_exchange_n(directionHold,0,__ATOMIC_RELAXED))
+            log("direction_hold_cleared source=ttwvr");
+    }
+    if (virtualPad) {
+        const bool centered=directed && eligible && tracked && chosen==0.f &&
+            (suppressAutoWalk || !nativeAutoWalk) &&
+            std::hypot(x,y)<=originalOptions.stickDeadzone && virtualPad->active;
+        const LONG axes=centered ? InterlockedCompareExchange(&virtualPad->left,0,0) : 0;
+        if (stuckStick.observe(now,centered,static_cast<std::uint32_t>(axes)) && virtualPad->release(axes)) {
+            extendTrace(now+900);
+            if (now>=nextReleaseLog) {
+                nextReleaseLog=now+1000;
+                log("stuck_stick_released virtual_pad=%d,%d centered_ms=%llu",
+                    static_cast<short>(axes),static_cast<short>(static_cast<DWORD>(axes)>>16),now-stuckStick.since);
+            }
+        }
     }
     if ((walkingMode==walk::Mode::Physical || directed) && (chosen>0 || now<traceUntil.load())) {
         if (now>=traceUntil.load()) pollWindow={};
@@ -275,7 +316,7 @@ void processFrame(bool ok,Frame* f,bool timed) {
     if (lastApplied.exchange(forward)!=forward && (forward==0 || traceUntil.load()<now)) {
         log("axis physical=%.3f,%.3f forward=%.3f tracked=%d gameplay=%d",x,y,forward,tracked,eligible);
     }
-    if (chosen>0 || (axis.value>0 && axis.until>now)) traceUntil=now+900;
+    if (chosen>0 || (axis.value>0 && axis.until>now)) extendTrace(now+900);
     ReleaseSRWLockExclusive(&inputLock);
 }
 bool __fastcall poll(void* self,void*,Frame* f) {
@@ -350,6 +391,13 @@ bool connect() {
     if (walkingMode==walk::Mode::Original) originalOptions=walk::readOriginalOptions(walk::gameIni);
     log("walking_mode=%s",modeName(walkingMode));
     if (!openReceiver()) log("optional_camera_receiver=unavailable");
+    if (!std::strcmp(layout->version,"1.2")) {
+        suppressAutoWalk=GetPrivateProfileIntW(L"Walking",L"SuppressAutoWalk",1,walk::gameIni)!=0;
+        directionHold=walk::findDirectionHold(host);
+        log("native_auto_walk suppress=%d resolver=%s",suppressAutoWalk,directionHold ? "ready" : "unavailable");
+        virtualPad=walk::findVirtualPad(host);
+        log("stuck_stick_guard=%s",virtualPad ? "ready" : "unavailable");
+    }
     // Forward the current chain so other TTWVR controller addons still see each sample.
     auto table=reinterpret_cast<void**>(host+layout->xrTable);
     if (attachPoll(table+6,nextPoll,reinterpret_cast<void*>(poll))) {
@@ -373,6 +421,20 @@ bool connect() {
     if (input!=INVALID_SOCKET) { closesocket(input); input=INVALID_SOCKET; WSACleanup(); }
     return false;
 }
+// Retail FalloutNV 1.4.0.525. These are the game's input snapshot and current
+// key bindings (OSInputGlobals), also used by JIP LN to read movement controls.
+int movementKeys() {
+    const auto inputGlobals=*reinterpret_cast<const unsigned char* const*>(0x11f35cc);
+    if (!inputGlobals) return -1;
+    const unsigned controls[]{0,1,2,3,11}; // Forward, back, left, right, Auto Move.
+    int pressed=0;
+    for (unsigned i=0;i<5;++i) {
+        const auto key=inputGlobals[0x1b94+controls[i]];
+        if (key!=0xff && (inputGlobals[0x18f8+key]&0x80)) pressed|=1<<i;
+    }
+    return pressed;
+}
+
 void __cdecl message(Message* m) {
     if(!m) return;
     switch(m->type) {
@@ -381,7 +443,7 @@ void __cdecl message(Message* m) {
         if (toggleSprint && sprintOwnership.owned && host[layout->sprint->active]) toggleSprint();
         nativeSprint::configure();
         trip.interrupt();worldWindow={};sprintOwnership={};
-        AcquireSRWLockExclusive(&inputLock); axis={}; headGait={}; combined={}; original={}; sprintUntil=0; jumpUntil=0; jump.reset(); pollWindow={}; ReleaseSRWLockExclusive(&inputLock);
+        AcquireSRWLockExclusive(&inputLock); axis={}; headGait={}; combined={}; original={}; stuckStick={}; sprintUntil=0; jumpUntil=0; jump.reset(); pollWindow={}; ReleaseSRWLockExclusive(&inputLock);
         return;
     case 20: break;
     default: return;
@@ -400,7 +462,7 @@ void __cdecl message(Message* m) {
         AcquireSRWLockExclusive(&inputLock);
         const bool changed=selected!=walkingMode;
         if (changed) {
-            walkingMode=selected; axis={}; headGait={}; combined={}; original={};
+            walkingMode=selected; axis={}; headGait={}; combined={}; original={}; stuckStick={};
             sprintUntil=0; jumpUntil=0; jump.reset(); pollWindow={}; worldWindow={};
             if (selected==walk::Mode::Original) originalOptions=walk::readOriginalOptions(walk::gameIni);
         }
@@ -442,11 +504,15 @@ void __cdecl message(Message* m) {
             pollWindow={};
             ReleaseSRWLockExclusive(&inputLock);
             const bool validPolls=polls.polls>polls.ineligible;
-            log("sample forward=%.3f gameplay=%d player=%.2f,%.2f,%.2f request=%.3f physical=%.3f,%.3f tracked=%d play_at_poll=%d wheel=%d need_neutral=%d lease_ms=%llu poll_tick=%llu head_tracked=%d left_grip_tracked=%d head_q_xyzw=%.5f,%.5f,%.5f,%.5f stick_out=%.3f,%.3f head_y=%.4f head_pace=%.3f chosen=%.3f mode=%s polls=%u neutral_polls=%u ineligible_polls=%u sent_y_range=%.3f,%.3f world_samples=%u world_still=%u world_max_dt_ms=%llu",
+            const auto pad=reinterpret_cast<const std::int16_t*>(0x11f35b0); // cached XInput LX, LY
+            const auto mover=*reinterpret_cast<const unsigned char* const*>(player+0x190);
+            const auto flags=mover ? *reinterpret_cast<const unsigned*>(mover+0x94) : 0u;
+            log("sample forward=%.3f gameplay=%d player=%.2f,%.2f,%.2f request=%.3f physical=%.3f,%.3f tracked=%d play_at_poll=%d wheel=%d need_neutral=%d lease_ms=%llu poll_tick=%llu head_tracked=%d left_grip_tracked=%d head_q_xyzw=%.5f,%.5f,%.5f,%.5f stick_out=%.3f,%.3f head_y=%.4f head_pace=%.3f chosen=%.3f mode=%s polls=%u neutral_polls=%u ineligible_polls=%u sent_y_range=%.3f,%.3f world_samples=%u world_still=%u world_max_dt_ms=%llu head_xz=%.4f,%.4f game_pad=%d,%d auto_move=%u bound_keys=%d mover_flags=%08x mover_present=%d",
                 d.applied,playing,pos[0],pos[1],pos[2],d.requested,d.x,d.y,d.tracked,d.playing,d.wheel,d.neutral,d.remaining,
                 d.pollTick,d.headTracked,d.leftTracked,d.headQuat[0],d.headQuat[1],d.headQuat[2],d.headQuat[3],d.outputX,d.outputY,d.headY,d.physicalPace,d.selectedPace,modeName(walkingMode),
                 polls.polls,polls.neutral,polls.ineligible,validPolls?polls.minY:0.f,validPolls?polls.maxY:0.f,
-                worldWindow.samples,worldWindow.stationary,worldWindow.longestInterval);
+                worldWindow.samples,worldWindow.stationary,worldWindow.longestInterval,
+                d.headX,d.headZ,pad[0],pad[1],static_cast<unsigned>(player[0x652]),movementKeys(),flags,mover!=nullptr);
             worldWindow={};
         }
     }

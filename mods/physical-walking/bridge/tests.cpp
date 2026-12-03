@@ -1,21 +1,35 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "Axis.h"
 #include "Trip.h"
+#include "StuckStick.h"
 #include <cassert>
 #include <limits>
 
 int main() {
+    walk::StuckStick stuck;
+    constexpr unsigned stale=(22649u<<16)|11841u; // Windows drift capture.
+    assert(!stuck.observe(1000,true,stale));
+    assert(!stuck.observe(1032,true,stale));
+    assert(stuck.observe(1065,true,stale));
+    assert(!stuck.observe(1080,true,0));       // Native pad released.
+    assert(!stuck.observe(1100,true,stale));
+    assert(!stuck.observe(1150,true,stale+1)); // A new direction gets its own window.
+    assert(!stuck.observe(1200,true,stale+1));
+    assert(!stuck.observe(1215,false,stale+1)); // Stick touched, menu, or tracking loss.
+    assert(!stuck.observe(1230,true,stale+1));
+    assert(!stuck.observe(1450,true,stale+1)); // Polling paused.
+    assert(!stuck.observe(1460,true,stale+1));
     walk::Trip trip;
     trip.sample(1,0,0,70,1000);
-    trip.sample(1,0,0,70,1100);
-    trip.sample(1,42,56,70,1200);
-    trip.sample(1,42,56,70,1200);
+    assert(trip.sample(1,0,0,70,1100)==0.);
+    assert(std::abs(trip.sample(1,42,56,70,1200)-10.)<1.e-6);
+    assert(trip.sample(1,42,56,70,1200)==0.);
     assert(std::abs(trip.metres-1.)<1.e-6);
-    trip.sample(1,9042,56,70,1300); // Warp in one world.
-    trip.sample(2,0,0,70,1400);     // Interior transition.
-    trip.sample(2,120,0,70,2200);   // Long frame gap.
+    assert(trip.sample(1,9042,56,70,1300)==0.); // Warp in one world.
+    assert(trip.sample(2,0,0,70,1400)==0.);     // Interior transition.
+    assert(trip.sample(2,120,0,70,2200)==0.);   // Long frame gap.
     trip.interrupt();                // Menu or save load in the same cell.
-    trip.sample(2,0,0,70,2300);
+    assert(trip.sample(2,0,0,70,2300)==0.);
     trip.sample(2,0,10,100,2400);
     assert(std::abs(trip.metres-1.1)<1.e-6);
     walk::Axis a;
