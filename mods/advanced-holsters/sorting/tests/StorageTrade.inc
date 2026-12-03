@@ -27,7 +27,7 @@ bool tradeLayoutQA(bool vendor) {
         float inkWidth = layoutTrait(label, 0xfb1), inkHeight = layoutTrait(label, 0xfb0);
         float inset = layoutTrait(label, 0xfa1);
         buttons &= start >= right && inset >= 0 && inkWidth > 0 && inset + inkWidth <= width + 1 &&
-                   inkHeight > 0 && inkHeight <= height;
+                   inkHeight > 0 && inkHeight <= height && width - inkWidth <= 17;
         right = start + width;
         bottom = std::max(bottom, y + height);
     }
@@ -61,8 +61,47 @@ bool tradeLayoutQA(bool vendor) {
     return y >= 0 && bottom + 2 <= header && buttons && buttonCount == 3 && painted > 0 && !hiddenPainted && !overlaps;
 }
 
+// Drive the same list selection and hover callbacks used by Fallout's trade screens.
+Ptr highlightTradeItem(Ptr menu, bool vendor, bool right, Ptr item = nullptr) {
+    Ptr list = menu + (vendor ? 0xa8 : 0x98) + (right ? 0x30 : 0);
+    using Hover = void(__thiscall *)(Ptr, int, Ptr);
+    auto hover = read<Hover>(read<Ptr>(menu), 0x10);
+    for (Ptr node = list + 4; node; node = read<Ptr>(node, 4)) {
+        Ptr row = read<Ptr>(node), entry = read<Ptr>(row, 4), form = read<Ptr>(entry, 8);
+        if (!form || row[8] || (item ? form != item : (form[4] != 0x1f || read<int>(entry, 4) != 1)))
+            continue;
+        Ptr tile = read<Ptr>(row);
+        hover(menu, (vendor ? 0 : 21) + int(right), nullptr);
+        read<bool(__thiscall *)(Ptr, Ptr)>(read<Ptr>(list))(list, tile);
+        hover(menu, vendor ? 23 : 20, tile);
+        return form;
+    }
+    return nullptr;
+}
+
+bool tradeTargets(Ptr menu, bool vendor, bool right, Ptr form) {
+    Ptr list = menu + (vendor ? 0xa8 : 0x98) + (right ? 0x30 : 0);
+    if (list != read<Ptr>(menu, vendor ? 0x108 : 0xf8)) return false;
+    Ptr action = read<Ptr>(vendor ? (void *)0x11d8fa8 : (void *)0x11d93fc);
+    Ptr selected = read<Ptr>(list, 0x10);
+    if (!form) return !selected && !action;
+    for (Ptr node = list + 4; node; node = read<Ptr>(node, 4)) {
+        Ptr row = read<Ptr>(node);
+        if (row && !row[8] && selected && read<Ptr>(row) == selected)
+            return action && action == read<Ptr>(row, 4) && read<Ptr>(action, 8) == form;
+    }
+    return false;
+}
+void activateTradeItem(Ptr menu, bool vendor, bool right) {
+    Ptr list = menu + (vendor ? 0xa8 : 0x98) + (right ? 0x30 : 0);
+    read<void(__thiscall *)(Ptr, int, Ptr)>(read<Ptr>(menu), 0xc)(menu, vendor ? 23 : 20, read<Ptr>(list, 0x10));
+}
+
 bool storageTradeQA(int event) {
     static bool geometryOK = true;
+    static Ptr water{}, sale{};
+    static int waterBefore{};
+    static float offer{};
     static DWORD due = GetTickCount() + 10000;
     static int phase{};
     static Ptr chest{}, recipe{}, sample{}, resultItem{};
@@ -154,6 +193,13 @@ bool storageTradeQA(int event) {
     if (phase == 3 && event == 1008) {
         if (!run("SetFunctionValue (IsComponentLoaded \"ContainerMenu/NOGLOW_BRANCH/TTWVRTrade/Order\")"))
             return true;
+        water = lookup(0x151a3);
+        Ptr trade = read<Ptr>((void *)0x11d93f8);
+        if (!highlightTradeItem(trade, false, true, water) || !tradeTargets(trade, false, true, water)) {
+            fail("QA FAIL initial chest selection");
+            return true;
+        }
+        waterBefore = count(pc, water);
         run("ClickMenuButton \"ContainerMenu/NOGLOW_BRANCH/TTWVRTrade/Order\" 1");
         ++phase;
         return true;
@@ -165,6 +211,17 @@ bool storageTradeQA(int event) {
         }
         log("QA container order clicked");
         Ptr trade = read<Ptr>((void *)0x11d93f8);
+        if (!tradeTargets(trade, false, true, water) || count(pc, water) != waterBefore || count(chest, water) != 1) {
+            fail("QA FAIL sorting moved chest selection or transferred stock");
+            return true;
+        }
+        activateTradeItem(trade, false, true);
+        if (count(pc, water) != waterBefore + 1 || count(chest, water) != 0) {
+            fail("QA FAIL native Take did not transfer exactly the highlighted item");
+            return true;
+        }
+        log("QA chest sort followed by native Take transferred exactly one water");
+        add(chest, water, 1);
         *reinterpret_cast<unsigned *>(trade + 0x8c) = 3;
         *reinterpret_cast<unsigned *>(trade + 0x90) = 3;
         refreshTrade(false);
@@ -172,13 +229,17 @@ bool storageTradeQA(int event) {
         return true;
     }
     if (phase == 40) {
+        if (!highlightTradeItem(read<Ptr>((void *)0x11d93f8), false, true, water)) {
+            fail("QA FAIL selecting water before Medicine");
+            return true;
+        }
         run("ClickMenuButton \"ContainerMenu/NOGLOW_BRANCH/TTWVRTrade/Right\" 1");
         phase = 41;
         return true;
     }
     if (phase == 41) {
         Ptr trade = read<Ptr>((void *)0x11d93f8);
-        bool ok = choices.aid == 1;
+        bool ok = choices.aid == 1 && tradeTargets(trade, false, true, nullptr);
         for (int offset : {0x98, 0xc8}) {
             bool medicine = false, waterHidden = false;
             for (Ptr n = trade + offset + 4; n; n = read<Ptr>(n, 4)) {
@@ -197,6 +258,17 @@ bool storageTradeQA(int event) {
         }
         geometryOK &= tradeLayoutQA(false);
         log("QA both chest panes show Stimpaks and hide water");
+        run("ClickMenuButton \"ContainerMenu/NOGLOW_BRANCH/TTWVRTrade/Right\" 1");
+        // Fallout can change category before the queued toolbar click is polled.
+        *reinterpret_cast<unsigned *>(trade + 0x90) = 4;
+        phase = 42;
+        return true;
+    }
+    if (phase == 42) {
+        if (choices.aid != 1 || choices.misc != 0) {
+            fail("QA FAIL stale filter changed another category");
+            return true;
+        }
         run("CloseActiveMenu");
         phase = 5;
         return true;
@@ -270,6 +342,13 @@ bool storageTradeQA(int event) {
     if (phase == 8 && event == 1053) {
         if (!run("SetFunctionValue (IsComponentLoaded \"BarterMenu/NOGLOW_BRANCH/TTWVRTrade/Order\")"))
             return true;
+        Ptr trade = read<Ptr>((void *)0x11d8fa4);
+        sale = highlightTradeItem(trade, true, false);
+        if (!sale || !tradeTargets(trade, true, false, sale)) {
+            fail("QA FAIL initial vendor selection");
+            return true;
+        }
+        offer = read<float>(trade, 0x84);
         run("ClickMenuButton \"BarterMenu/NOGLOW_BRANCH/TTWVRTrade/Order\" 1");
         ++phase;
         return true;
@@ -280,13 +359,35 @@ bool storageTradeQA(int event) {
         else {
             log("QA vendor order clicked");
             Ptr trade = read<Ptr>((void *)0x11d8fa4);
-            *reinterpret_cast<unsigned *>(trade + 0x9c) = 4;
-            *reinterpret_cast<unsigned *>(trade + 0xa0) = 4;
-            choices.misc = 2;
-            choices.order = sorting::Recent;
-            refreshTrade(true);
-            phase = 90;
+            if (!tradeTargets(trade, true, false, sale) || read<float>(trade, 0x84) != offer) {
+                fail("QA FAIL sorting moved vendor selection or changed offer");
+                return true;
+            }
+            activateTradeItem(trade, true, false);
+            float newOffer = read<float>(trade, 0x84);
+            if (newOffer == offer) {
+                fail("QA FAIL native vendor Offer");
+                return true;
+            }
+            offer = newOffer;
+            run("ClickMenuButton \"BarterMenu/NOGLOW_BRANCH/TTWVRTrade/Order\" 1");
+            phase = 89;
+            return true;
         }
+    }
+    if (phase == 89) {
+        Ptr trade = read<Ptr>((void *)0x11d8fa4);
+        if (!trade || choices.order != 3 || offer != read<float>(trade, 0x84)) {
+            fail("QA FAIL reordering changed pending vendor offer");
+            return true;
+        }
+        log("QA native Offer works after sorting and the pending total survives another sort");
+        *reinterpret_cast<unsigned *>(trade + 0x9c) = 4;
+        *reinterpret_cast<unsigned *>(trade + 0xa0) = 4;
+        choices.misc = 2;
+        choices.order = sorting::Recent;
+        refreshTrade(true);
+        phase = 90;
     }
     if (phase == 90 && event == 1053) {
         phase = 91;

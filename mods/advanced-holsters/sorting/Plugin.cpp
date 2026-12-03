@@ -215,7 +215,7 @@ void message(Message *m) {
     if (!attempted) {
         attempted = true;
         installed = initialize();
-        log(installed ? "ready 1.2.0-r3" : "inactive: unsupported menu layout or missing scripts");
+        log(installed ? "ready 1.2.0-r4" : "inactive: unsupported menu layout or missing scripts");
     }
     if (!installed)
         return;
@@ -251,7 +251,7 @@ void message(Message *m) {
         int action = call(tradeUI, event, left, right, label, sorting::filterName(left, c.filter(left)),
                           sorting::filterName(right, c.filter(right)), sorting::orderName(c.order));
         if (action >= 1 && action <= 3) {
-            change(action == 2 ? right : left, action == 3);
+            change(action == 2 ? right : left, action == 3, false);
             refreshTrade(vendor);
         }
         return;
@@ -288,7 +288,7 @@ void log(const char *message) {
         std::fclose(f);
     }
 }
-void change(int tab, bool order) {
+void change(int tab, bool order, bool notify) {
     std::lock_guard guard(stateLock);
     if (!active)
         return;
@@ -301,6 +301,8 @@ void change(int tab, bool order) {
                                                          : "Misc",
                                    value.c_str(), ini);
     }
+    if (!notify)
+        return;
     char notice[120];
     std::snprintf(notice, sizeof notice, "Show: %s    Order: %s",
                   sorting::filterName(tab, choices.filter(tab)), sorting::orderName(choices.order));
@@ -354,7 +356,7 @@ double score(Ptr form, int count) {
 extern "C" __declspec(dllexport) bool NVSEPlugin_Query(const NVSE *n, Info *info) {
     if (!n || !info)
         return false;
-    *info = {1, "TTWVR Advanced Sorting", 1020003};
+    *info = {1, "TTWVR Advanced Sorting", 1020004};
     return !n->editor && n->runtime == 0x040020d0;
 }
 extern "C" __declspec(dllexport) bool NVSEPlugin_Load(const NVSE *n) {

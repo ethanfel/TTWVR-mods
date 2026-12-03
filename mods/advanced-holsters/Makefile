@@ -31,7 +31,7 @@ flare-bridge: $(BRIDGE)
 	cd build/flare-bridge && zip -q -FS ../TTWVR-Advanced-Holsters-Field-Lights-r12.zip meta.ini NVSE/Plugins/TTWVRFieldLights.dll
 .PHONY: flare-bridge
 
-SORTZIP = build/TTWVR-Advanced-Sorting-1.2.0-r3.zip
+SORTZIP = build/TTWVR-Advanced-Sorting-1.2.0-r4.zip
 SORTSRC = sorting/Plugin.cpp sorting/Menus.cpp sorting/Legend.cpp sorting/HomeStorage.cpp
 SORTHEAD = sorting/Sorting.h sorting/Runtime.h ../../shared/ControllerPoll.h
 SORTDLL = build/sorting/NVSE/Plugins/TTWVRAdvancedSorting.dll

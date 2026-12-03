@@ -23,7 +23,7 @@ extern std::mutex stateLock;
 extern std::unordered_map<unsigned, unsigned> recency;
 extern bool active;
 void log(const char *);
-void change(int tab, bool order);
+void change(int tab, bool order, bool notify = true);
 bool keep(Ptr form, int tab);
 double score(Ptr form, int count);
 bool installMenus();

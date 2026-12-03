@@ -25,6 +25,7 @@ using Tab = void(__cdecl *)(int);
 using Predicate = bool(__cdecl *)(Ptr);
 using Compare = int(__cdecl *)(Ptr, Ptr);
 constexpr unsigned menuAddress = 0x11d9ea4;
+constexpr unsigned containerAddress = 0x11d93f8, barterAddress = 0x11d8fa4;
 struct MenuLayout {
     unsigned timestamp, imageSize;
     unsigned tab, page, mode, wheel;
@@ -84,7 +85,8 @@ template<int Backend> void processGrip(void *, Ptr frame, bool ok) {
 void __cdecl wristCategory(int next) {
     const int current = wristTab();
     DWORD stamp = gripTime.load();
-    if (stamp && GetTickCount() - stamp < 180 && wristItems()) {
+    if (stamp && GetTickCount() - stamp < 180 && wristItems() &&
+        !read<Ptr>((void *)containerAddress) && !read<Ptr>((void *)barterAddress)) {
         bool order = next == (current + 1) % 5;
         change(current, order);
         next = current;
@@ -135,8 +137,8 @@ struct TradeMenu {
     unsigned singleton, leftFilter, leftList;
     uintptr_t compare;
 };
-constexpr TradeMenu container{0x11d93f8, 0x8c, 0x98, 0x75d130};
-constexpr TradeMenu barter{0x11d8fa4, 0x9c, 0xa8, 0x72f070};
+constexpr TradeMenu container{containerAddress, 0x8c, 0x98, 0x75d130};
+constexpr TradeMenu barter{barterAddress, 0x9c, 0xa8, 0x72f070};
 thread_local Predicate nativeTradeFilter{};
 thread_local int filteringTab = -1;
 bool __cdecl hideTradeRow(Ptr entry) {
@@ -163,6 +165,11 @@ void __fastcall filterTrade(Ptr list, void *, Predicate original) {
     nativeTradeFilter = previous;
     filteringTab = previousTab;
 }
+bool isOffered(Ptr tile) {
+    auto trait = read<unsigned>((void *)0x11d8fb4);
+    return reinterpret_cast<bool(__thiscall *)(Ptr, unsigned)>(0xa01230)(tile, trait);
+}
+
 template<const TradeMenu &T, int Side>
 int __cdecl compareTrade(Ptr left, Ptr right) {
     auto original = reinterpret_cast<Compare>(T.compare);
@@ -171,9 +178,7 @@ int __cdecl compareTrade(Ptr left, Ptr right) {
         return original(left, right);
     if constexpr (&T == &barter) {
         // Preserve the native grouping for items already offered in the transaction.
-        auto flag = read<unsigned>((void *)0x11d8fb4);
-        auto trait = reinterpret_cast<bool(__thiscall *)(Ptr, unsigned)>(0xa01230);
-        if (trait(read<Ptr>(left), flag) != trait(read<Ptr>(right), flag))
+        if (isOffered(read<Ptr>(left)) != isOffered(read<Ptr>(right)))
             return original(left, right);
     }
     {
@@ -275,10 +280,63 @@ int tradeTab(bool vendor, int side) {
     return menu ? read<int>(menu, t.leftFilter + side * 4) - 1 : -1;
 }
 void refreshTrade(bool vendor) {
+    const auto &t = vendor ? barter : container;
+    auto singleton = reinterpret_cast<Ptr *>(t.singleton);
+    Ptr menu = *singleton;
+    if (!menu) return;
+    Ptr left = menu + t.leftList, right = left + 0x30;
+    Ptr list = read<Ptr>(menu, t.leftList + 0x60);
+    bool focused = list == left || list == right;
+    Ptr form{}, extra{};
+    bool offered = false;
+    if (focused) {
+        Ptr tile = read<Ptr>(list, 0x10);
+        for (Ptr node = list + 4; node; node = read<Ptr>(node, 4)) {
+            Ptr row = read<Ptr>(node), entry = read<Ptr>(row, 4);
+            if (entry && tile && read<Ptr>(row) == tile && !row[8]) {
+                form = read<Ptr>(entry, 8);
+                extra = read<Ptr>(read<Ptr>(entry));
+                offered = vendor && isOffered(tile);
+                break;
+            }
+        }
+    }
     if (vendor)
         reinterpret_cast<void(__cdecl *)(int)>(0x730690)(1);
-    else if (Ptr menu = read<Ptr>(reinterpret_cast<void *>(container.singleton)))
+    else
         reinterpret_cast<void(__thiscall *)(Ptr, Ptr)>(0x75c280)(menu, nullptr);
+    if (!focused || *singleton != menu) return;
+
+    // The trade menus recycle both tiles and display entries. Identify the
+    // stack on its original side before restoring the game's action target.
+    Ptr match{};
+    if (form) {
+        for (Ptr node = list + 4; node; node = read<Ptr>(node, 4)) {
+            Ptr row = read<Ptr>(node), entry = read<Ptr>(row, 4), tile = read<Ptr>(row);
+            if (!tile || row[8] || read<Ptr>(entry, 8) != form ||
+                read<Ptr>(read<Ptr>(entry)) != extra || (vendor && isOffered(tile) != offered))
+                continue;
+            if (match) {
+                match = nullptr;
+                break;
+            }
+            match = tile;
+        }
+    }
+    using Hover = void(__thiscall *)(Ptr, int, Ptr);
+    auto hover = read<Hover>(read<Ptr>(menu), 0x10);
+    if (read<Ptr>(menu, t.leftList + 0x60) != list)
+        hover(menu, (vendor ? 0 : 21) + int(list == right), nullptr);
+    read<bool(__thiscall *)(Ptr, Ptr)>(read<Ptr>(list))(list, match);
+    int rowID = vendor ? 23 : 20;
+    if (match) {
+        read<void(__thiscall *)(Ptr)>(read<Ptr>(list), 0x10)(list);
+        hover(menu, rowID, match);
+    } else {
+        // Fallout's hover-leave clears details but retains its action entry.
+        singleton[1] = nullptr;
+        read<Hover>(read<Ptr>(menu), 0x14)(menu, rowID, nullptr);
+    }
 }
 void clearGrip() { gripTime = 0; }
 bool installMenus() {
