@@ -62,3 +62,7 @@ The patch runs on each launch. To undo it, untick it in MO2 and restart the game
 For the Linux setup and compatibility patches, see [TTWVR on Linux](https://github.com/ethanfel/ttwvr-linux).
 
 Maintaining a controller add-on? See [Updating add-ons for Frame Gen](docs/frame-gen-controller-input.md).
+
+## License
+
+Original code in this collection is licensed under [GPL-3.0-only](LICENSE). Third-party assets and dependencies retain their respective licenses.
