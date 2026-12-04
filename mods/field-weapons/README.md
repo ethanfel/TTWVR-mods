@@ -5,14 +5,14 @@ On TTWVR 1.2, grab a loose weapon with either hand and use TTWVR’s normal firi
 ## Install
 
 1. Install Tale of Two Realities VR, xNVSE and JIP LN NVSE. Enemy pistol throws also require kNVSE.
-2. Choose one edition for TTWVR 1.2.
+2. **Install only one edition of Field Weapons (Standard or Classic).** Each ZIP is a complete add-on for TTWVR 1.2.
 
    | Edition | Weapon handling | Download |
    | --- | --- | --- |
    | Standard | TTWVR handles drops through its **Drop Weapons** setting. | [Standard ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Field-Weapons.zip) |
    | Classic | Field Weapons handles grip-release drops, throws, and physical holstering using the 1.1.9 controls. | [Classic ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Field-Weapons-Classic.zip) |
 
-3. Install your chosen ZIP with your mod manager, or extract it into the game’s `Data` folder. Both editions supply `NVSE/Plugins/TTWVRFieldWeapons.dll`. In MO2, install them as separate mods and enable one at a time.
+3. Install the ZIP you chose with your mod manager, or extract it into the game’s `Data` folder. If you switch editions in MO2 later, disable the old edition before enabling the new one.
 
 ## Classic on TTWVR 1.2
 
