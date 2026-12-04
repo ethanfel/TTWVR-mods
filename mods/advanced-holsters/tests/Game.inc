@@ -359,7 +359,10 @@ void exercisePauseWheel(Ptr pc, bool inventory) {
     using Trait = unsigned(__cdecl *)(const char *);
     static const auto icon = reinterpret_cast<Trait>(0xa01860)("_HotKeyIcon");
     if (phase == 1) {
+        auto before = wheelCleanupVisits;
         reinterpret_cast<void(__thiscall *)(PauseWheel *, bool)>(0x701760)(wheel, true);
+        if (wheelCleanupVisits - before != 8)
+            return fail("TEST FAIL native inventory wheel cleanup");
         reinterpret_cast<void(__thiscall *)(PauseWheel *, int)>(0x701e00)(wheel, slot);
         originalLabel = tileText(tile, tileString);
         originalIcon = tileText(tile, icon);

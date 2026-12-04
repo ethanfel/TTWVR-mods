@@ -1,7 +1,25 @@
 #include "../Controls.h"
+#include "../WheelCleanup.h"
+#include <array>
 #include <cassert>
 #include <initializer_list>
 int main() {
+    // Replay both Windows ownership tables using separate equal-valued objects.
+    // The returned pointers are recorded stand-ins for the engine destructor.
+    unsigned char a{}, b{}, c{}, d{}, e{}, f{}, g{};
+    using Slots = std::array<unsigned char *, 8>;
+    auto checkCleanup = [](Slots slots, const Slots &expected, int sharedSlot) {
+        for (int i = 0; i < 8; ++i) {
+            bool shared{};
+            auto entry = holsters::takeWheelEntry(slots.data(), i, shared);
+            assert(entry == expected[i]);
+            assert(shared == (i == sharedSlot));
+        }
+    };
+    checkCleanup({&a,&b,&c,&d,&e,&f,&e,&g}, {&a,&b,&c,&d,&e,&f,nullptr,&g}, 4);
+    checkCleanup({&a,&b,nullptr,&c,&d,&e,&f,&e}, {&a,&b,nullptr,&c,&d,&e,&f,nullptr}, 5);
+    checkCleanup({&a,&a,&a,&a,&a,&a,&a,&a}, {&a,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr}, 0);
+    checkCleanup({}, {}, -1);
     holsters::Touch touch[2];
     auto sample = [&](int h, int slot, unsigned now, bool valid = true) {
         touch[h].locate(slot, now);

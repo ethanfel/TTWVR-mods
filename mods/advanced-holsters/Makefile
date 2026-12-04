@@ -2,7 +2,7 @@ CXX32 ?= i686-w64-mingw32-g++
 DLL = build/NVSE/Plugins/TTWVRAdvancedHolsters.dll
 FLAGS = -std=c++17 -O2 -Wall -Wextra -Werror
 all: $(DLL)
-$(DLL): Plugin.cpp Controls.h HostLayout.h ../../shared/ControllerPoll.h
+$(DLL): Plugin.cpp Controls.h HostLayout.h WheelCleanup.h ../../shared/ControllerPoll.h
 	mkdir -p $(dir $@)
 	$(CXX32) $(FLAGS) -static -shared -s Plugin.cpp -o $@
 test: $(DLL)
@@ -10,10 +10,10 @@ test: $(DLL)
 	./build/test-controls
 package: test
 	cp -r Data/. build/
-	cd build && zip -q -FS TTWVR-Advanced-Holsters-1.2.0-r2.zip meta.ini NVSE/Plugins/TTWVRAdvancedHolsters.dll NVSE/Plugins/TTWVRAdvancedHolsters.ini
+	cd build && zip -q -FS TTWVR-Advanced-Holsters-1.2.0-r3.zip meta.ini NVSE/Plugins/TTWVRAdvancedHolsters.dll NVSE/Plugins/TTWVRAdvancedHolsters.ini
 .PHONY: all test package
 
-build/lab.dll: Plugin.cpp Controls.h HostLayout.h ../../shared/ControllerPoll.h tests/Game.inc
+build/lab.dll: Plugin.cpp Controls.h HostLayout.h WheelCleanup.h ../../shared/ControllerPoll.h tests/Game.inc
 	mkdir -p build
 	$(CXX32) $(FLAGS) -DHOLSTER_GAME_TEST -static -shared -s Plugin.cpp -o $@
 

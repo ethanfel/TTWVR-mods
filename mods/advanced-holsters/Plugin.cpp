@@ -12,6 +12,7 @@
 #include <vector>
 #include "Controls.h"
 #include "HostLayout.h"
+#include "WheelCleanup.h"
 #include "../../shared/ControllerPoll.h"
 
 namespace {
@@ -638,6 +639,52 @@ bool replaceNativeHover() {
     VirtualProtect(jump, 1, previous, &ignored);
     return true;
 }
+// The HUD and inventory share Fallout's wheel refresh. Both finish painting
+// the eight slots before walking their temporary table to destroy the entries.
+#ifdef HOLSTER_GAME_TEST
+unsigned wheelCleanupVisits{};
+#endif
+Ptr __fastcall wheelEntryForCleanup(Ptr *entries, int slot) {
+    bool shared{};
+    Ptr entry = holsters::takeWheelEntry(entries, slot, shared);
+#ifdef HOLSTER_GAME_TEST
+    ++wheelCleanupVisits;
+#endif
+    static std::atomic_flag reported = ATOMIC_FLAG_INIT;
+    if (shared && !reported.test_and_set())
+        log("wheel_shared_entry_released_once", slot);
+    return entry;
+}
+
+bool installWheelCleanup(Ptr game) {
+    Ptr site = game + 0x30197d;
+    constexpr unsigned char original[]{
+        0x8b, 0x55, 0xd8, 0x8b, 0x45, 0xe4, 0x8b, 0x0c, 0x90,
+        0x89, 0x4d, 0xd0, 0x8b, 0x55, 0xd0, 0x89, 0x55, 0xd4};
+    constexpr unsigned char loopTest[]{0x83,0x7d,0xd8,0x08,0x7d,0x30};
+    constexpr unsigned char release[]{0x83,0x7d,0xd4,0x00,0x74,0x0f,0x6a,0x01,
+                                      0x8b,0x4d,0xd4,0xe8,0x41,0x40,0xd4,0xff};
+    if (std::memcmp(site - sizeof loopTest, loopTest, sizeof loopTest) ||
+        std::memcmp(site, original, sizeof original) ||
+        std::memcmp(site + sizeof original, release, sizeof release))
+        return false;
+    unsigned char replacement[]{
+        0x8b, 0x4d, 0xe4,                   // ecx = temporary entry table
+        0x8b, 0x55, 0xd8,                   // edx = cleanup index (0..7)
+        0xe8, 0, 0, 0, 0,                   // wheelEntryForCleanup
+        0x89, 0x45, 0xd0, 0x89, 0x45, 0xd4, // original two entry locals
+        0x90};
+    static_assert(sizeof replacement == sizeof original);
+    auto delta = std::uint32_t(uintptr_t(&wheelEntryForCleanup) - uintptr_t(site + 11));
+    std::memcpy(replacement + 7, &delta, sizeof delta);
+    DWORD previous, ignored;
+    if (!VirtualProtect(site, sizeof replacement, PAGE_EXECUTE_READWRITE, &previous))
+        return false;
+    std::memcpy(site, replacement, sizeof replacement);
+    FlushInstructionCache(GetCurrentProcess(), site, sizeof replacement);
+    VirtualProtect(site, sizeof replacement, previous, &ignored);
+    return true;
+}
 bool install() {
     auto game = reinterpret_cast<Ptr>(GetModuleHandleW(nullptr));
     std::vector<Hook> hooks = {
@@ -689,6 +736,7 @@ bool install() {
             }
             return false;
         }
+    log(installWheelCleanup(game) ? "wheel_cleanup_ready" : "wheel_cleanup_skipped_layout_mismatch");
     if (layout->hoverComparison) {
         nativeHoverReplaced = replaceNativeHover();
         log(nativeHoverReplaced ? "native_hover_replaced" : "native_hover_layout_mismatch");
@@ -748,7 +796,7 @@ void __cdecl message(Message *m) {
     if (!attempted) {
         attempted = true;
         installed = inputs && compileScripts() && install();
-        log(installed ? "ready 1.2.0-r2" : "inactive (host or script mismatch)");
+        log(installed ? "ready 1.2.0-r3" : "inactive (host or script mismatch)");
     }
     if (!installed)
         return;
@@ -822,7 +870,7 @@ extern "C" __declspec(dllexport) int AdvancedHolsterFormV1(int hand, int slot) {
 extern "C" __declspec(dllexport) bool NVSEPlugin_Query(const NVSE *n, Info *info) {
     if (!n || !info)
         return false;
-    *info = {1, "TTWVR Advanced Holsters", 1020002};
+    *info = {1, "TTWVR Advanced Holsters", 1020003};
     return !n->editor && n->runtime == 0x040020d0;
 }
 extern "C" __declspec(dllexport) bool NVSEPlugin_Load(const NVSE *n) {
