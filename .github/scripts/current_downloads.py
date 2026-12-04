@@ -16,7 +16,7 @@ PACKAGES = {
     "TTWVR-Night-Vision-Gesture.zip", "TTWVR-OBS-Control.zip", "TTWVR-Physical-Canteen.zip",
     "TTWVR-Physical-Lockpicking-Grab-Doors.zip", "TTWVR-Physical-Lockpicking-Ready-to-Play.zip", "TTWVR-Physical-Walking.zip",
     "TTWVR-Readable-Books-Kit.zip", "TTWVR-Holster-Editor.zip", "TTWVR-Holster-Editor.html",
-    "TTWVR-RT-Spotlight-Probe.zip", "TTWVR-Personal-VR-Defaults.zip",
+    "TTWVR-RT-Spotlight-Probe.zip", "TTWVR-Personal-VR-Defaults.zip", "TTWVR-RT-Lighting-Intensity.zip",
 }
 
 
