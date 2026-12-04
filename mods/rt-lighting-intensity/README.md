@@ -12,3 +12,18 @@ The slider runs from 5% to 150% in steps of 5%. The stock gain is 100%. To enter
 [Lighting]
 IntensityPercent=65
 ```
+
+## Optional double-clap RT toggle
+
+To switch ray tracing from the controllers and remember your choice by location, edit `NVSE/Plugins/TTWVRRTIntensity.ini` and restart Fallout. The feature ships disabled.
+
+```ini
+[AreaMap]
+Enabled=1
+```
+
+During gameplay, release both grips and triggers. Start with your hands apart, bring the controllers close, separate them about 30 cm, then bring them close again within a second. They can stay clear of each other. A HUD message confirms **Ray tracing ON** or **OFF** and saves the choice. Clap twice again to reverse it.
+
+On a return visit, the area uses your saved choice. Interiors can share a choice when their lighting settings and image space match. Outdoors, choices can carry to adjacent cells in the same worldspace. If nearby or matching areas disagree, the game uses your usual RT setting. The intensity slider sets the brightness whenever RT is on.
+
+Choices are stored in `Documents/My Games/FalloutNV/TTWVR-RT-Areas.tsv`. When upgrading from the standalone **TTWVR RT Area Map** test, remove it from MO2. The merged slider reads the same map. Set `Enabled=0` and restart to return to slider-only operation.

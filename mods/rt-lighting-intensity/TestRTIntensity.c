@@ -6,6 +6,15 @@
 #include <assert.h>
 
 static bool edit;
+static unsigned scriptRequests;
+static bool scriptsAvailable;
+static void *fakeScripts(unsigned interfaceId) {
+    assert(interfaceId == 6);
+    ++scriptRequests;
+    static void *slots[6] = {0};
+    slots[0] = slots[5] = (void *)fakeScripts;
+    return scriptsAvailable ? slots : NULL;
+}
 static UserOption storage[4];
 static size_t allocated;
 static UserOption *rowItems[12];
@@ -46,7 +55,7 @@ int main(int argc, char **argv) {
     assert(query && GetProcAddress(addon, "NVSEPlugin_Load"));
     PluginInfo info = {0};
     NVSE nvse = {.runtimeVersion = 0x040020d0u};
-    assert(query(&nvse, &info) && info.pluginVersion == 4);
+    assert(query(&nvse, &info) && info.pluginVersion == 5);
     nvse.isEditor = 1;
     assert(!query(&nvse, &info));
     FreeLibrary(addon);
@@ -69,6 +78,23 @@ int main(int argc, char **argv) {
     menu.refresh = fakeRefresh;
     char dir[MAX_PATH];
     assert(GetTempPathA(MAX_PATH, dir) && GetTempFileNameA(dir, "rti", 0, iniPath));
+    /* A missing switch or explicit zero requires no scripting interface.
+       An unavailable optional interface must leave the slider operational. */
+    Message init = {.type = 18};
+    queryInterface = fakeScripts;
+    for (unsigned mode = 0; mode < 3; ++mode) {
+        if (mode) assert(WritePrivateProfileStringA("AreaMap", "Enabled", mode == 1 ? "0" : "1", iniPath));
+        attempted = initialized = false;
+        onMessage(&init);
+        assert(initialized && !areaMapEnabled && scriptRequests == (mode == 2));
+    }
+    scriptsAvailable = true;
+    attempted = initialized = false;
+    onMessage(&init);
+    assert(initialized && areaMapEnabled && scriptRequests == 2);
+    menu.options = &list; menu.rayTracing = &anchor;
+    menu.alloc = fakeAlloc; menu.construct = fakeConstruct; menu.append = fakeAppend;
+    menu.editing = fakeEditing; menu.refresh = fakeRefresh;
     updateMenu();
     assert(allocated == 0);
     setGain(0.65f); loadSavedGain(); assert(*menu.gain == 0.65f);

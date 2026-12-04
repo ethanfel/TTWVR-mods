@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include "area-map/AreaInput.h"
 
 typedef struct UserOption UserOption;
 typedef void (__cdecl *OptionCallback)(UserOption *);
@@ -68,6 +69,8 @@ static UserOption *registered;
 static uint32_t position;
 static float lastGain;
 static bool initialized, attempted, appendFailed;
+static void *(*queryInterface)(uint32_t);
+static bool areaMapEnabled;
 enum { menuMask = 0x40000000, slider = 2, step = 5, count = 30, defaultIndex = 19 };
 
 static void logLine(const char *text) {
@@ -212,17 +215,28 @@ static void onMessage(Message *msg) {
         if (!host && msg->type != 18) return;
         attempted = true;
         initialized = bindHost(host);
-        if (initialized) loadSavedGain();
+        if (initialized) {
+            loadSavedGain();
+            if (GetPrivateProfileIntA("AreaMap", "Enabled", 0, iniPath) == 1) {
+                if (GetModuleHandleW(L"TTWVRRTAreaMap.dll")) {
+                    logLine("Standalone RT Area Map already loaded. It will handle the gesture.");
+                } else {
+                    areaMapEnabled = rtAreaStart(queryInterface(6));
+                    logLine(areaMapEnabled ? "Double-clap RT area map enabled." : "RT area map initialization failed.");
+                }
+            }
+        }
         logLine(initialized ? "TTWVR 1.2 recognized. Waiting for native VR menu rows." :
                               "Unsupported TTWVR build. Slider inactive.");
     }
     if (initialized && msg->type == 20) updateMenu();
+    if (areaMapEnabled) rtAreaMessage(msg->type, msg->data);
 }
 __declspec(dllexport) bool NVSEPlugin_Query(const NVSE *nvse, PluginInfo *info) {
     if (!info) return false;
     info->version = 1;
     info->name = "TTWVR RT Lighting Intensity";
-    info->pluginVersion = 4;
+    info->pluginVersion = 5;
     return nvse && !nvse->isEditor && nvse->runtimeVersion == 0x040020d0u;
 }
 __declspec(dllexport) bool NVSEPlugin_Load(const NVSE *nvse) {
@@ -234,5 +248,6 @@ __declspec(dllexport) bool NVSEPlugin_Load(const NVSE *nvse) {
     int iniSize = snprintf(iniPath, sizeof iniPath, "%s%sData\\NVSE\\Plugins\\TTWVRRTIntensity.ini", dir, sep);
     int logSize = snprintf(logPath, sizeof logPath, "%s%sTTWVRRTIntensity.log", dir, sep);
     if (iniSize < 0 || iniSize >= (int)sizeof iniPath || logSize < 0 || logSize >= (int)sizeof logPath) return false;
+    queryInterface = nvse->queryInterface;
     return messaging->listen(nvse->getPluginHandle(), "NVSE", onMessage);
 }
