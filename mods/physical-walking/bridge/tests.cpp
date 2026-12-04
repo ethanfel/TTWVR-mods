@@ -1,11 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "Axis.h"
+#include "PaceStealth.h"
 #include "Trip.h"
 #include "StuckStick.h"
 #include <cassert>
 #include <limits>
 
 int main() {
+    using Stealth=walk::PaceStealth;
+    assert(Stealth::sample(0.f,1200)==0 && Stealth::sample(NAN,1200)==0);
+    assert(Stealth::sample(1.f,1200)==0 && Stealth::sample(1.2f,1200)==0);
+    assert(Stealth::multiplier(0,1000)==1.f);
+    float previousGain=.25f;
+    for (int step=1;step<=100;++step) {
+        auto sample=Stealth::sample(step/100.f,1200);
+        const float gain=Stealth::multiplier(sample,1000);
+        assert(gain>=previousGain && gain<=1.f && gain-previousGain<.012f);
+        assert(Stealth::multiplier(sample,1200)==1.f);
+        previousGain=gain;
+    }
+    assert(std::abs(Stealth::multiplier(Stealth::sample(.5f,1200),1199)-.625f)<.00002f);
     walk::StuckStick stuck;
     constexpr unsigned stale=(22649u<<16)|11841u; // Windows drift capture.
     assert(!stuck.observe(1000,true,stale));

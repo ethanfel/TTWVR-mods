@@ -23,6 +23,7 @@ Edit `NVSE/Plugins/TTWVRPhysicalWalking.ini` inside the installed mod and restar
 | --- | --- | --- |
 | `Mode` | `Original` | Use the stick to choose direction. Choose `Physical` to march forward hands-free. |
 | `SuppressAutoWalk` | `1` | Under `[Walking]`, prevents a long left-stick click from engaging TTWVR 1.2 auto-walk. Set to `0` to toggle auto-walk by holding the stick clicked for one second. |
+| `PaceBasedStealth` | `0` | Under `[Walking]`, set to `1` for quieter upright steps when an NPC cannot see you. Step slowly for the largest reduction. Full pace restores normal footstep noise. Armor weight still matters, and crouching uses normal Sneak rules. |
 | `PhysicalJump` | `0` | Under `[Walking]`, set to `1` on TTWVR 1.2 to jump in place. Dip briefly and rise briskly. Swinging both hands up allows a smaller hop. You can also keep your hands on a weapon and make a more pronounced hop. Works with the stick centered or held. |
 | `VelocitySensitivity` | `2.5` | Raise it to travel faster with smaller steps. |
 | `StrideSmoothingMs` | `220` | Evens out speed between footsteps. Set to `0` for the unsmoothed response. |

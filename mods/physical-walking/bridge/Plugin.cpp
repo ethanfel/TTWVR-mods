@@ -14,6 +14,7 @@
 #include "OriginalSettings.h"
 #include "PhysicalJump.h"
 #include "NativeSprint.h"
+#include "NativeStealth.h"
 #include "StuckStick.h"
 #include "VirtualPad.h"
 #include <chrono>
@@ -259,6 +260,15 @@ void processFrame(bool ok,Frame* f,bool timed) {
         movement=walk::Axis::mix(x,y,chosen);
     }
     const float forward=directed ? chosen : (movement.y>y ? movement.y-y : 0.f);
+    if (nativeStealth::installed) {
+        // Physical mode also accepts the stick independently. Only quieten a
+        // physical step, and use the final speed including any stick boost.
+        const bool active = eligible && (directed || (walkingMode==walk::Mode::Physical && forward>0.f && chosen>0.f));
+        const bool sprinting = layout->sprint && host[layout->sprint->active];
+        const float pace = active && !sprinting ? std::hypot(movement.x,movement.y) : 0.f;
+        nativeStealth::sample.store(walk::PaceStealth::sample(pace, std::min(now+160,gameUntil.load())),
+                                    std::memory_order_relaxed);
+    }
     details={x,y,axis.value,tracked,gameUntil.load()>now,wheel,
              axis.needsNeutral,axis.until>now ? axis.until-now : 0};
     details.pollTick=now;
@@ -438,8 +448,15 @@ int movementKeys() {
 void __cdecl message(Message* m) {
     if(!m) return;
     switch(m->type) {
+    case 9: // PostPostLoad, before AI processing starts.
+        if (GetModuleHandleW(L"TTWVR.dll") && GetPrivateProfileIntW(L"Walking",L"PaceBasedStealth",0,walk::gameIni)) {
+            nativeStealth::installed=nativeStealth::install();
+            log("pace_based_stealth=%s",nativeStealth::installed ? "ready" : "unavailable");
+        }
+        return;
     case 1: case 2: case 6: case 7: case 8: case 14:
         loaded=m->type==14 || (m->type==8 && m->data); gameUntil=0;
+        nativeStealth::sample.store(0,std::memory_order_relaxed);
         if (toggleSprint && sprintOwnership.owned && host[layout->sprint->active]) toggleSprint();
         nativeSprint::configure();
         trip.interrupt();worldWindow={};sprintOwnership={};
@@ -462,6 +479,7 @@ void __cdecl message(Message* m) {
         AcquireSRWLockExclusive(&inputLock);
         const bool changed=selected!=walkingMode;
         if (changed) {
+            nativeStealth::sample.store(0,std::memory_order_relaxed);
             walkingMode=selected; axis={}; headGait={}; combined={}; original={}; stuckStick={};
             sprintUntil=0; jumpUntil=0; jump.reset(); pollWindow={}; worldWindow={};
             if (selected==walk::Mode::Original) originalOptions=walk::readOriginalOptions(walk::gameIni);
@@ -472,6 +490,7 @@ void __cdecl message(Message* m) {
     Value result;
     bool playing=scripts->call(gameplay,nullptr,nullptr,&result,0) && result.type==1 && result.number==1;
     gameUntil=playing ? now+160 : 0;
+    if (!playing && nativeStealth::installed) nativeStealth::sample.store(0,std::memory_order_relaxed);
     if (jumpAction && jumpUntil.exchange(0)>now && playing && !host[layout->wheelOpen]) {
         Value accepted{};
         const bool called=scripts->call(jumpAction,nullptr,nullptr,&accepted,0) && accepted.type==1;
