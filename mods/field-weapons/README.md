@@ -24,6 +24,8 @@ Power Fists, knuckles and other hand-to-hand weapons stay equipped when you open
 
 In **Classic 1.2.0-r10**, you can draw a Power Fist or The Shocker and a gun from opposite holsters in either order. The glove also works when you pick up a loose gun with the other hand. Use the gloved hand to handle the magazine, return ammo to the pouch or work the slide. Release the magazine or slide to punch again.
 
+With a Power Fist or The Shocker on one hand, use the free hand to draw from either holster bank. Grip for MAIN or hold trigger and grip for ALT. Mines and grenades use TTWVR’s normal handling. An ALT weapon returns on release.
+
 Classic uses `Data/NVSE/Plugins/TTWVRFieldWeaponsClassic.ini` and starts with [the recommended settings below](#my-recommended-settings).
 
 For a body alignment issue after loading a save, set `BodyTrackingTrace=1` under `[Diagnostics]` in the Classic INI and restart. Reproduce the issue and check `Data/NVSE/Plugins/TTWVRBodyTracking.log`. The previous session is kept as `TTWVRBodyTracking.previous.log`. Set the option to `0` to stop recording.

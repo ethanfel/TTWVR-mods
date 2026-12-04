@@ -12,7 +12,12 @@ template<typename T> T field(Ptr p,unsigned offset) {
     return result;
 }
 inline Ptr ptr(Ptr p,unsigned offset) { return field<Ptr>(p,offset); }
+#ifdef FIELD_WEAPONS_HOST_TEST
+inline Ptr testPlayer{};
+inline Ptr player() { return testPlayer; }
+#else
 inline Ptr player() { return *reinterpret_cast<Ptr*>(0x11dea3c); }
+#endif
 inline unsigned id(Ptr ref) { return field<unsigned>(ref,0xc); }
 inline Ptr lookup(unsigned formID) {
     auto map=*reinterpret_cast<Ptr*>(0x11c54c0);

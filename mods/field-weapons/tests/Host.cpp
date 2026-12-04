@@ -3,6 +3,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "../src/Host.h"
+#include "../src/Game.h"
 #include "../src/HostLayout.h"
 #include <cassert>
 #include <cstdio>
@@ -306,16 +307,91 @@ void testClassicOwnership(host::Ptr base) {
     unsigned char pc[0x70]{},process[0x120]{},entry[12]{},other[12]{};
     auto link=[](host::Ptr p,host::Ptr to) { std::memcpy(p,&to,sizeof to); };
     link(pc+0x68,process); link(process+0x114,entry); link(entry+8,form);
+    // Use the real gate, bank-resolved inventory row, pull and commit call
+    // sites. Stand in only for game inventory, audio and actor equipment.
+#ifdef FIELD_WEAPONS_HOST_TEST
+    game::testPlayer=pc;
+#endif
+    static unsigned char companion[0x140],manager[0x60],frame[0x40];
+    companion[4]=0x28;
+    static int resolvedSlot,drawHand,equips;
+    static bool permitDraw;
+    auto resolveSlot=[](host::Ptr,int slot,host::Ptr row) {
+        resolvedSlot=slot;
+        std::memset(row,0,20);
+        *reinterpret_cast<host::Ptr*>(row)=companion;
+        row[0xd]=1;
+        return true;
+    };
+    auto prepare=[]() ->host::Ptr { return manager; };
+    auto mark=[](host::Ptr) {};
+    auto originalHand=[](int) { return false; };
+    auto secondary=[](int,host::Ptr) { return false; };
+    auto equip=[](host::Ptr,host::Ptr) { ++equips; return true; };
+    auto draw=[](int hand,host::Ptr weapon) { assert(weapon==companion); drawHand=hand; return permitDraw; };
+    jump(0x69f6,reinterpret_cast<uintptr_t>(+resolveSlot));
+    jump(0x17102,reinterpret_cast<uintptr_t>(+prepare));
+    jump(0x31f20,reinterpret_cast<uintptr_t>(+mark));
+    jump(0x2d038,reinterpret_cast<uintptr_t>(+originalHand));
+    jump(0x30ba7,reinterpret_cast<uintptr_t>(+secondary));
+    jump(0x29951,reinterpret_cast<uintptr_t>(+equip));
+    jump(0xbc26,reinterpret_cast<uintptr_t>(+draw));
+    static bool allowPull;
+    static unsigned gripMask;
+    auto update=[](host::Ptr,host::Ptr,int,bool,host::Ptr,const unsigned char* grips,unsigned lo,unsigned hi,bool allow) {
+        assert(lo==23 && hi==42);
+        allowPull=allow; gripMask=grips[0]+2*grips[1];
+    };
+    jump(0x25a2e0,reinterpret_cast<uintptr_t>(+update));
+    auto tickHolsters=reinterpret_cast<decltype(+update)>(dest(0x2635f8));
+    auto handGate=reinterpret_cast<decltype(+originalHand)>(dest(0x25a702));
+    auto gate=reinterpret_cast<bool (__cdecl*)(host::Ptr,int,int)>(base+0x25b050);
+    auto preview=reinterpret_cast<decltype(+equip)>(dest(0x25a928));
+    auto pull=reinterpret_cast<void (__cdecl*)(int,int,host::Ptr,host::Ptr,int,int,int,int,int,int)>(dest(0x25a64e));
     for (int hand:{0,1}) {
         int before=stows;
         host::setWornFist(hand,form);
         assert(!autoStow(pc) && stows==before);
+        int free=1-hand;
+        assert(handGate(free) && !handGate(hand));
+        const unsigned char both[]{1,1};
+        auto& pending=*reinterpret_cast<int*>(base+0x132b150+8*free);
+        pending=5;
+        tickHolsters(frame,pc,0,true,form,both,23,42,false);
+        assert(allowPull && gripMask==(1u<<free));
+        pending=-1;
+        const unsigned char neither[]{0,0};
+        tickHolsters(frame,pc,0,true,form,neither,23,42,false);
+        assert(!allowPull && !gripMask);
+        tickHolsters(frame,pc,1,true,companion,both,23,42,false);
+        assert(!allowPull && gripMask==3);
+        assert(!preview(pc,nullptr));
+        // Slot indices are zero-based in the wheel. The mine and grenade
+        // share slot 6, and the rifle and Ripper share slot 7.
+        for (auto [kind,slot]:{std::pair{13,5},std::pair{10,5},std::pair{1,6},std::pair{6,6}}) {
+            companion[0xf4]=static_cast<unsigned char>(kind);
+            assert(gate(pc,slot,free) && !gate(pc,slot,hand) && resolvedSlot==slot);
+            auto count=equips;
+            permitDraw=true; drawHand=-1;
+            pull(free,slot,frame,pc,0,1,0,0,0,0);
+            assert(equips==count+1 && drawHand==free && host::recentFistDraw(free,companion)==slot+1);
+            host::forgetHolsters();
+            // The previous pull left this slot selected. A failed draw must
+            // still produce no glove-pair event.
+            permitDraw=false;
+            pull(free,slot,frame,pc,0,1,0,0,0,0);
+            assert(!host::recentFistDraw(free,companion));
+        }
+        companion[0xf4]=0;
+        assert(!gate(pc,5,free));
         link(entry+8,other);
         assert(autoStow(pc) && stows==before+1);
+        assert(!handGate(free) && preview(pc,nullptr));
         host::setWornFist(hand,nullptr);
         link(entry+8,form);
         assert(autoStow(pc) && stows==before+2);
     }
+    std::puts("Classic: MFC Cluster, Frag Grenade, Ripper and rifle glove-side draw checks passed for both hands");
     auto toggle=reinterpret_cast<void (__thiscall*)(host::Ptr,int)>(dest(0x4d109a));
     toggle(settings,1);
     assert(settings[0x54]==0);

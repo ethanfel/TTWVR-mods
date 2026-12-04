@@ -233,6 +233,61 @@ int wornCombatHand() {
     }
     return -1;
 }
+// A worn glove occupies one hand. The host normally treats any drawn WEAP
+// as occupying the primary weapon role, including a glove on the other hand.
+bool freeGloveHand(int hand) {
+    return unsigned(hand)<2 && wornFists[1-hand].load() && wornCombatHand()==1-hand;
+}
+using HolsterUpdate=void (__cdecl*)(Ptr,Ptr,int,bool,Ptr,const unsigned char*,unsigned,unsigned,bool);
+void __cdecl updateGloveHolsters(Ptr frame,Ptr pc,int kind,bool drawn,Ptr weapon,const unsigned char* grips,
+                                unsigned timeLow,unsigned timeHigh,bool allowPull) {
+    unsigned char freeGrip[2]{};
+    if (!allowPull && kind==0 && grips && weapon) {
+        const int glove=wornCombatHand();
+        if (glove>=0 && wornFists[glove].load()==weapon) {
+            const int hand=1-glove;
+            // Keep an accepted pull alive as the hand leaves the sphere.
+            int pending=game::field<int>(base,0x132b150+8*hand);
+            if (unsigned(pending)<8 || (grips[hand] && holsterAt(pc,hand))) {
+                freeGrip[hand]=grips[hand];
+                grips=freeGrip;
+                allowPull=true;
+            }
+        }
+    }
+    reinterpret_cast<HolsterUpdate>(base+0x25a2e0)(frame,pc,kind,drawn,weapon,grips,timeLow,timeHigh,allowPull);
+}
+bool __cdecl holsterHandAvailable(int hand) {
+    return freeGloveHand(hand) || reinterpret_cast<bool (__cdecl*)(int)>(base+0x2d038)(hand);
+}
+bool companionWeapon(int hand,Ptr form) {
+    if (!freeGloveHand(hand) || game::type(form)!=0x28) return false;
+    auto kind=game::field<unsigned char>(form,0xf4);
+    return kind>=1 && kind<=13;
+}
+bool __cdecl allowHolsterWeapon(int hand,Ptr form) {
+    return companionWeapon(hand,form) ||
+        reinterpret_cast<bool (__cdecl*)(int,Ptr)>(base+0x30ba7)(hand,form);
+}
+struct FistDraw { Ptr form{}; DWORD time{}; int slot{}; };
+FistDraw fistDraws[2]{};
+thread_local Ptr* resolvingFistDraw{};
+bool __cdecl useSecondaryWeapon(int hand,Ptr form) {
+    // At the actual pull TTWVR has already resolved MAIN/ALT and the stack.
+    // Use its ordinary draw so grenades/mines retain their native throw state.
+    if (companionWeapon(hand,form)) return false;
+    return reinterpret_cast<bool (__cdecl*)(int,Ptr)>(base+0x30ba7)(hand,form);
+}
+bool __cdecl drawCompanion(int hand,Ptr form) {
+    const bool accepted=reinterpret_cast<bool (__cdecl*)(int,Ptr)>(base+0xbc26)(hand,form);
+    if (accepted && resolvingFistDraw) *resolvingFistDraw=form;
+    return accepted;
+}
+bool __cdecl previewEquip(Ptr pc,Ptr item) {
+    // Equipping during hover would remove the glove before the pull commits.
+    if (wornCombatHand()>=0) return false;
+    return reinterpret_cast<bool (__cdecl*)(Ptr,Ptr)>(base+0x29951)(pc,item);
+}
 bool __cdecl activeDrawnWeapon(int kind) {
     if (kind==0 && wornCombatHand()>=0) return true;
     return reinterpret_cast<bool (__cdecl*)(int)>(base+0x1735f)(kind);
@@ -321,10 +376,16 @@ void __cdecl observeSlot(int hand,int slot,unsigned a,unsigned b,unsigned c,unsi
     // The bank is latched on grip. Read it before the forwarded draw can clear it.
     const bool primary=unsigned(hand)<2 && unsigned(slot)<8 &&
         (!advancedHolsterForm || advancedHolsterForm(hand,slot)==-1);
+    Ptr resolved{};
+    auto outer=resolvingFistDraw;
+    resolvingFistDraw=classicEdition && freeGloveHand(hand) ? &resolved : nullptr;
     slotAction(hand,slot,a,b,c,d,e,f,g,h);
+    resolvingFistDraw=outer;
     if (unsigned(hand)>=2) return;
     int selected;
     std::memcpy(&selected,base+layout->handSlots+hand*4,4);
+    if (classicEdition && unsigned(slot)<8 && selected==slot && resolved)
+        fistDraws[hand]={resolved,GetTickCount(),slot+1};
     const bool accepted=primary && selected==slot;
     holsterEvents[hand].store(accepted ? ((GetTickCount()&clockMask)<<8)|unsigned(slot+1) : 0);
 }
@@ -481,6 +542,12 @@ void setWornFist(int hand,Ptr form) {
 bool enableWornMelee() {
     if (!classicEdition || reload!=&detail::reload120) return false;
     CallSite sites[]{
+        {0x2635f8,0x25a2e0,reinterpret_cast<uintptr_t>(updateGloveHolsters)},
+        {0x25a702,0x2d038,reinterpret_cast<uintptr_t>(holsterHandAvailable)},
+        {0x25b0c5,0x30ba7,reinterpret_cast<uintptr_t>(allowHolsterWeapon)},
+        {0x261df5,0x30ba7,reinterpret_cast<uintptr_t>(useSecondaryWeapon)},
+        {0x26200b,0xbc26,reinterpret_cast<uintptr_t>(drawCompanion)},
+        {0x25a928,0x29951,reinterpret_cast<uintptr_t>(previewEquip)},
         // Already drawn, no live grip override: should this weapon be considered out?
         {0x25bd40,0x1735f,reinterpret_cast<uintptr_t>(activeDrawnWeapon)},
         // Biped glove refresh and per-frame weapon-node visibility query the same
@@ -851,7 +918,15 @@ int recentHolster(int hand) {
     std::memcpy(&selected,base+layout->handSlots+hand*4,4);
     return selected==int(event&255)-1 ? selected+1 : 0;
 }
-void forgetHolsters() { for (auto& event:holsterEvents) event.store(0); }
+int recentFistDraw(int hand,Ptr form) {
+    if (unsigned(hand)>1 || !form) return 0;
+    const auto& draw=fistDraws[hand];
+    return draw.form==form && GetTickCount()-draw.time<1000 ? draw.slot : 0;
+}
+void forgetHolsters() {
+    for (auto& event:holsterEvents) event.store(0);
+    fistDraws[0]=fistDraws[1]={};
+}
 bool observeNativeInventory(NativePickup onPickup,NativeEquip deferEquip) {
     if (!originalDropTick || !onPickup || !deferEquip) return false;
     CallSite sites[]={

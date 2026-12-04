@@ -68,6 +68,7 @@ using PouchLog=void (*)(const char*,...);
 bool observePouchReturns(PouchLog trace=nullptr);
 unsigned takePouchReturn(unsigned kind);
 int recentHolster(int hand);
+int recentFistDraw(int hand,Ptr form);
 int holsterAt(Ptr player,int hand);
 void forgetHolsters();
 bool timedInputActive();

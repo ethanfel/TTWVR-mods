@@ -89,7 +89,8 @@ struct WornPair {
     Equipment prior{};
     int stowSlot{};
     DWORD stowSince{};
-    bool nativeGun{}; // TTWVR already had the gun drawn when the glove came out.
+    bool nativeGun{}; // TTWVR owns the companion weapon and its release.
+    DWORD drawnAt{};
 } wornPair;
 struct PairDraw { Equipment glove{}; Ptr gun{},stack{},cell{}; int hand{},slot{}; DWORD since{}; } pairDraw;
 unsigned pairGrips;
@@ -492,11 +493,12 @@ Equipment equipment(Ptr pc) {
     old.plain=plainCondition(old.stack,old.healthBits);
     return old;
 }
-bool pairGun(Ptr pc,Equipment glove,int hand,Ptr gun) {
+bool pairGun(Ptr pc,Equipment glove,int hand,Ptr gun,bool fromHolster=false) {
     unsigned kind=field<unsigned char>(gun,0xf4);
-    if (hand==glove.hand || type(gun)!=0x28 || kind<3 || kind>9 ||
+    if (hand==glove.hand || type(gun)!=0x28 || (fromHolster ? (kind<1 || kind>13) : (kind<3 || kind>9)) ||
         !host::pairFist(glove.hand,glove.form,gun)) return false;
     wornPair={glove,gun,ptr(pc,0x40),host::input(glove.hand).grip};
+    wornPair.drawnAt=GetTickCount();
     Vec pouch{}; float radius{};
     if (host::pouchSpot(pc,pouch,radius))
         log("glove_ammo_pouch world=%.2f,%.2f,%.2f radius=%.2f",pouch.x,pouch.y,pouch.z,radius);
@@ -1202,12 +1204,14 @@ void frame() {
     if (wornPair.gun) {
         const auto glove=wornPair.glove;
         Ptr gun=wornPair.gun;
-        if (ptr(pc,0x40)!=wornPair.cell || equipped(pc)!=gun || !itemEntry(pc,glove.form) ||
+        Ptr current=equipped(pc);
+        if (ptr(pc,0x40)!=wornPair.cell || !itemEntry(pc,glove.form) ||
             (!wornPair.nativeGun && loan.base!=gun)) {
             clearPair();
-        } else if (wornPair.nativeGun && !drawn(pc)) {
+        } else if (current!=gun || (wornPair.nativeGun && !drawn(pc) && now-wornPair.drawnAt>=650)) {
+            const bool resume=wornPair.nativeGun && (!current || current==gun || current==glove.form || id(current)==0x1f4);
             clearPair();
-            restore(pc,glove);
+            if (resume) restore(pc,glove);
         } else {
             auto grip=host::input(glove.hand);
             if (grip.tracked && grip.grip && !wornPair.gripDown) {
@@ -1241,13 +1245,21 @@ void frame() {
         bool switchingFromGlove=wornPair.gun==loan.base && loan.before.wornFistSlot>=0 &&
             host::input(loan.hand).grip && now-loan.equipSince<1000;
         if (changedWeapon || (loan.nativeHolster && !wornFist && !drawn(pc) && !switchingFromGlove)) {
-            if (wornFist && changedWeapon && ptr(pc,0x40)==loan.cell && host::recentHolster(1-loan.hand)) {
+            int other=1-loan.hand;
+            Ptr current=equipped(pc);
+            int companionSlot=wornFist && changedWeapon ? host::recentFistDraw(other,current) : 0;
+            if (wornFist && changedWeapon && ptr(pc,0x40)==loan.cell &&
+                (companionSlot || host::recentHolster(other))) {
                 Equipment glove{};
                 glove.form=loan.base; glove.stack=loan.stack; glove.hand=loan.hand;
                 glove.out=true; glove.wornFistSlot=loan.slot;
                 cancel("opposite holster draw");
                 followHolster(pc,now);
-                if (loan.base && pairGun(pc,glove,loan.hand,loan.base)) loan.before=glove;
+                if (loan.base && pairGun(pc,glove,loan.hand,loan.base,true)) loan.before=glove;
+                else if (!loan.base && companionSlot && pairGun(pc,glove,other,current,true)) {
+                    wornPair.nativeGun=true;
+                    log("glove_native_draw hand=%d slot=%d form=%08x",other,companionSlot,id(current));
+                }
                 return;
             }
             cancel("native holster or equipment change");

@@ -1,7 +1,7 @@
 WINCXX ?= i686-w64-mingw32-g++
 FLAGS := -std=c++17 -O2 -Wall -Wextra -Werror
 VERSION := 1.2.0-r6
-CLASSIC_VERSION := 1.2.0-r10
+CLASSIC_VERSION := 1.2.0-r11
 PLUGIN := build/NVSE/Plugins/TTWVRFieldWeapons.dll
 ZIP := build/TTWVR-Field-Weapons-$(VERSION).zip
 
@@ -40,4 +40,4 @@ classic: $(addprefix build/classic/,$(FIST_ASSETS)) $(CLASSIC_PLUGIN) $(CLASSIC_
 .PHONY: classic
 build/test-classic-host.exe: src/LeftFist.h src/LeftFist.cpp src/BodyTrace.h src/BodyTrace.cpp Makefile tests/Host.cpp src/Host.cpp src/Host.h src/HostLayout.h src/DropFloor.h src/Game.h src/Motion.h
 	mkdir -p $(@D)
-	$(WINCXX) $(FLAGS) -DFIELD_WEAPONS_CLASSIC -municode -static tests/Host.cpp src/Host.cpp src/BodyTrace.cpp src/LeftFist.cpp -o $@
+	$(WINCXX) $(FLAGS) -DFIELD_WEAPONS_CLASSIC -DFIELD_WEAPONS_HOST_TEST -municode -static tests/Host.cpp src/Host.cpp src/BodyTrace.cpp src/LeftFist.cpp -o $@
