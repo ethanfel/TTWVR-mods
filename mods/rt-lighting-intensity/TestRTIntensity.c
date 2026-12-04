@@ -32,6 +32,11 @@ static void __thiscall fakeAppend(Options *list, UserOption **item) {
     list->items[list->count++] = *item;
 }
 static bool fakeEditing(void) { return edit; }
+static char displayed[32];
+static void fakeRefresh(UserOption *row, const char *name) {
+    assert(row == registered);
+    snprintf(displayed, sizeof displayed, "%s", name);
+}
 int main(int argc, char **argv) {
     assert(argc == 3);
     HMODULE addon = LoadLibraryA(argv[2]);
@@ -41,7 +46,7 @@ int main(int argc, char **argv) {
     assert(query && GetProcAddress(addon, "NVSEPlugin_Load"));
     PluginInfo info = {0};
     NVSE nvse = {.runtimeVersion = 0x040020d0u};
-    assert(query(&nvse, &info) && info.pluginVersion == 3);
+    assert(query(&nvse, &info) && info.pluginVersion == 4);
     nvse.isEditor = 1;
     assert(!query(&nvse, &info));
     FreeLibrary(addon);
@@ -61,6 +66,7 @@ int main(int argc, char **argv) {
     menu.options = &list; menu.rayTracing = &anchor;
     menu.alloc = fakeAlloc; menu.construct = fakeConstruct; menu.append = fakeAppend;
     menu.editing = fakeEditing;
+    menu.refresh = fakeRefresh;
     char dir[MAX_PATH];
     assert(GetTempPathA(MAX_PATH, dir) && GetTempFileNameA(dir, "rti", 0, iniPath));
     updateMenu();
@@ -69,7 +75,7 @@ int main(int argc, char **argv) {
     anchor = &rt; updateMenu();
     assert(registered && allocated == 1 && list.count == 4 && list.items == relocated);
     assert(list.items[0] == &first && list.items[1] == &rt && list.items[2] == registered && list.items[3] == &next);
-    assert(registered->current == 12 && registered->reset == 19 && !strcmp(registered->label, "RT Lighting"));
+    assert(registered->current == 12 && registered->reset == 19 && !strcmp(registered->label, "RT Lighting 65%"));
     registered->current = 14; onSlider(registered);
     assert(registered->current == 12 && *menu.gain == 0.65f);
     edit = true;
@@ -78,13 +84,15 @@ int main(int argc, char **argv) {
     registered->current = 12; onSlider(registered);
     assert(*menu.gain == 0.65f && GetPrivateProfileIntA("Lighting", "IntensityPercent", 0, iniPath) == 65);
     setGain(0.85f); updateMenu();
-    assert(registered->current == 16 && !strcmp(registered->label, "RT Lighting") && allocated == 1);
+    assert(registered->current == 16 && !strcmp(displayed, "RT Lighting 85%") && allocated == 1);
     loadSavedGain(); assert(*menu.gain == 0.65f);
     updateMenu();
     for (unsigned i = 0; i < count; ++i) {
         registered->current = i; onSlider(registered);
         assert(indexFor(*menu.gain) == i && registered->current == i);
-        assert(!strcmp(registered->label, "RT Lighting"));
+        char expected[32];
+        snprintf(expected, sizeof expected, "RT Lighting %u%%", (i + 1) * 5);
+        assert(!strcmp(registered->label, expected) && !strcmp(displayed, expected));
     }
     registered->current = UINT32_MAX; onSlider(registered);
     assert(registered->current == 29 && *menu.gain == 1.5f);

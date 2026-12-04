@@ -50,6 +50,7 @@ typedef void *(__cdecl *Alloc)(size_t);
 typedef void (__cdecl *Construct)(UserOption *, const char *, OptionCallback, unsigned, unsigned, unsigned, unsigned, ...);
 typedef void (__thiscall *Append)(Options *, UserOption **);
 typedef bool (__cdecl *Editing)(void);
+typedef void (__cdecl *Refresh)(UserOption *, const char *);
 typedef struct {
     Options *options;
     UserOption **rayTracing;
@@ -58,10 +59,11 @@ typedef struct {
     Construct construct;
     Append append;
     Editing editing;
+    Refresh refresh;
 } Menu;
 static Menu menu;
 static char iniPath[MAX_PATH], logPath[MAX_PATH];
-static const char label[] = "RT Lighting";
+static char label[32];
 static UserOption *registered;
 static uint32_t position;
 static float lastGain;
@@ -78,8 +80,12 @@ static unsigned indexFor(float value) {
     if (value >= 1.50f) return count - 1;
     return (unsigned)(value * 20.0f + 0.5f) - 1;
 }
+static void formatLabel(unsigned index) {
+    snprintf(label, sizeof label, "RT Lighting %u%%", (index + 1) * step);
+}
 static void syncRow(UserOption *row, float value) {
     row->current = indexFor(value);
+    formatLabel(row->current);
     lastGain = value;
 }
 static void setGain(float value) {
@@ -118,6 +124,7 @@ static void __cdecl onSlider(UserOption *row) {
         savePercent(percent);
     }
     syncRow(row, live);
+    menu.refresh(row, label);
 }
 
 static void updateMenu(void) {
@@ -131,6 +138,7 @@ static void updateMenu(void) {
         float value = *menu.gain;
         if (value != lastGain) {
             syncRow(registered, value);
+            menu.refresh(registered, label);
         }
         return;
     }
@@ -151,6 +159,7 @@ static void updateMenu(void) {
     UserOption *row = menu.alloc(sizeof *row);
     if (!row) return;
     float live = *menu.gain;
+    formatLabel(indexFor(live));
     menu.construct(row, label, onSlider, menuMask, slider, count, 0u);
     row->reset = defaultIndex;
     syncRow(row, live);
@@ -181,16 +190,18 @@ static bool bindHost(BYTE *base) {
     static const BYTE append[] = {0xb9,0x50,0xab,0x1d,1,0xbb,0xe0,0xb2,0x7c,0};
     static const BYTE gainStore[] = {0xf3,0x0f,0x11,0x05};
     static const BYTE editCheck[] = {0xe8,0x3b,0xea,0xff,0xff,0x80,0x3d};
+    static const BYTE refreshCheck[] = {0xe8,0xeb,0xee,0xff,0xff,0x85,0xc0};
     BYTE *gainAddress;
     memcpy(&gainAddress, base + 0x6dce30, sizeof gainAddress);
     if (memcmp(base + 0x4cfef3, nativeSlider, sizeof nativeSlider) ||
         memcmp(base + 0x4cff0c, constructor, sizeof constructor) ||
         memcmp(base + 0x4d0678, append, sizeof append) ||
         memcmp(base + 0x6dce2c, gainStore, sizeof gainStore) || gainAddress != base + 0x13d1178 ||
-        memcmp(base + 0x4d24f0, editCheck, sizeof editCheck)) return false;
+        memcmp(base + 0x4d24f0, editCheck, sizeof editCheck) ||
+        memcmp(base + 0x4d2040, refreshCheck, sizeof refreshCheck)) return false;
     menu = (Menu){(Options *)0x11dab50, (UserOption **)(base + 0x1d0deb8), (volatile float *)gainAddress,
         (Alloc)0x401000, (Construct)0x7d6350, (Append)0x7cb2e0,
-        (Editing)(base + 0x4d24f0)};
+        (Editing)(base + 0x4d24f0), (Refresh)(base + 0x4d2040)};
     return true;
 }
 
@@ -211,7 +222,7 @@ __declspec(dllexport) bool NVSEPlugin_Query(const NVSE *nvse, PluginInfo *info) 
     if (!info) return false;
     info->version = 1;
     info->name = "TTWVR RT Lighting Intensity";
-    info->pluginVersion = 3;
+    info->pluginVersion = 4;
     return nvse && !nvse->isEditor && nvse->runtimeVersion == 0x040020d0u;
 }
 __declspec(dllexport) bool NVSEPlugin_Load(const NVSE *nvse) {
