@@ -14,7 +14,7 @@ root = release.parent
 source_extensions = {".cpp", ".h", ".cmake", ".in", ".py", ".json", ".txt"}
 with ZipFile(args.output, "x", compression=ZIP_DEFLATED, compresslevel=8) as archive:
     for name in ("README.md", "LICENSE", "docs/install-linux.md", "docs/install-windows.md",
-                 "docs/help.md", "docs/advanced.md"):
+                 "docs/controls.md", "docs/help.md", "docs/advanced.md"):
         archive.write(root / name, name)
     for name in ("install.py", "prepare.py", "shader_delta.py", "openxr.py", "requirements.txt"):
         archive.write(release / name, name)

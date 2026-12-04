@@ -24,6 +24,14 @@ Look for `TTWVRPhysicalLockpicking.log` under `NVSE/Plugins` in the installed ad
 
 If the addon INI is missing, 1.2.0-r1 recreates it at the next launch. Look for `settings_created` in the addon log. A mod manager may put the new file in Overwrite. If the folder is read-only, the addon uses the packaged defaults in memory.
 
+## Manual install and updates
+
+**Manual install.** Back up matching files in `Fallout New Vegas/Data`, then extract the player ZIP directly into that folder. Enable `TTWVRLockKit.esp` in your VR profile. It belongs alongside `FalloutNV.esm`.
+
+**Updating.** Back up your customized `NVSE/Plugins/TTWVRPhysicalLockpicking.ini`, replace the previous addon in the same profile, then restore your INI. Restart Fallout so it reloads the addon and shaders.
+
+**Compatibility.** The player ZIP works on Windows and Linux with stock textures or packs such as NMC. Controller input and haptics use TTWVR’s selected backend, including OpenVR and OpenXR. The ZIP is ready to use with your existing launcher.
+
 ## Remove the addon
 
 Close Fallout and disable the mod and `TTWVRLockKit.esp` in the profile. For a manual install, remove the files listed in the ZIP and restore any files backed up before installation. Its optional shader cache in `Data/LPVR` (or your manager’s Overwrite folder) can also be removed.

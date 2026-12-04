@@ -6,4 +6,4 @@
 
 If upgrading from the old installer, enable just one copy of the addon. You can remove its old OpenXR registry entry and `TTWVR_PHYSICAL_LOCKPICKING=1` launch option.
 
-[First lock and manual installation](../README.md) · [Troubleshooting](help.md)
+[Your first lock](../README.md#your-first-lock) · [Manual install and updates](help.md#manual-install-and-updates) · [Troubleshooting](help.md)
