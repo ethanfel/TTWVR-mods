@@ -4,7 +4,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-bool rtAreaStart(void* scriptInterface);
+bool rtAreaStart(void* scriptInterface, bool handGain, volatile float* liveGain, void (*writeGain)(float));
 void rtAreaMessage(unsigned type, const void* data);
 #ifdef __cplusplus
 }

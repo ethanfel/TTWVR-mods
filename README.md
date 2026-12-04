@@ -22,7 +22,7 @@ All listed add-ons support **TTWVR 1.2**.
 | [Physical Lockpicking](mods/physical-lockpicking/README.md) | Use a bobby pin and screwdriver to pick locks with both hands. | [Mod ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Physical-Lockpicking-Ready-to-Play.zip) · [Grab Doors patch](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Physical-Lockpicking-Grab-Doors.zip) |
 | [Physical Walking](mods/physical-walking/README.md) | Walk in place to move and vary your speed. | [Mod ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Physical-Walking.zip) |
 | [Readable Books](mods/readable-books/README.md) | Open books, turn pages, and learn skills in VR. | [Activator kit](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Readable-Books-Kit.zip) |
-| [RT Lighting Intensity](mods/rt-lighting-intensity/README.md) | Adjust RT brightness in VR Settings. Optionally double-clap to toggle RT and save the choice for each area. | [Mod ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-RT-Lighting-Intensity.zip) |
+| [RT Lighting Intensity](mods/rt-lighting-intensity/README.md) | Adjust RT brightness in VR. Optionally toggle RT by double-clap, set brightness per area with your hands, and keep road flares bright. | [Mod ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-RT-Lighting-Intensity.zip) |
 
 Field Lights also has an [optional darker interiors ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Field-Lights-Interiors.zip). For Readable Books, follow the guide to generate the installable mod from the kit.
 

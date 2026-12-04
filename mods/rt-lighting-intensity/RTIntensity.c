@@ -9,6 +9,7 @@
 #include <string.h>
 #include <math.h>
 #include "area-map/AreaInput.h"
+#include "FlareLight.h"
 
 typedef struct UserOption UserOption;
 typedef void (__cdecl *OptionCallback)(UserOption *);
@@ -71,6 +72,7 @@ static float lastGain;
 static bool initialized, attempted, appendFailed;
 static void *(*queryInterface)(uint32_t);
 static bool areaMapEnabled;
+static bool flareEnabled;
 enum { menuMask = 0x40000000, slider = 2, step = 5, count = 30, defaultIndex = 19 };
 
 static void logLine(const char *text) {
@@ -217,11 +219,16 @@ static void onMessage(Message *msg) {
         initialized = bindHost(host);
         if (initialized) {
             loadSavedGain();
+            if (GetPrivateProfileIntA("Lighting", "KeepFlareBrightness", 0, iniPath) == 1) {
+                flareEnabled = flareLightStart(host, queryInterface(6), menu.gain, logLine);
+                logLine(flareEnabled ? "Field Lights flare compensation ready." : "Field Lights flare compensation unavailable.");
+            }
             if (GetPrivateProfileIntA("AreaMap", "Enabled", 0, iniPath) == 1) {
                 if (GetModuleHandleW(L"TTWVRRTAreaMap.dll")) {
                     logLine("Standalone RT Area Map already loaded. It will handle the gesture.");
                 } else {
-                    areaMapEnabled = rtAreaStart(queryInterface(6));
+                    bool handGain = GetPrivateProfileIntA("AreaMap", "HandGain", 0, iniPath) == 1;
+                    areaMapEnabled = rtAreaStart(queryInterface(6), handGain, menu.gain, setGain);
                     logLine(areaMapEnabled ? "Double-clap RT area map enabled." : "RT area map initialization failed.");
                 }
             }
@@ -231,12 +238,13 @@ static void onMessage(Message *msg) {
     }
     if (initialized && msg->type == 20) updateMenu();
     if (areaMapEnabled) rtAreaMessage(msg->type, msg->data);
+    if (flareEnabled) flareLightMessage(msg->type, msg->data);
 }
 __declspec(dllexport) bool NVSEPlugin_Query(const NVSE *nvse, PluginInfo *info) {
     if (!info) return false;
     info->version = 1;
     info->name = "TTWVR RT Lighting Intensity";
-    info->pluginVersion = 5;
+    info->pluginVersion = 7;
     return nvse && !nvse->isEditor && nvse->runtimeVersion == 0x040020d0u;
 }
 __declspec(dllexport) bool NVSEPlugin_Load(const NVSE *nvse) {

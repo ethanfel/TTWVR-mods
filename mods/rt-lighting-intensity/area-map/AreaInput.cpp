@@ -3,16 +3,14 @@
 #define NOMINMAX
 #include <windows.h>
 #include "Clap.h"
+#include "GainGesture.h"
 #include "../../../shared/ControllerPoll.h"
 #include "AreaInput.h"
 #include "Storage.h"
 #include <cstddef>
 #include <cstring>
 
-struct Value { union { double num; BYTE* form; }; BYTE type; };
-struct Scripts { bool (__cdecl* call)(void*,void*,void*,Value*,unsigned char,...);
-    void *params, *extract, *format, *alt; void* (__cdecl* compile)(const char*); };
-static_assert(sizeof(Value)==16 && offsetof(Value,type)==8 && sizeof(void*)==4);
+#include "../ScriptInterface.h"
 
 namespace {
 struct Pose { float xyz[3], quat[4]; BYTE valid,tracked,pad[2]; };
@@ -33,33 +31,60 @@ ULONGLONG nextCheck, candidateSince;
 SRWLOCK lock = SRWLOCK_INIT;
 DoubleClap clap;
 ULONGLONG inputUntil, pending;
+struct Hands { ULONGLONG at = 0; float squared = 0; bool tracked = false, both = false; unsigned epoch = 0; };
+Hands hands; // Sampled on the controller thread, copied under lock on the game thread.
+bool handGain, chordAllowed;
+unsigned clapEpoch, gainEpoch;
+GainGesture gesture;
+volatile float* liveGain;
+void (*writeGain)(float);
+float defaultGain, appliedGain, beforeGesture;
+
+void applyGain(float value) {
+    if (*liveGain != value) writeGain(value);
+    appliedGain = value;
+}
+void cancelGain() {
+    if (gesture.active() && *liveGain == appliedGain) applyGain(beforeGesture);
+    gesture = {};
+}
 
 void logLine(const char* line) { files.log(line); }
-void inputWindow(ULONGLONG deadline) {
+void suspendInput() {
+    cancelGain();
     AcquireSRWLockExclusive(&lock);
-    if (!deadline) { clap = {}; pending = 0; }
-    inputUntil = deadline;
+    clap = {}; pending = 0; hands = {}; chordAllowed = false; inputUntil = 0;
     ReleaseSRWLockExclusive(&lock);
 }
 void observe(void*, Frame* frame, bool ok) {
     const auto now = GetTickCount64();
     AcquireSRWLockExclusive(&lock);
-    if (!inputUntil || now > inputUntil) { clap = {}; pending = 0; }
+    if (!inputUntil || now > inputUntil) { clap = {}; pending = 0; hands.tracked = false; ++hands.epoch; }
     else {
         bool tracked = ok && frame && frame->valid;
         float squared = 0;
+        bool released = false, both = false;
         if (tracked) {
             const auto& left = frame->hands[0].grip;
             const auto& right = frame->hands[1].grip;
             tracked = left.valid && left.tracked && right.valid && right.tracked &&
-                frame->triggers[0] < .5f && frame->triggers[1] < .5f &&
                 frame->grips[0] < .8f && frame->grips[1] < .8f;
+            released = frame->triggers[0] < .5f && frame->triggers[1] < .5f;
+            const float threshold = hands.both ? .45f : .65f;
+            both = frame->triggers[0] >= threshold && frame->triggers[1] >= threshold;
             for (int i=0; i<3; ++i) {
                 const float delta = left.xyz[i] - right.xyz[i];
                 squared += delta * delta;
             }
         }
-        if (clap.sample(now, squared, tracked)) pending = now;
+        tracked = tracked && std::isfinite(squared);
+        const bool interrupted = (hands.tracked && !tracked) || (hands.both && !both) ||
+                                 (hands.at && now-hands.at > 250);
+        hands = {now,squared,tracked,both,hands.epoch + unsigned(interrupted)};
+        if (clap.sample(now, squared, tracked && (released || (chordAllowed && both)))) {
+            pending = now;
+            clapEpoch = hands.epoch;
+        }
     }
     ReleaseSRWLockExclusive(&lock);
 }
@@ -176,25 +201,68 @@ void notice(const char* text) {
     reinterpret_cast<Queue>(0x7052f0)(text,0,nullptr,nullptr,2.0f,false);
 }
 void resetSession() {
-    inputWindow(0);
+    suspendInput();
     if (haveBaseline && rt && (*rt != 0) == lastSetting) setLive(baseline);
+    if (haveBaseline && *liveGain == appliedGain) applyGain(defaultGain);
     haveBaseline = false;
     current = {}; lastCell = candidate = nullptr; nextCheck = candidateSince = 0;
+}
+void areaGain(const Decision& d) {
+    applyGain(d.enabled && d.gain ? d.gain/100.f : defaultGain);
+}
+void updateGain(const Hands& sample, ULONGLONG now) {
+    if (!gesture.active()) return;
+    const bool valid = *rt && sample.tracked && sample.epoch == gainEpoch && now-sample.at <= 250;
+    auto result = gesture.sample(valid ? sample.at : now,std::sqrt(sample.squared),valid,sample.both);
+    switch (result.action) {
+    case GainGesture::Action::anchored:
+        notice("RT lighting ready - closer dims, farther brightens");
+        break;
+    case GainGesture::Action::preview:
+        applyGain(result.percent/100.f);
+        break;
+    case GainGesture::Action::commit:
+        if (files.save(current,std::nullopt,choices,result.percent)) {
+            applyGain(result.percent/100.f);
+            char msg[72];
+            std::snprintf(msg,sizeof msg,"RT lighting %d%% - area saved",result.percent);
+            notice(msg);
+            logLine((current.id + " " + msg).c_str());
+        } else {
+            applyGain(beforeGesture);
+            notice("RT lighting could not be saved");
+        }
+        break;
+    case GainGesture::Action::cancel:
+        applyGain(beforeGesture);
+        break;
+    case GainGesture::Action::none: break;
+    }
 }
 void tick() {
     const auto now = GetTickCount64();
     if (now < nextCheck) return;
     nextCheck = now + 90;
-    if (!gameActive()) { inputWindow(0); candidate = nullptr; return; }
+    if (!gameActive()) { suspendInput(); candidate = nullptr; return; }
     auto player = *reinterpret_cast<BYTE**>(0x11dea3c);
     auto cell = player ? field<BYTE*>(player,0x40) : nullptr;
-    if (!cell) { inputWindow(0); candidate = nullptr; return; }
+    if (!cell) { suspendInput(); candidate = nullptr; return; }
+    if (!haveBaseline || *liveGain != appliedGain) {
+        gesture = {};
+        defaultGain = appliedGain = *liveGain;
+    }
     if (!haveBaseline || (*rt != 0) != lastSetting) {
+        cancelGain();
         baseline = lastSetting = *rt != 0;
+        if (haveBaseline && !current.id.empty()) {
+            auto d = choose(choices,current,baseline);
+            d.enabled = lastSetting;
+            areaGain(d);
+        }
         haveBaseline = true;
     }
     if (cell != lastCell) {
-        inputWindow(0);
+        suspendInput();
         if (candidate != cell) { candidate = cell; candidateSince = now; return; }
         if (now-candidateSince < 160) return;
         current = describe(cell);
@@ -204,19 +272,33 @@ void tick() {
             !files.save(current,std::nullopt,choices)) logLine("Could not upgrade legacy area lighting metadata.");
         auto d = choose(choices,current,baseline);
         setLive(d.enabled);
+        areaGain(d);
         logLine(("area=" + current.id + " name=" + current.name + " source=" + d.reason + " RT=" + (d.enabled?"On":"Off")).c_str());
     }
     candidate = lastCell;
-    if (current.id.empty()) { inputWindow(0); return; }
+    if (current.id.empty()) { suspendInput(); return; }
     AcquireSRWLockExclusive(&lock);
     auto event = pending; pending = 0;
+    const auto sample = hands;
+    const auto eventEpoch = clapEpoch;
+    chordAllowed = handGain && !*rt;
     if (!inputUntil || now > inputUntil) { clap = {}; event = 0; }
     inputUntil = now+300;
     ReleaseSRWLockExclusive(&lock);
-    if (!event || GetTickCount64()-event > 300) return;
+    auto sampledNow = GetTickCount64();
+    if (!event || sampledNow-event > 300) { updateGain(sample,sampledNow); return; }
+    cancelGain();
     const bool value = !*rt;
     if (files.save(current,value,choices)) {
         setLive(value);
+        areaGain(choose(choices,current,baseline));
+        if (value && handGain && sample.epoch == eventEpoch && std::isfinite(*liveGain)) {
+            beforeGesture = *liveGain;
+            gainEpoch = sample.epoch;
+            const int percent = int(std::lround(std::clamp(beforeGesture,.05f,1.5f)*20.f))*5;
+            gesture.start(event,percent);
+            updateGain(sample,sampledNow);
+        }
         logLine(("double clap saved " + current.id + " " + current.name + (value?" RT=On":" RT=Off")).c_str());
         notice(value ? "Ray tracing ON - area saved" : "Ray tracing OFF - area saved");
     } else {
@@ -225,9 +307,12 @@ void tick() {
     }
 }
 }
-extern "C" bool rtAreaStart(void* scriptInterface) {
+extern "C" bool rtAreaStart(void* scriptInterface, bool enableHandGain, volatile float* gain, void (*apply)(float)) {
+    handGain = enableHandGain;
+    liveGain = gain;
+    writeGain = apply;
     scripts = static_cast<Scripts*>(scriptInterface);
-    return scripts && scripts->call && scripts->compile && files.locate();
+    return liveGain && writeGain && scripts && scripts->call && scripts->compile && files.locate();
 }
 extern "C" void rtAreaMessage(unsigned type, const void* data) {
     switch (type) {

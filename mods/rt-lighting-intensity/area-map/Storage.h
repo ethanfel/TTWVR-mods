@@ -42,7 +42,7 @@ struct Storage {
         CloseHandle(f);
         return ok && decode(bytes, out);
     }
-    bool save(const Area& area, std::optional<bool> enabled, Map& inMemory) const {
+    bool save(const Area& area, std::optional<bool> enabled, Map& inMemory, int gain = 0) const {
         HANDLE mutex = CreateMutexW(nullptr, FALSE, L"Local\\TTWVRRTAreaMapWrite");
         if (!mutex) return false;
         DWORD wait = WaitForSingleObject(mutex, 100);
@@ -51,9 +51,11 @@ struct Storage {
         bool ok = read(entries);
         const auto existing = entries.find(area.id);
         // A metadata-only upgrade retains the most recent explicit choice on disk.
-        if (ok && (enabled || (existing != entries.end() && existing->second.area.group.empty() && !area.group.empty()))) {
+        if (gain && (gain < 5 || gain > 150 || gain % 5 || existing == entries.end() || !existing->second.enabled)) ok = false;
+        if (ok && (gain || enabled || (existing != entries.end() && existing->second.area.group.empty() && !area.group.empty()))) {
             bool value = enabled ? *enabled : existing->second.enabled;
-            entries[area.id] = {area, value};
+            const int percent = gain ? gain : (existing != entries.end() ? existing->second.gain : 0);
+            entries[area.id] = {area, value, percent};
             const std::string bytes = encode(entries);
             const auto temp = path + L".tmp";
             HANDLE f = CreateFileW(temp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);

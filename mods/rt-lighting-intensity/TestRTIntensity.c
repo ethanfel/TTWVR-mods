@@ -55,7 +55,7 @@ int main(int argc, char **argv) {
     assert(query && GetProcAddress(addon, "NVSEPlugin_Load"));
     PluginInfo info = {0};
     NVSE nvse = {.runtimeVersion = 0x040020d0u};
-    assert(query(&nvse, &info) && info.pluginVersion == 5);
+    assert(query(&nvse, &info) && info.pluginVersion == 7);
     nvse.isEditor = 1;
     assert(!query(&nvse, &info));
     FreeLibrary(addon);
@@ -92,6 +92,10 @@ int main(int argc, char **argv) {
     attempted = initialized = false;
     onMessage(&init);
     assert(initialized && areaMapEnabled && scriptRequests == 2);
+    assert(!flareEnabled && WritePrivateProfileStringA("Lighting","KeepFlareBrightness","1",iniPath));
+    attempted = initialized = false;
+    onMessage(&init);
+    assert(initialized && areaMapEnabled && flareEnabled && scriptRequests == 4);
     menu.options = &list; menu.rayTracing = &anchor;
     menu.alloc = fakeAlloc; menu.construct = fakeConstruct; menu.append = fakeAppend;
     menu.editing = fakeEditing; menu.refresh = fakeRefresh;
