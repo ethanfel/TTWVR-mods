@@ -20,7 +20,13 @@ Classic switches **Drop Weapons** off in memory at startup. To switch back, enab
 
 In Classic, grab a loose weapon with either hand, fire or reload normally, and release grip to drop or throw. A weapon drawn from a numbered holster can be thrown the same way. To keep a field pickup, pass your hand through a numbered holster and release within two seconds. A weapon marked **[Yours]** returns to its original slot when returned at any enabled holster. A/X stays available for reload controls.
 
+Power Fists, knuckles and other hand-to-hand weapons stay equipped when you open your hand after a pickup or holster draw. To put one away, squeeze grip inside a numbered holster. An owned fist returns to its original slot. Punch with the hand that drew the Power Fist or The Shocker. You can release grip between punches. You can also drop it through the Pip-Boy inventory.
+
+In **Classic 1.2.0-r10**, you can draw a Power Fist or The Shocker and a gun from opposite holsters in either order. The glove also works when you pick up a loose gun with the other hand. Use the gloved hand to handle the magazine, return ammo to the pouch or work the slide. Release the magazine or slide to punch again.
+
 Classic uses `Data/NVSE/Plugins/TTWVRFieldWeaponsClassic.ini` and starts with [the recommended settings below](#my-recommended-settings).
+
+For a body alignment issue after loading a save, set `BodyTrackingTrace=1` under `[Diagnostics]` in the Classic INI and restart. Reproduce the issue and check `Data/NVSE/Plugins/TTWVRBodyTracking.log`. The previous session is kept as `TTWVRBodyTracking.previous.log`. Set the option to `0` to stop recording.
 
 ## Standard on TTWVR 1.2
 
@@ -108,4 +114,12 @@ The pistol leaves the NPC’s hand during the throwing animation. It stays empty
 
 ## Build
 
-Run `make package` for Standard or `make classic` for Classic with MinGW-w64’s i686 C++ compiler, a native C++ compiler and `zip`. The mod-manager ZIP is written to `build/`. Source is licensed under GPL-3.0-only.
+Both editions need MinGW-w64’s i686 C++ compiler, a native C++ compiler and `zip`. Run `make package` for Standard.
+
+For Classic, point `TTWVR_MESHES` at the installed `meshes` directory containing `weapons/hand2hand/powerfist.nif`, `weapons/hand2hand/powerfistrigid.nif` and `characters/_male/skeleton.nif`. Use a Python environment with NumPy and PyFFI to generate the two wearable meshes.
+
+```sh
+make classic TTWVR_MESHES="/path/to/meshes" ASSET_PYTHON="/path/to/venv/bin/python"
+```
+
+The mod-manager ZIP is written to `build/`. The source code is licensed under GPL-3.0-only.

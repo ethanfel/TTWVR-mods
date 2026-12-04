@@ -244,6 +244,11 @@ void testClassicOwnership(host::Ptr base) {
     writeBytes(menu,&invalid,1);
     assert(!host::enableClassicDrops() && settings[0x54]==1);
     writeBytes(menu,&original,1);
+    auto stowPush=base+0x263999;
+    const unsigned char originalPush=*stowPush;
+    writeBytes(stowPush,&invalid,1);
+    assert(!host::enableClassicDrops() && settings[0x54]==1);
+    writeBytes(stowPush,&originalPush,1);
     assert(host::enableClassicDrops() && settings[0x54]==0);
     auto favourites=reinterpret_cast<host::Ptr*>(base+0x19187c4);
     auto remembered=reinterpret_cast<host::Ptr*>(base+0x153e338);
@@ -259,6 +264,58 @@ void testClassicOwnership(host::Ptr base) {
         std::memcpy(&relative,base+rva+1,4);
         return base+rva+5+relative;
     };
+    auto haptics=base+0x280e50;
+    unsigned char originalCall=*haptics;
+    writeBytes(haptics,&invalid,1);
+    assert(!host::enableWornMelee() && dest(0x25bd40)==base+0x1735f &&
+           dest(0x2856c6)==base+0x16aef);
+    writeBytes(haptics,&originalCall,1);
+    assert(host::enableWornMelee() && dest(0x2856c6)==dest(0x280e50));
+    auto nativeDrawn=[](int kind) { return kind==1; };
+    static bool nativeLeft;
+    auto nativeHand=[]() { return nativeLeft; };
+    jump(0x1735f,reinterpret_cast<uintptr_t>(+nativeDrawn));
+    jump(0x16aef,reinterpret_cast<uintptr_t>(+nativeHand));
+    auto active=reinterpret_cast<bool (__cdecl*)(int)>(dest(0x25bd40));
+    auto meleeLeft=reinterpret_cast<bool (__cdecl*)()>(dest(0x2856c6));
+    assert(!active(0) && active(1) && !meleeLeft());
+    nativeLeft=true;
+    assert(meleeLeft());
+
+    // With no paired glove even a native dual-wield melee hit must retain
+    // the original inventory entry and the complete contact arguments.
+    static unsigned char actor, target, secondEntry;
+    static Vec a{1,2,3}, b{4,5,6}, c{7,8,9};
+    static int calls{};
+    auto hit=[](host::Ptr pc,host::Ptr t,int limb,const Vec* p,const Vec* q,
+                int power,int world,const Vec* r,int kind) {
+        assert(pc==&actor && t==&target && limb==6 && p==&a && q==&b &&
+               power==2 && world==1 && r==&c && kind==3);
+        ++calls;
+    };
+    auto entryForSecond=[]()->host::Ptr { return &secondEntry; };
+    jump(0x284690,reinterpret_cast<uintptr_t>(+hit));
+    jump(0x1b21b,reinterpret_cast<uintptr_t>(+entryForSecond));
+    reinterpret_cast<decltype(+hit)>(dest(0x289596))(&actor,&target,6,&a,&b,2,1,&c,3);
+    assert(calls==1 && reinterpret_cast<decltype(+entryForSecond)>(dest(0x2846f6))()==&secondEntry);
+
+    static int stows{};
+    auto putAway=[](host::Ptr) { ++stows; return true; };
+    jump(0x25e690,reinterpret_cast<uintptr_t>(+putAway));
+    auto autoStow=reinterpret_cast<bool (__cdecl*)(host::Ptr)>(dest(0x26399a));
+    unsigned char pc[0x70]{},process[0x120]{},entry[12]{},other[12]{};
+    auto link=[](host::Ptr p,host::Ptr to) { std::memcpy(p,&to,sizeof to); };
+    link(pc+0x68,process); link(process+0x114,entry); link(entry+8,form);
+    for (int hand:{0,1}) {
+        int before=stows;
+        host::setWornFist(hand,form);
+        assert(!autoStow(pc) && stows==before);
+        link(entry+8,other);
+        assert(autoStow(pc) && stows==before+1);
+        host::setWornFist(hand,nullptr);
+        link(entry+8,form);
+        assert(autoStow(pc) && stows==before+2);
+    }
     auto toggle=reinterpret_cast<void (__thiscall*)(host::Ptr,int)>(dest(0x4d109a));
     toggle(settings,1);
     assert(settings[0x54]==0);

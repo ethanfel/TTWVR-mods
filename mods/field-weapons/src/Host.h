@@ -40,6 +40,15 @@ inline constexpr bool classicEdition=false;
 #endif
 bool connect();
 bool enableClassicDrops();
+bool enableWornMelee();
+void setWornFist(int hand,Ptr form);
+bool primaryHolster(int hand,int slot);
+bool pouchSpot(Ptr pc,Vec& center,float& radius);
+bool reloadHandBusy(Ptr pc,int hand,Ptr gun);
+bool pairFist(int hand,Ptr fist,Ptr gun);
+void finishFistStow(int hand);
+bool fistReach(int hand,float& physicalCm,float& wristCm,float& headToGripCm);
+void gripOpened(int hand);
 void forgetReleasedFavourite(int slot,Ptr form);
 const char* version();
 bool nativeDrops();

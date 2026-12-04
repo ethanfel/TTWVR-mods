@@ -5,6 +5,10 @@
 #include <algorithm>
 #include <cstring>
 #include "Host.h"
+#ifdef FIELD_WEAPONS_CLASSIC
+#include "LeftFist.h"
+#endif
+#include "BodyTrace.h"
 #include "DropFloor.h"
 #include "HostLayout.h"
 
@@ -140,6 +144,26 @@ void writeCall(Ptr site,uintptr_t to) {
     FlushInstructionCache(GetCurrentProcess(),site,5);
 }
 
+struct CallSite { unsigned rva, original; uintptr_t callback; DWORD protection{}; };
+template<size_t N> bool installCalls(CallSite (&sites)[N]) {
+    for (const auto& site:sites) if (!pointsTo(base+site.rva,site.original)) return false;
+    size_t writable=0;
+    for (auto& site:sites) {
+        if (!VirtualProtect(base+site.rva,5,PAGE_EXECUTE_READWRITE,&site.protection)) break;
+        ++writable;
+    }
+    bool installed=writable==std::size(sites);
+    if (installed) {
+        for (const auto& site:sites) writeCall(base+site.rva,site.callback);
+    }
+    DWORD ignored;
+    while (writable) {
+        auto& site=sites[--writable];
+        VirtualProtect(base+site.rva,5,site.protection,&ignored);
+    }
+    return installed;
+}
+
 bool connectDropTick() {
     // Shared tick for immediate and deferred TTWVR 1.2 drops, including either hand.
     const unsigned char expected[]={0x50,0xe8,0xa9,0xea,0xff,0xff,0x83,0xc4,0x0c,0x84,0xc0};
@@ -196,8 +220,104 @@ SlotAction slotAction{};
 using BankForm=int (__cdecl*)(int hand,int slot);
 BankForm advancedHolsterForm{};
 std::atomic<DWORD> holsterEvents[2]{};
+std::atomic<Ptr> wornFists[2]{};
+std::atomic<bool> stowGrip[2]{};
+// A wearable can stay equipped and drawn after TTWVR releases its draw-hand
+// override. Only treat it as active while the player's exact WEAP still matches.
+int wornCombatHand() {
+    Ptr left=wornFists[0].load(), right=wornFists[1].load();
+    if (left || right) {
+        Ptr form=game::equipped(game::player());
+        if (form && form==left) return 0;
+        if (form && form==right) return 1;
+    }
+    return -1;
+}
+bool __cdecl activeDrawnWeapon(int kind) {
+    if (kind==0 && wornCombatHand()>=0) return true;
+    return reinterpret_cast<bool (__cdecl*)(int)>(base+0x1735f)(kind);
+}
+bool __cdecl visibleNativeWeapon(int kind) {
+    // The left glove has its own skinned model. Activating the right rigid
+    // model for it would also give the empty right hand a weapon collider.
+    if (kind==0) {
+        int hand=wornCombatHand();
+        if (hand>=0) return hand==1;
+    }
+    return reinterpret_cast<bool (__cdecl*)(int)>(base+0x1735f)(kind);
+}
+bool __cdecl meleeLeftHanded() {
+    int hand=wornCombatHand();
+    if (hand>=0) return hand==0;
+    return reinterpret_cast<bool (__cdecl*)()>(base+0x16aef)();
+}
+// Keep the gun in TTWVR's active reload slot. The glove lends its inventory
+// entry only for a native offhand impact, which restores the gun on return.
+struct Pair { int hand; Ptr fist,gun; };
+Pair pair{};
+thread_local Ptr strikingEntry;
+bool pairHooks;
+bool reloadContact(int hand,Ptr gun) {
+    if (!input(hand).tracked || reinterpret_cast<bool (__cdecl*)(int)>(base+0x29528)(hand)) return true;
+    if (!reloadActive(gun)) return false;
+    int mag=game::field<int>(base,reload->magazineState);
+    if ((mag>=1 && mag<=3) || game::field<int>(base,0x1cfab58)==1 ||
+        base[0x1cfab9d]) return true; // support hand owns a magazine or the slide
+    // The magazine and slide use the gun's support hand. Cover the initial
+    // grab frame as well, before the next physical reload update has run.
+    if (!input(hand).grip) return false;
+    Vec grip{},angles{};
+    if (!pose(hand,grip,angles)) return true;
+    for (unsigned offset:{reload->slide,reload->magazine}) {
+        Ptr node=game::ptr(base,offset);
+        if (node && (game::field<Vec>(node,0x8c)-grip).length()<13.f) return true;
+    }
+    return false;
+}
+bool glovePunch{};
+void __cdecl classifyGlove(Ptr pc,int weaponType) {
+    reinterpret_cast<void (__cdecl*)(Ptr,int)>(base+0x28abc0)(pc,weaponType);
+    glovePunch=false;
+    if (!pair.gun || game::equipped(pc)!=pair.gun ||
+        reinterpret_cast<bool (__cdecl*)()>(base+0x2f130)()) return;
+    const bool ready=!reloadContact(pair.hand,pair.gun);
+    const int count=std::clamp(game::field<int>(base,0x191cce8),0,420);
+    auto* kinds=reinterpret_cast<int*>(base+0x1923200);
+    // The two hands are collider groups 0 and 1. Groups 2 and 3 include
+    // the gun and its bash contacts and retain their original classification.
+    bool otherBare=false;
+    for (int i=0;i<count;++i) {
+        int group=game::field<int>(base,0x191d390+36*i);
+        if (group==pair.hand) kinds[i]=ready ? 1 : -1;
+        else if (kinds[i]==1) otherBare=true;
+    }
+    glovePunch=ready && !otherBare;
+}
+Ptr __cdecl offhandEntry() {
+    return strikingEntry ? strikingEntry : reinterpret_cast<Ptr (__cdecl*)()>(base+0x1b21b)();
+}
+using Hit=void (__cdecl*)(Ptr,Ptr,int,const Vec*,const Vec*,int,int,const Vec*,int);
+void __cdecl offhandHit(Ptr pc,Ptr target,int limb,const Vec* a,const Vec* b,int power,int world,const Vec* c,int kind) {
+    Ptr old=strikingEntry;
+    if (kind==1 && glovePunch && pair.gun && game::equipped(pc)==pair.gun && !reloadContact(pair.hand,pair.gun)) {
+        strikingEntry=game::itemEntry(pc,pair.fist);
+        if (strikingEntry) kind=3;
+    }
+    reinterpret_cast<Hit>(base+0x284690)(pc,target,limb,a,b,power,world,c,kind);
+    strikingEntry=old;
+}
+bool __cdecl automaticHolster(Ptr pc) {
+    // This is the host's automatic put-away call, after it releases the draw hand.
+    Ptr form=game::equipped(pc);
+    if (form && (form==wornFists[0].load() || form==wornFists[1].load())) return false;
+    return reinterpret_cast<bool (__cdecl*)(Ptr)>(base+0x25e690)(pc);
+}
 void __cdecl observeSlot(int hand,int slot,unsigned a,unsigned b,unsigned c,unsigned d,
                          unsigned e,unsigned f,unsigned g,unsigned h) {
+    if (classicEdition && unsigned(hand)<2) {
+        Ptr fist=wornFists[hand].load();
+        if ((pair.gun && pair.hand==hand) || stowGrip[hand].load() || (fist && game::equipped(game::player())==fist)) return;
+    }
     // The bank is latched on grip. Read it before the forwarded draw can clear it.
     const bool primary=unsigned(hand)<2 && unsigned(slot)<8 &&
         (!advancedHolsterForm || advancedHolsterForm(hand,slot)==-1);
@@ -227,12 +347,23 @@ using Poll = bool (__thiscall*)(void*, Ptr);
 using TimedPoll = bool (__thiscall*)(void*, int64_t, Ptr);
 TimedPoll nextTimedPoll{};
 
+// Keep the raw headset-to-grip distance for the active input route. It remains
+// independent of TTWVR's avatar scale, pickup offset and arm solver.
+std::atomic<float> gripDistances[2][2]{};
 void record(std::atomic<DWORD>& dest,bool ok,Ptr frame) {
     unsigned bits=0;
     if (ok && frame && frame[0x12c]) {
         for (int h=0;h<2;++h) {
             Ptr pose=frame+0x40+h*0x40;
             if (!pose[0x1c] || !pose[0x1d]) continue;
+            if (classicEdition && wornFists[h].load(std::memory_order_relaxed)) {
+                Vec gripPosition,head;
+                std::memcpy(&gripPosition,pose,sizeof gripPosition);
+                std::memcpy(&head,frame,sizeof head);
+                float cm=frame[0x1c] && head.valid() && gripPosition.valid() ?
+                    (gripPosition-head).length()*100.f : -1.f;
+                gripDistances[&dest==&timedSample][h].store(cm,std::memory_order_relaxed);
+            }
             float grip;
             std::memcpy(&grip,frame+0x118+h*4,4);
             bits|=(1u | (unsigned(grip>=.55f)<<2) | (unsigned(frame[0x120+h*5]!=0)<<4))<<h;
@@ -259,12 +390,14 @@ template<unsigned Backend> struct Reader {
     static inline Poll next;
     static bool __fastcall poll(void* self,void*,Ptr frame) {
         const bool ok=next(self,frame);
+        if constexpr(classicEdition) bodytrace::poll(self,frame,ok,Backend==0,false);
         record(sample,ok,frame);
         return ok;
     }
 };
 bool __fastcall timedPoll(void* self,void*,int64_t displayTime,Ptr frame) {
     const bool ok=nextTimedPoll(self,displayTime,frame);
+    if constexpr(classicEdition) bodytrace::poll(self,frame,ok,true,true);
     record(timedSample,ok,frame);
     return ok;
 }
@@ -284,6 +417,7 @@ bool connect() {
     for (const auto& candidate : layouts) {
         if (nt->FileHeader.TimeDateStamp!=candidate.timestamp ||
             nt->OptionalHeader.SizeOfImage!=candidate.imageSize || !matches(candidate)) continue;
+        if constexpr(classicEdition) bodytrace::attach(base,base+candidate.xrTable);
         bool xr=attachMethod(candidate.xrTable,6,Reader<0>::next,Reader<0>::poll);
         bool vr=attachMethod(candidate.vrTable,6,Reader<1>::next,Reader<1>::poll);
         // The scheduled game update calls method 36 with a display time and skips method 6.
@@ -338,6 +472,65 @@ void forgetReleasedFavourite(int slot,Ptr form) {
     InterlockedCompareExchangePointer(pendingFavourites+slot-1,nullptr,form);
     InterlockedCompareExchangePointer(rememberedFavourites+slot-1,nullptr,form);
 }
+void setWornFist(int hand,Ptr form) {
+    if (unsigned(hand)<2) wornFists[hand].store(form);
+#ifdef FIELD_WEAPONS_CLASSIC
+    if (hand==0) leftfist::select(form,true);
+#endif
+}
+bool enableWornMelee() {
+    if (!classicEdition || reload!=&detail::reload120) return false;
+    CallSite sites[]{
+        // Already drawn, no live grip override: should this weapon be considered out?
+        {0x25bd40,0x1735f,reinterpret_cast<uintptr_t>(activeDrawnWeapon)},
+        // Biped glove refresh and per-frame weapon-node visibility query the same
+        // draw state independently. Keep the worn model visible on grip release.
+        {0x2631c1,0x1735f,reinterpret_cast<uintptr_t>(visibleNativeWeapon)},
+        {0x4b3ff2,0x1735f,reinterpret_cast<uintptr_t>(visibleNativeWeapon)},
+        // TTWVR chooses the striking fist and routes impact haptics separately.
+        {0x2856c6,0x16aef,reinterpret_cast<uintptr_t>(meleeLeftHanded)},
+        {0x280e50,0x16aef,reinterpret_cast<uintptr_t>(meleeLeftHanded)},
+        {0x285914,0x28abc0,reinterpret_cast<uintptr_t>(classifyGlove)},
+        {0x289596,0x284690,reinterpret_cast<uintptr_t>(offhandHit)},
+        {0x2846f6,0x1b21b,reinterpret_cast<uintptr_t>(offhandEntry)}
+    };
+    pairHooks=installCalls(sites);
+    return pairHooks;
+}
+bool primaryHolster(int hand,int slot) {
+    return unsigned(slot-1)<8 && (!advancedHolsterForm || advancedHolsterForm(hand,slot-1)==-1);
+}
+bool pouchSpot(Ptr pc,Vec& center,float& radius) {
+    if (!pairHooks || !pc) return false;
+    using Spot=bool (__cdecl*)(Ptr,int,Vec*,float*,Vec*);
+    Vec direction{}; float metres{};
+    if (!reinterpret_cast<Spot>(base+0x29753)(pc,0,&center,&metres,&direction)) return false;
+    radius=metres*game::field<float>(base,0x13de3d8);
+    return center.valid() && radius>0 && std::isfinite(radius);
+}
+bool reloadHandBusy(Ptr pc,int hand,Ptr gun) {
+    if (reloadContact(hand,gun)) return true;
+    Vec center{},grip{},angles{}; float radius{};
+    if (!reloadActive(gun) || !pouchSpot(pc,center,radius)) return false;
+    if (pose(hand,grip,angles) && (center-grip).length()<=radius) return true;
+    Ptr wrist=game::ptr(base,0x1916c18+4*hand);
+    Vec joint{};
+    return wrist && ReadProcessMemory(GetCurrentProcess(),wrist+0x8c,&joint,sizeof joint,nullptr) &&
+           joint.valid() && (center-joint).length()<=radius;
+}
+bool pairFist(int hand,Ptr fist,Ptr gun) {
+#ifdef FIELD_WEAPONS_CLASSIC
+    if (gun && (!pairHooks || !leftfist::supports(fist) ||
+        reinterpret_cast<bool (__cdecl*)()>(base+0x2f130)())) return false;
+    if (!leftfist::pair(hand,fist,gun)) return false;
+    pair={hand,fist,gun}; glovePunch=false;
+    return true;
+#else
+    (void)hand; (void)fist; (void)gun; return false;
+#endif
+}
+void finishFistStow(int hand) { stowGrip[hand].store(true); }
+void gripOpened(int hand) { stowGrip[hand].store(false); }
 bool enableClassicDrops() {
     if (!classicEdition || reload!=&detail::reload120 || !nativeShotBlocked || !wornReloadSlot)
         return false;
@@ -357,12 +550,21 @@ bool enableClassicDrops() {
         return false;
     using Settings=Ptr (__cdecl*)();
     Ptr settings=reinterpret_cast<Settings>(base+0xcb44)();
-    DWORD oldCandidate,oldMenu,ignored;
+    Ptr autoStow=base+0x26399a;
+    if (!pointsTo(autoStow,0x25e690) || autoStow[-1]!=0x53) return false;
+    DWORD oldCandidate,oldMenu,oldStow,ignored;
     if (!settings || !VirtualProtect(candidate,5,PAGE_EXECUTE_READWRITE,&oldCandidate)) return false;
     if (!VirtualProtect(menu,5,PAGE_EXECUTE_READWRITE,&oldMenu)) {
         VirtualProtect(candidate,5,oldCandidate,&ignored);
         return false;
     }
+    if (!VirtualProtect(autoStow,5,PAGE_EXECUTE_READWRITE,&oldStow)) {
+        VirtualProtect(menu,5,oldMenu,&ignored);
+        VirtualProtect(candidate,5,oldCandidate,&ignored);
+        return false;
+    }
+    writeCall(autoStow,reinterpret_cast<uintptr_t>(automaticHolster));
+    VirtualProtect(autoStow,5,oldStow,&ignored);
     writeCall(menu,reinterpret_cast<uintptr_t>(keepNativeDropsOff));
     pendingFavourites=reinterpret_cast<void* volatile*>(favouriteTable);
     rememberedFavourites=reinterpret_cast<void* volatile*>(rememberedTable);
@@ -652,8 +854,7 @@ int recentHolster(int hand) {
 void forgetHolsters() { for (auto& event:holsterEvents) event.store(0); }
 bool observeNativeInventory(NativePickup onPickup,NativeEquip deferEquip) {
     if (!originalDropTick || !onPickup || !deferEquip) return false;
-    struct Site { unsigned rva, original; uintptr_t callback; DWORD protection{}; };
-    Site sites[]={
+    CallSite sites[]={
         {0x88fe36,0x11f5e,reinterpret_cast<uintptr_t>(takeNativeWeapon)},
         {0x26221b,0x2b413,reinterpret_cast<uintptr_t>(deferEquip)},
         {0x4d391e,0x7509,reinterpret_cast<uintptr_t>(observeRemoval)},
@@ -665,23 +866,11 @@ bool observeNativeInventory(NativePickup onPickup,NativeEquip deferEquip) {
     if (std::memcmp(base+0x3cfb90,readPrologue,sizeof readPrologue) ||
         std::memcmp(base+0x3dfd30,storePrologue,sizeof storePrologue) ||
         std::memcmp(base+0x3c0220,loadPrologue,sizeof loadPrologue)) return false;
-    for (const auto& site:sites) if (!pointsTo(base+site.rva,site.original)) return false;
-    size_t writable=0;
-    for (auto& site:sites) {
-        if (!VirtualProtect(base+site.rva,5,PAGE_EXECUTE_READWRITE,&site.protection)) break;
-        ++writable;
-    }
-    bool installed=writable==std::size(sites);
-    if (installed) {
-        notifyPickup=onPickup;
-        for (const auto& site:sites) writeCall(base+site.rva,site.callback);
-    }
-    DWORD ignored;
-    while (writable) {
-        auto& site=sites[--writable];
-        VirtualProtect(base+site.rva,5,site.protection,&ignored);
-    }
-    return installed;
+    NativePickup previous=notifyPickup;
+    notifyPickup=onPickup;
+    if (installCalls(sites)) return true;
+    notifyPickup=previous;
+    return false;
 }
 bool restoreNativeWeapon(Ptr pc,Ptr gun,Ptr stack) {
     return nativeDrops() && reinterpret_cast<NativeEquip>(base+0x1333f0)(pc,gun,stack);
@@ -753,7 +942,34 @@ bool pose(int hand,Vec& point,Vec& angles) {
             std::atan2(matrix[1],matrix[0])};
     return point.valid() && angles.valid();
 }
+bool fistReach(int hand,float& physicalCm,float& wristCm,float& headToGripCm) {
+    if (!classicEdition || reload!=&detail::reload120 || unsigned(hand)>=2 || !input(hand).tracked) return false;
+    headToGripCm=gripDistances[timedInputActive()][hand].load(std::memory_order_relaxed);
+    if (!(headToGripCm>0) || !std::isfinite(headToGripCm)) return false;
+    Vec physical{},angles{};
+    if (!pose(hand,physical,angles)) return false;
+    // The 1.2 body renderer caches the L/R wrist nodes. Their parent chain is
+    // forearm, then upper arm. A skeleton rebuild can invalidate a sampled node.
+    Ptr node=game::ptr(base,0x1916c18+4*hand);
+    auto read=[](Ptr p,unsigned offset,void* out,size_t size) {
+        return p && ReadProcessMemory(GetCurrentProcess(),p+offset,out,size,nullptr)!=0;
+    };
+    Ptr fore{},upper{};
+    Vec wrist{},shoulder{};
+    float units=game::field<float>(base,0x13de3d8);
+    if (!(units>0) || !std::isfinite(units) || !read(node,0x8c,&wrist,sizeof wrist) ||
+        !read(node,0x18,&fore,sizeof fore) || !read(fore,0x18,&upper,sizeof upper) ||
+        !read(upper,0x8c,&shoulder,sizeof shoulder) || !wrist.valid() || !shoulder.valid()) return false;
+    physicalCm=(physical-shoulder).length()*100/units;
+    wristCm=(wrist-shoulder).length()*100/units;
+    return std::isfinite(physicalCm) && std::isfinite(wristCm);
+}
 bool take(int hand) { return reinterpret_cast<bool (__cdecl*)(int)>(base+layout->take)(hand); }
 bool draw(int hand, Ptr gun) { return reinterpret_cast<bool (__cdecl*)(int,Ptr)>(base+layout->draw)(hand,gun); }
-int drawHand() { return *reinterpret_cast<int*>(base+layout->drawHand)==0 ? 0 : 1; }
+int drawHand() {
+    int hand=game::field<int>(base,layout->drawHand);
+    if (classicEdition && unsigned(hand)>1 && pairHooks)
+        return reinterpret_cast<bool (__cdecl*)()>(base+0x16aef)() ? 0 : 1;
+    return hand==0 ? 0 : 1;
+}
 }
