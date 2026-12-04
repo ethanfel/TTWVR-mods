@@ -110,6 +110,12 @@ inline Ptr itemEntry(Ptr pc,Ptr form) {
     }
     return nullptr;
 }
+inline bool containsStack(Ptr entry,Ptr stack) {
+    if (!stack) return false;
+    for (Ptr node=ptr(entry,0);node;node=ptr(node,4))
+        if (ptr(node,0)==stack) return true;
+    return false;
+}
 struct Stacks {
     std::vector<Ptr> listed;
     std::vector<int> counts;

@@ -1,7 +1,7 @@
 WINCXX ?= i686-w64-mingw32-g++
 FLAGS := -std=c++17 -O2 -Wall -Wextra -Werror
 VERSION := 1.2.0-r6
-CLASSIC_VERSION := 1.2.0-r11
+CLASSIC_VERSION := 1.2.0-r13
 PLUGIN := build/NVSE/Plugins/TTWVRFieldWeapons.dll
 ZIP := build/TTWVR-Field-Weapons-$(VERSION).zip
 

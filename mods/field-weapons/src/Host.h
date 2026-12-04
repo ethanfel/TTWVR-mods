@@ -46,6 +46,8 @@ bool primaryHolster(int hand,int slot);
 bool pouchSpot(Ptr pc,Vec& center,float& radius);
 bool reloadHandBusy(Ptr pc,int hand,Ptr gun);
 bool pairFist(int hand,Ptr fist,Ptr gun);
+struct FistPull { Ptr primary{},form{},stack{}; int hand{-1},slot{}; };
+FistPull takeFistPull();
 void finishFistStow(int hand);
 bool fistReach(int hand,float& physicalCm,float& wristCm,float& headToGripCm);
 void gripOpened(int hand);

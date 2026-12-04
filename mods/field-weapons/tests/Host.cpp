@@ -5,6 +5,9 @@
 #include "../src/Host.h"
 #include "../src/Game.h"
 #include "../src/HostLayout.h"
+#ifdef FIELD_WEAPONS_HOST_TEST
+#include "../src/LeftFist.h"
+#endif
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -228,7 +231,7 @@ void testNative(host::Ptr base) {
 void testClassicOwnership(host::Ptr base) {
     // The test process has no Fallout player. Supply only the two host getters
     // called by this dispatch, with the same ABI as the real DLL.
-    static unsigned char settings[0x60],form[0x140],ref[0x90];
+    static unsigned char settings[0x660],form[0x140],ref[0x90];
     auto getSettings=[]() -> host::Ptr { return settings; };
     auto heldForm=[](int) -> host::Ptr { return form; };
     auto jump=[&](unsigned site,uintptr_t to) {
@@ -311,15 +314,79 @@ void testClassicOwnership(host::Ptr base) {
     // sites. Stand in only for game inventory, audio and actor equipment.
 #ifdef FIELD_WEAPONS_HOST_TEST
     game::testPlayer=pc;
+    leftfist::useTestModels();
 #endif
+    // Drive the real VATS menu routine and its entry-release latch. The left
+    // trigger may queue only when the glove is the actual equipped weapon.
+    unsigned char controls[0x2000]{},pad[16]{};
+    auto menuInput=reinterpret_cast<void (__thiscall*)(host::Ptr,host::Ptr)>(dest(0x89141d));
+    auto sample=[&](float left,float right) {
+        std::memcpy(controls+0x170,&left,sizeof left);
+        std::memcpy(controls+0x174,&right,sizeof right);
+        std::memset(pad,0,sizeof pad);
+        menuInput(controls,pad);
+        assert(game::field<float>(controls,0x170)==left && game::field<float>(controls,0x174)==right);
+        return pad[3];
+    };
+    const float threshold=.25f;
+    std::memcpy(settings+0x654,&threshold,sizeof threshold);
+    controls[0x182]=1;
+    host::setWornFist(0,form);
+    assert(sample(.9f,0)==0 && !controls[0xd8b]); // held before opening
+    assert(sample(0,.9f)==0 && controls[0xd8b] && (pad[0]&0x10));
+    assert(sample(.8f,0)==204);
+    link(entry+8,other); // paired gun remains the native VATS weapon
+    assert(sample(.8f,0)==0 && sample(0,1)==255);
+    link(entry+8,form);
+
+    // Check precisely which kind/hand the world-VATS trigger selector sees.
+    // Replace the outer gameplay poll in this standalone process only.
+    static int (__cdecl* triggerKind)();
+    static bool (__cdecl* triggerLeft)();
+    triggerKind=reinterpret_cast<decltype(triggerKind)>(dest(0x88f2b2));
+    triggerLeft=reinterpret_cast<decltype(triggerLeft)>(dest(0x88f2b9));
+    static int gameKind,observedKind;
+    static bool observedLeft;
+    auto readKind=[]() { return gameKind; };
+    jump(0x896390,reinterpret_cast<uintptr_t>(+readKind));
+    struct Probe {
+        static void __fastcall poll(host::Ptr,host::Ptr,float dt,host::Ptr,host::Ptr) {
+            assert(dt==1.f/64);
+            observedKind=triggerKind(); observedLeft=triggerLeft();
+        }
+    };
+    jump(0x2f1a8,reinterpret_cast<uintptr_t>(Probe::poll));
+    auto worldRoutine=reinterpret_cast<void (__thiscall*)(host::Ptr,float,host::Ptr,host::Ptr)>(dest(0x8913b6));
+    auto sampleWorld=[&]() { worldRoutine(controls,1.f/64,pad,pad); };
+    nativeLeft=false;
+    sampleWorld();
+    assert(observedLeft && observedKind==1 && !triggerLeft() && triggerKind()==0);
+    link(entry+8,other); gameKind=3;
+    sampleWorld();
+    assert(!observedLeft && observedKind==3);
+    link(entry+8,form); gameKind=0;
+    host::setWornFist(0,nullptr);
+    host::setWornFist(1,form);
+    controls[0xd8b]=0;
+    assert(sample(0,.8f)==0 && sample(0,0)==0 && sample(0,.8f)==204);
+    sampleWorld();
+    assert(!observedLeft && observedKind==0);
+    host::setWornFist(1,nullptr);
+    std::puts("Classic: VATS left-glove trigger, release latch and right-hand gun fallback passed");
+
     static unsigned char companion[0x140],manager[0x60],frame[0x40];
     companion[4]=0x28;
     static int resolvedSlot,drawHand,equips;
-    static bool permitDraw;
+    static bool permitDraw,rowWorn;
+    static unsigned char extraCopy[32];
+    static host::Ptr rowForm=companion;
     auto resolveSlot=[](host::Ptr,int slot,host::Ptr row) {
         resolvedSlot=slot;
         std::memset(row,0,20);
-        *reinterpret_cast<host::Ptr*>(row)=companion;
+        std::memcpy(row,&rowForm,sizeof rowForm);
+        host::Ptr extra=extraCopy;
+        std::memcpy(row+4,&extra,sizeof extra);
+        row[0xc]=rowWorn;
         row[0xd]=1;
         return true;
     };
@@ -384,6 +451,74 @@ void testClassicOwnership(host::Ptr base) {
         }
         companion[0xf4]=0;
         assert(!gate(pc,5,free));
+        // Real holster gate and commit, including two copies of the same form.
+        // Leave the primary equipped and transfer the resolved secondary stack.
+        static unsigned char modelList[0x20],gloveAddon[0x10];
+        static const char mesh[]="Weapons\\Hand2Hand\\PowerFistRigid.NIF";
+        const unsigned addonId=0x44947;
+        std::memcpy(gloveAddon+0xc,&addonId,sizeof addonId);
+        link(modelList+0x18,gloveAddon);
+        for (auto glove:{form,companion}) {
+            glove[4]=0x28;
+            const char* path=mesh;
+            std::memcpy(glove+0x40,&path,sizeof path);
+            link(glove+0xe4,modelList);
+        }
+        for (auto second:{companion,form}) {
+            rowForm=second;
+            auto beforeEquips=equips;
+            drawHand=-1;
+            assert(gate(pc,6,free) && !gate(pc,6,hand));
+            pull(free,6,frame,pc,0,1,0,0,0,0);
+            auto request=host::takeFistPull();
+            assert(request.form==second && request.primary==form && request.stack==extraCopy &&
+                   request.slot==7 && request.hand==free && game::equipped(pc)==form);
+            assert(equips==beforeEquips && drawHand==-1 && !host::takeFistPull().form);
+            rowWorn=true;
+            pull(free,6,frame,pc,0,1,0,0,0,0);
+            assert(!host::takeFistPull().form && equips==beforeEquips);
+            rowWorn=false;
+        }
+        rowForm=companion;
+#ifdef FIELD_WEAPONS_HOST_TEST
+        assert(host::pairFist(free,companion,form));
+        static unsigned char changes[24],data[12],node[8],offEntry[12];
+        changes[4]=0x15;
+        link(pc+0x48,changes); link(changes+12,data); link(data,node);
+        link(node,offEntry); link(offEntry+8,companion);
+        unsigned char tracked[0x130]{};
+        tracked[0x12c]=tracked[0x5c]=tracked[0x5d]=tracked[0x9c]=tracked[0x9d]=1;
+        result=true;
+        auto poll=reinterpret_cast<Poll*>(base+host::detail::layouts[0].xrTable)[6];
+        assert(poll(nullptr,tracked));
+        auto nativeClassify=[](host::Ptr,int) {};
+        jump(0x28abc0,reinterpret_cast<uintptr_t>(+nativeClassify));
+        auto classify=reinterpret_cast<decltype(+nativeClassify)>(dest(0x285914));
+        *reinterpret_cast<int*>(base+0x191cce8)=4;
+        auto roles=reinterpret_cast<int*>(base+0x1923200);
+        for (int i=0;i<4;++i) {
+            *reinterpret_cast<int*>(base+0x191d390+36*i)=i;
+            roles[i]=i;
+        }
+        classify(pc,0);
+        assert(roles[hand]==0 && roles[free]==1 && roles[2]==2 && roles[3]==3);
+        static auto readEntry=reinterpret_cast<host::Ptr (__cdecl*)()>(dest(0x2846f6));
+        static int hitKind;
+        static host::Ptr hitEntry;
+        auto recordHit=[](host::Ptr,host::Ptr,int,const Vec*,const Vec*,int,int,const Vec*,int kind) {
+            hitKind=kind;
+            hitEntry=kind==3 ? readEntry() : nullptr;
+        };
+        jump(0x284690,reinterpret_cast<uintptr_t>(+recordHit));
+        auto impact=reinterpret_cast<decltype(+recordHit)>(dest(0x289596));
+        impact(pc,&target,0,&a,&b,0,0,&c,roles[free]);
+        assert(hitKind==3 && hitEntry==offEntry && readEntry()==&secondEntry);
+        impact(pc,&target,0,&a,&b,0,0,&c,roles[hand]);
+        assert(hitKind==0 && !hitEntry && game::equipped(pc)==form);
+        assert(host::pairFist(0,nullptr,nullptr));
+        link(pc+0x48,nullptr);
+#endif
+        link(companion+0x40,nullptr);
         link(entry+8,other);
         assert(autoStow(pc) && stows==before+1);
         assert(!handGate(free) && preview(pc,nullptr));
@@ -391,6 +526,7 @@ void testClassicOwnership(host::Ptr base) {
         link(entry+8,form);
         assert(autoStow(pc) && stows==before+2);
     }
+    std::puts("Classic: two Power Fists, both draw orders and each hand's punch entry passed");
     std::puts("Classic: MFC Cluster, Frag Grenade, Ripper and rifle glove-side draw checks passed for both hands");
     auto toggle=reinterpret_cast<void (__thiscall*)(host::Ptr,int)>(dest(0x4d109a));
     toggle(settings,1);

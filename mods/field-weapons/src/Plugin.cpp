@@ -89,10 +89,11 @@ struct WornPair {
     Equipment prior{};
     int stowSlot{};
     DWORD stowSince{};
+    bool twoFists{};
     bool nativeGun{}; // TTWVR owns the companion weapon and its release.
     DWORD drawnAt{};
 } wornPair;
-struct PairDraw { Equipment glove{}; Ptr gun{},stack{},cell{}; int hand{},slot{}; DWORD since{}; } pairDraw;
+struct PairDraw { Equipment glove{}; Ptr gun{},stack{}; int hand{},slot{}; DWORD since{}; } pairDraw;
 unsigned pairGrips;
 void clearPair() {
     if (!wornPair.gun) return;
@@ -495,10 +496,21 @@ Equipment equipment(Ptr pc) {
 }
 bool pairGun(Ptr pc,Equipment glove,int hand,Ptr gun,bool fromHolster=false) {
     unsigned kind=field<unsigned char>(gun,0xf4);
-    if (hand==glove.hand || type(gun)!=0x28 || (fromHolster ? (kind<1 || kind>13) : (kind<3 || kind>9)) ||
+    bool twoFists=false;
+#ifdef FIELD_WEAPONS_CLASSIC
+    twoFists=leftfist::supports(gun);
+#endif
+    if (twoFists && (!containsStack(itemEntry(pc,glove.form),glove.stack) ||
+        (gun==glove.form && stacks(pc,gun).worn()==glove.stack))) return false;
+    if (hand==glove.hand || type(gun)!=0x28 || (!twoFists && (fromHolster ? (kind<1 || kind>13) : (kind<3 || kind>9))) ||
         !host::pairFist(glove.hand,glove.form,gun)) return false;
     wornPair={glove,gun,ptr(pc,0x40),host::input(glove.hand).grip};
     wornPair.drawnAt=GetTickCount();
+    wornPair.twoFists=twoFists;
+    if (twoFists) {
+        log("dual_fists primary=%08x hand=%d offhand=%08x hand=%d",id(gun),hand,id(glove.form),glove.hand);
+        return true;
+    }
     Vec pouch{}; float radius{};
     if (host::pouchSpot(pc,pouch,radius))
         log("glove_ammo_pouch world=%.2f,%.2f,%.2f radius=%.2f",pouch.x,pouch.y,pouch.z,radius);
@@ -510,7 +522,7 @@ void finishRestore(Ptr pc,DWORD now) {
     Equipment old=restoring.wanted;
     Ptr current=equipped(pc);
     bool timedOut=now-restoring.since>650;
-    if (ptr(pc,0x40)!=restoring.cell || timedOut ||
+    if ((ptr(pc,0x40)!=restoring.cell && old.wornFistSlot<0) || timedOut ||
         (current && current!=old.form && current!=restoring.initial && id(current)!=0x1f4)) {
         restoring={};
         return;
@@ -1054,14 +1066,40 @@ void followHolster(Ptr pc,DWORD now) {
 // inventory instance and leaving magazines and ordinary dual wield to TTWVR.
 bool pairingGesture(Ptr pc,DWORD now,unsigned rising) {
 #ifdef FIELD_WEAPONS_CLASSIC
+    auto pull=host::takeFistPull();
+    if (pull.form && !wornPair.gun && !loan.equipping && !restoring.wanted.form &&
+        loan.base==pull.primary && equipped(pc)==loan.base && loan.cell==ptr(pc,0x40) &&
+        pull.hand==1-loan.hand && leftfist::supports(loan.base) && leftfist::supports(pull.form) &&
+        loan.stack && stacks(pc,loan.base).worn()==loan.stack) {
+        auto items=stacks(pc,pull.form);
+        Ptr stack=pull.stack;
+        if (!stack) {
+            // An alternate holster can refer to an untagged inventory copy.
+            auto count=call(available,pull.form);
+            if (count.type!=1 || count.number<=items.tagged) return false;
+            Ptr ref=makeRef(pc,pull.form,1,nullptr);
+            if (!ref || call(materialize,ref).number!=1) return false;
+            stack=ptr(readRef(id(ref)),8);
+            items=stacks(pc,pull.form);
+        }
+        if (!stack || !items.contains(stack) || stack==loan.stack || extra(stack,0x16) ||
+            (quantity(stack)!=1 && !splitOne(itemEntry(pc,pull.form),stack,true))) return false;
+        Equipment second{};
+        second.form=pull.form; second.stack=stack; second.hand=pull.hand;
+        second.out=true; second.wornFistSlot=hotkey(stack);
+        if (!pairGun(pc,second,loan.hand,loan.base)) return false;
+        wornPair.prior=loan.before;
+        loan.before=second;
+        return true;
+    }
     if (pairDraw.gun) {
         auto p=pairDraw;
-        if (p.cell!=ptr(pc,0x40)) { pairDraw={}; return false; }
+        if (!itemEntry(pc,p.glove.form)) { pairDraw={}; return false; }
         Ptr current=equipped(pc);
         if (current==p.gun && host::input(p.hand).grip) {
             Ptr worn=stacks(pc,p.gun).worn();
             if (worn && (worn==p.stack || !stacks(pc,p.gun).contains(p.stack)) && hotkey(worn)==p.slot && host::draw(p.hand,p.gun)) {
-                loan={}; loan.base=p.gun; loan.stack=worn; loan.cell=p.cell;
+                loan={}; loan.base=p.gun; loan.stack=worn; loan.cell=ptr(pc,0x40);
                 loan.hand=p.hand; loan.slot=p.slot; loan.nativeHolster=true;
                 loan.before=p.glove; loan.equipSince=now; loan.holsterGrace.drawSlot=p.slot;
                 loan.armedKeep=!host::input(p.hand).keep; watchedReloadForm=p.gun;
@@ -1098,7 +1136,7 @@ bool pairingGesture(Ptr pc,DWORD now,unsigned rising) {
         Equipment glove{};
         glove.form=loan.base; glove.stack=loan.stack; glove.hand=loan.hand; glove.out=true; glove.wornFistSlot=loan.slot;
         cancel("opposite gun holster draw");
-        pairDraw={glove,form,stack,ptr(pc,0x40),hand,slot,now};
+        pairDraw={glove,form,stack,hand,slot,now};
         equip(pc,form,stack);
         return true;
     }
@@ -1201,12 +1239,33 @@ void frame() {
     }
     if (npcReady) npc::update(pc,now,npcReleased);
     finishRestore(pc,now);
+    Ptr cell=ptr(pc,0x40);
+    // Worn inventory travels with the player. Revalidate the exact worn instance
+    // and discard spatial samples from the old cell before handling any grips.
+    if (loan.base && loan.cell!=cell && (isWornFist(loan.base) || wornPair.gun==loan.base) &&
+        equipped(pc)==loan.base && loan.stack && stacks(pc,loan.base).worn()==loan.stack) {
+        loan.cell=cell;
+        loan.motion.clear();
+        loan.holsterGrace={};
+        loan.holdingKeep=false;
+        loan.armedKeep=!host::input(loan.hand).keep;
+        log("worn_cell_transition base=%08x hand=%d",id(loan.base),loan.hand);
+    }
     if (wornPair.gun) {
         const auto glove=wornPair.glove;
         Ptr gun=wornPair.gun;
         Ptr current=equipped(pc);
-        if (ptr(pc,0x40)!=wornPair.cell || !itemEntry(pc,glove.form) ||
-            (!wornPair.nativeGun && loan.base!=gun)) {
+        if (wornPair.cell!=cell) {
+            wornPair.cell=cell;
+            wornPair.stowSlot=0;
+            wornPair.gripDown=host::input(glove.hand).grip;
+        }
+        Ptr gloveEntry=itemEntry(pc,glove.form);
+        if (wornPair.twoFists && !containsStack(gloveEntry,glove.stack)) {
+            loan.before=wornPair.prior;
+            clearPair();
+        } else if (!gloveEntry ||
+            (!wornPair.nativeGun && (loan.base!=gun || loan.cell!=cell))) {
             clearPair();
         } else if (current!=gun || (wornPair.nativeGun && !drawn(pc) && now-wornPair.drawnAt>=650)) {
             const bool resume=wornPair.nativeGun && (!current || current==gun || current==glove.form || id(current)==0x1f4);
@@ -1219,7 +1278,7 @@ void frame() {
                 wornPair.stowSince=now;
             }
             if (wornPair.stowSlot && (!grip.tracked || !grip.grip ||
-                host::reloadHandBusy(pc,glove.hand,gun) ||
+                (!wornPair.twoFists && host::reloadHandBusy(pc,glove.hand,gun)) ||
                 host::holsterAt(pc,glove.hand)!=wornPair.stowSlot)) wornPair.stowSlot=0;
             if (wornPair.stowSlot && now-wornPair.stowSince>=120) {
                 if (loan.before.form==glove.form) loan.before=wornPair.prior;
@@ -1279,7 +1338,7 @@ void frame() {
         }
         int pickupHand=-1;
         if (loan.wearingWithOpenGrip) {
-            for (int hand=0;hand<2;++hand) {
+            for (int hand=0;!wornPair.twoFists && hand<2;++hand) {
                 auto controller=host::input(hand);
                 if (controller.tracked && controller.grip && !(gated&(1u<<hand)) && eligible(host::held(hand))) {
                     pickupHand=hand;
@@ -1299,7 +1358,10 @@ void frame() {
                 restoreSlot(pc,loan.base,loan.stack,loan.slot);
                 call(holster);
                 unequip(pc,loan.base,loan.stack);
+                const auto second=wornPair.glove;
+                const bool resume=wornPair.twoFists;
                 cancel("put away worn fist");
+                if (resume) { clearPair(); restore(pc,second); }
                 host::finishFistStow(h);
                 return;
             }

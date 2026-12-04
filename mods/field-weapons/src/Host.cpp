@@ -222,6 +222,10 @@ BankForm advancedHolsterForm{};
 std::atomic<DWORD> holsterEvents[2]{};
 std::atomic<Ptr> wornFists[2]{};
 std::atomic<bool> stowGrip[2]{};
+struct Pair { int hand; Ptr fist,gun; bool twoFists; };
+Pair pair{};
+SRWLOCK fistPullLock=SRWLOCK_INIT;
+FistPull pendingFistPull{};
 // A wearable can stay equipped and drawn after TTWVR releases its draw-hand
 // override. Only treat it as active while the player's exact WEAP still matches.
 int wornCombatHand() {
@@ -236,13 +240,13 @@ int wornCombatHand() {
 // A worn glove occupies one hand. The host normally treats any drawn WEAP
 // as occupying the primary weapon role, including a glove on the other hand.
 bool freeGloveHand(int hand) {
-    return unsigned(hand)<2 && wornFists[1-hand].load() && wornCombatHand()==1-hand;
+    return unsigned(hand)<2 && !pair.gun && wornFists[1-hand].load() && wornCombatHand()==1-hand;
 }
 using HolsterUpdate=void (__cdecl*)(Ptr,Ptr,int,bool,Ptr,const unsigned char*,unsigned,unsigned,bool);
 void __cdecl updateGloveHolsters(Ptr frame,Ptr pc,int kind,bool drawn,Ptr weapon,const unsigned char* grips,
                                 unsigned timeLow,unsigned timeHigh,bool allowPull) {
     unsigned char freeGrip[2]{};
-    if (!allowPull && kind==0 && grips && weapon) {
+    if (!allowPull && !pair.gun && kind==0 && grips && weapon) {
         const int glove=wornCombatHand();
         if (glove>=0 && wornFists[glove].load()==weapon) {
             const int hand=1-glove;
@@ -265,8 +269,33 @@ bool companionWeapon(int hand,Ptr form) {
     auto kind=game::field<unsigned char>(form,0xf4);
     return kind>=1 && kind<=13;
 }
+bool secondFist(int hand,Ptr form) {
+#ifdef FIELD_WEAPONS_CLASSIC
+    return freeGloveHand(hand) && leftfist::supports(wornFists[1-hand].load()) && leftfist::supports(form);
+#else
+    (void)hand; (void)form; return false;
+#endif
+}
+// The native holster action already resolved MAIN/ALT at this point. Follow
+// its selected resolver to carry the same inventory instance into the game tick.
+bool __cdecl drawSecondFist(int hand,Ptr form,int slot) {
+    if (!secondFist(hand,form))
+        return reinterpret_cast<bool (__cdecl*)(int,Ptr,int)>(base+0x20b44)(hand,form,slot);
+    if (unsigned(slot)>=8) return false;
+    Ptr call=base+0x261dc1;
+    if (*call!=0xe8) return false;
+    using Resolve=bool (__cdecl*)(Ptr,int,Ptr);
+    auto resolve=reinterpret_cast<Resolve>(call+5+game::field<int>(call,1));
+    alignas(4) unsigned char row[20]{};
+    Ptr pc=game::player();
+    if (!pc || !resolve(pc,slot,row) || game::ptr(row,0)!=form || !row[0xd] || row[0xc]) return false;
+    AcquireSRWLockExclusive(&fistPullLock);
+    pendingFistPull={wornFists[1-hand].load(),form,game::ptr(row,4),hand,slot+1};
+    ReleaseSRWLockExclusive(&fistPullLock);
+    return true;
+}
 bool __cdecl allowHolsterWeapon(int hand,Ptr form) {
-    return companionWeapon(hand,form) ||
+    return secondFist(hand,form) || companionWeapon(hand,form) ||
         reinterpret_cast<bool (__cdecl*)(int,Ptr)>(base+0x30ba7)(hand,form);
 }
 struct FistDraw { Ptr form{}; DWORD time{}; int slot{}; };
@@ -275,6 +304,7 @@ thread_local Ptr* resolvingFistDraw{};
 bool __cdecl useSecondaryWeapon(int hand,Ptr form) {
     // At the actual pull TTWVR has already resolved MAIN/ALT and the stack.
     // Use its ordinary draw so grenades/mines retain their native throw state.
+    if (secondFist(hand,form)) return true;
     if (companionWeapon(hand,form)) return false;
     return reinterpret_cast<bool (__cdecl*)(int,Ptr)>(base+0x30ba7)(hand,form);
 }
@@ -297,7 +327,7 @@ bool __cdecl visibleNativeWeapon(int kind) {
     // model for it would also give the empty right hand a weapon collider.
     if (kind==0) {
         int hand=wornCombatHand();
-        if (hand>=0) return hand==1;
+        if (hand>=0) return !pair.twoFists && hand==1;
     }
     return reinterpret_cast<bool (__cdecl*)(int)>(base+0x1735f)(kind);
 }
@@ -306,10 +336,43 @@ bool __cdecl meleeLeftHanded() {
     if (hand>=0) return hand==0;
     return reinterpret_cast<bool (__cdecl*)()>(base+0x16aef)();
 }
+// VATS uses the gamepad attack channel for whichever weapon Fallout equipped.
+using VatsMenuInput=void (__thiscall*)(Ptr,Ptr);
+void __fastcall vatsMenuInput(Ptr controls,Ptr,Ptr pad) {
+    auto native=reinterpret_cast<VatsMenuInput>(base+0x13e7b);
+    if (wornCombatHand()!=0) {
+        native(controls,pad);
+        return;
+    }
+    const bool readyBefore=controls[0xd8b]!=0;
+    native(controls,pad); // Stick, accept, cancel, and all other menu buttons.
+    Ptr settings=reinterpret_cast<Ptr (__cdecl*)()>(base+0xcb44)();
+    const float trigger=std::clamp(game::field<float>(controls,0x170),0.f,1.f);
+    const bool ready=readyBefore || trigger<=game::field<float>(settings,0x654);
+    controls[0xd8b]=ready;
+    pad[3]=ready ? static_cast<unsigned char>(trigger*255.f) : 0;
+}
+
+// World VATS runs the ordinary gameplay input routine. Select its existing
+// left-melee trigger path only for the duration of this VATS input sample.
+thread_local bool leftGloveVats;
+using WorldVatsInput=void (__thiscall*)(Ptr,float,Ptr,Ptr);
+void __fastcall worldVatsInput(Ptr controls,Ptr,float delta,Ptr pad,Ptr actions) {
+    const bool previous=leftGloveVats;
+    leftGloveVats=wornCombatHand()==0;
+    reinterpret_cast<WorldVatsInput>(base+0x2f1a8)(controls,delta,pad,actions);
+    leftGloveVats=previous;
+}
+int __cdecl vatsTriggerKind() {
+    int kind=reinterpret_cast<int (__cdecl*)()>(base+0x896390)();
+    // Only this input selector groups weapons by kind (1/2 = hand-held melee).
+    return leftGloveVats && kind==0 ? 1 : kind;
+}
+bool __cdecl vatsTriggerLeft() {
+    return leftGloveVats || reinterpret_cast<bool (__cdecl*)()>(base+0x16aef)();
+}
 // Keep the gun in TTWVR's active reload slot. The glove lends its inventory
 // entry only for a native offhand impact, which restores the gun on return.
-struct Pair { int hand; Ptr fist,gun; };
-Pair pair{};
 thread_local Ptr strikingEntry;
 bool pairHooks;
 bool reloadContact(int hand,Ptr gun) {
@@ -335,7 +398,8 @@ void __cdecl classifyGlove(Ptr pc,int weaponType) {
     glovePunch=false;
     if (!pair.gun || game::equipped(pc)!=pair.gun ||
         reinterpret_cast<bool (__cdecl*)()>(base+0x2f130)()) return;
-    const bool ready=!reloadContact(pair.hand,pair.gun);
+    const bool ready=pair.twoFists ? input(pair.hand).tracked : !reloadContact(pair.hand,pair.gun);
+    const bool primaryTracked=pair.twoFists && input(1-pair.hand).tracked;
     const int count=std::clamp(game::field<int>(base,0x191cce8),0,420);
     auto* kinds=reinterpret_cast<int*>(base+0x1923200);
     // The two hands are collider groups 0 and 1. Groups 2 and 3 include
@@ -344,6 +408,7 @@ void __cdecl classifyGlove(Ptr pc,int weaponType) {
     for (int i=0;i<count;++i) {
         int group=game::field<int>(base,0x191d390+36*i);
         if (group==pair.hand) kinds[i]=ready ? 1 : -1;
+        else if (pair.twoFists && group==1-pair.hand) kinds[i]=primaryTracked ? 0 : -1;
         else if (kinds[i]==1) otherBare=true;
     }
     glovePunch=ready && !otherBare;
@@ -354,7 +419,8 @@ Ptr __cdecl offhandEntry() {
 using Hit=void (__cdecl*)(Ptr,Ptr,int,const Vec*,const Vec*,int,int,const Vec*,int);
 void __cdecl offhandHit(Ptr pc,Ptr target,int limb,const Vec* a,const Vec* b,int power,int world,const Vec* c,int kind) {
     Ptr old=strikingEntry;
-    if (kind==1 && glovePunch && pair.gun && game::equipped(pc)==pair.gun && !reloadContact(pair.hand,pair.gun)) {
+    if (kind==1 && glovePunch && pair.gun && game::equipped(pc)==pair.gun &&
+        (pair.twoFists || !reloadContact(pair.hand,pair.gun))) {
         strikingEntry=game::itemEntry(pc,pair.fist);
         if (strikingEntry) kind=3;
     }
@@ -546,6 +612,7 @@ bool enableWornMelee() {
         {0x25a702,0x2d038,reinterpret_cast<uintptr_t>(holsterHandAvailable)},
         {0x25b0c5,0x30ba7,reinterpret_cast<uintptr_t>(allowHolsterWeapon)},
         {0x261df5,0x30ba7,reinterpret_cast<uintptr_t>(useSecondaryWeapon)},
+        {0x261e07,0x20b44,reinterpret_cast<uintptr_t>(drawSecondFist)},
         {0x26200b,0xbc26,reinterpret_cast<uintptr_t>(drawCompanion)},
         {0x25a928,0x29951,reinterpret_cast<uintptr_t>(previewEquip)},
         // Already drawn, no live grip override: should this weapon be considered out?
@@ -557,6 +624,10 @@ bool enableWornMelee() {
         // TTWVR chooses the striking fist and routes impact haptics separately.
         {0x2856c6,0x16aef,reinterpret_cast<uintptr_t>(meleeLeftHanded)},
         {0x280e50,0x16aef,reinterpret_cast<uintptr_t>(meleeLeftHanded)},
+        {0x89141d,0x13e7b,reinterpret_cast<uintptr_t>(vatsMenuInput)},
+        {0x8913b6,0x2f1a8,reinterpret_cast<uintptr_t>(worldVatsInput)},
+        {0x88f2b2,0x896390,reinterpret_cast<uintptr_t>(vatsTriggerKind)},
+        {0x88f2b9,0x16aef,reinterpret_cast<uintptr_t>(vatsTriggerLeft)},
         {0x285914,0x28abc0,reinterpret_cast<uintptr_t>(classifyGlove)},
         {0x289596,0x284690,reinterpret_cast<uintptr_t>(offhandHit)},
         {0x2846f6,0x1b21b,reinterpret_cast<uintptr_t>(offhandEntry)}
@@ -590,7 +661,7 @@ bool pairFist(int hand,Ptr fist,Ptr gun) {
     if (gun && (!pairHooks || !leftfist::supports(fist) ||
         reinterpret_cast<bool (__cdecl*)()>(base+0x2f130)())) return false;
     if (!leftfist::pair(hand,fist,gun)) return false;
-    pair={hand,fist,gun}; glovePunch=false;
+    pair={hand,fist,gun,gun && leftfist::matches(gun)}; glovePunch=false;
     return true;
 #else
     (void)hand; (void)fist; (void)gun; return false;
@@ -923,7 +994,15 @@ int recentFistDraw(int hand,Ptr form) {
     const auto& draw=fistDraws[hand];
     return draw.form==form && GetTickCount()-draw.time<1000 ? draw.slot : 0;
 }
+FistPull takeFistPull() {
+    AcquireSRWLockExclusive(&fistPullLock);
+    FistPull pull=pendingFistPull;
+    pendingFistPull={};
+    ReleaseSRWLockExclusive(&fistPullLock);
+    return pull;
+}
 void forgetHolsters() {
+    takeFistPull();
     for (auto& event:holsterEvents) event.store(0);
     fistDraws[0]=fistDraws[1]={};
 }

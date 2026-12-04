@@ -18,6 +18,7 @@ Ptr armors[2]{};
 unsigned registeredIds[2]{};
 Ptr pairedGun;
 int pairedHand;
+bool twoFists;
 std::atomic<Ptr> selected{};
 struct HiddenRigid { Ptr node{},form{}; };
 HiddenRigid hidden[2]{};
@@ -40,15 +41,19 @@ bool __fastcall render(Ptr actorBase,Ptr edx,Ptr actor,Ptr biped,Ptr weapon) {
     if (!weapon || !biped || actor!=player()) return previous(actorBase,edx,actor,biped,weapon);
     int hand=0;
     bool result=true;
-    if (weapon==pairedGun) {
+    const bool both=twoFists && weapon==pairedGun;
+    if (weapon==pairedGun && !both) {
         result=previous(actorBase,edx,actor,biped,weapon);
         hand=pairedHand;
-    } else if (weapon==selected.load()) {
+    } else if (both || weapon==selected.load()) {
         using WeaponSlot=void (__thiscall*)(Ptr,Ptr,unsigned);
         reinterpret_cast<WeaponSlot>(0x4ab400)(biped,weapon,0);
     } else return previous(actorBase,edx,actor,biped,weapon);
     using ArmorSlot=void (__thiscall*)(Ptr,Ptr,unsigned,int);
-    reinterpret_cast<ArmorSlot>(0x480bd0)(armors[hand]+0x70,biped,field<unsigned>(actorBase,0x34)&1,-1);
+    auto attach=reinterpret_cast<ArmorSlot>(0x480bd0);
+    const unsigned sex=field<unsigned>(actorBase,0x34)&1;
+    attach(armors[hand]+0x70,biped,sex,-1);
+    if (both) attach(armors[1]+0x70,biped,sex,-1);
     return result;
 }
 }
@@ -76,7 +81,7 @@ bool install(Ptr host) {
 // The host refreshes the rigid WEAP separately from the skinned hand. Hide
 // only its bound instance while the complete left wearable is present.
 void update(Ptr pc) {
-    Ptr form=selected.load();
+    Ptr form=twoFists ? pairedGun : selected.load();
     if (!form && !hidden[0].node && !hidden[1].node) return;
     for (int i=0;i<2;++i) {
         Ptr biped=ptr(pc,i ? 0x68c : 0x1b4);
@@ -95,7 +100,19 @@ void update(Ptr pc) {
     }
 }
 
-bool supports(Ptr weapon) { return previous && isPowerFist(weapon); }
+#ifdef FIELD_WEAPONS_HOST_TEST
+void useTestModels() {
+    // The test actor has no biped. Only its inventory and contact callbacks run.
+    static unsigned char models[2][0xa0]{};
+    armors[0]=models[0]; armors[1]=models[1];
+    struct Biped {
+        static bool __fastcall draw(Ptr,Ptr,Ptr,Ptr,Ptr) { return true; }
+    };
+    previous=Biped::draw;
+}
+#endif
+bool matches(Ptr weapon) { return isPowerFist(weapon); }
+bool supports(Ptr weapon) { return previous && matches(weapon); }
 static bool prepare(int hand) {
     auto& armor=armors[hand];
     auto& registeredArmorId=registeredIds[hand];
@@ -118,16 +135,17 @@ static bool prepare(int hand) {
 }
 bool pair(int hand,Ptr glove,Ptr gun) {
     if (gun && (unsigned(hand)>1 || !supports(glove))) return false;
-    if (gun && !armors[hand] && hand==1 &&
+    bool both=gun && matches(gun);
+    if (gun && !armors[1] && (hand==1 || both) &&
         GetFileAttributesA("Data\\meshes\\TTWVRFieldWeapons\\right-power-fist.nif")==INVALID_FILE_ATTRIBUTES) return false;
-    if (gun && !prepare(hand)) return false;
+    if (gun && (!prepare(hand) || (both && !prepare(1-hand)))) return false;
     if (pairedGun==gun && (!gun || pairedHand==hand)) return true;
-    pairedHand=hand; pairedGun=gun;
+    pairedHand=hand; pairedGun=gun; twoFists=both;
     if (Ptr pc=player(); previous && pc && root(pc)) refresh(pc);
     return true;
 }
 void select(Ptr weapon,bool rebuild) {
-    if (!rebuild) { pairedGun=nullptr; selected=nullptr; hidden[0]=hidden[1]={}; return; }
+    if (!rebuild) { pairedGun=nullptr; twoFists=false; selected=nullptr; hidden[0]=hidden[1]={}; return; }
     if (!supports(weapon)) weapon=nullptr;
     if (weapon && !prepare(0)) return;
     if (selected.exchange(weapon)==weapon) return;

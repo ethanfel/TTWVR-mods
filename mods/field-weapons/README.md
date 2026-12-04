@@ -20,7 +20,7 @@ Classic switches **Drop Weapons** off in memory at startup. To switch back, enab
 
 In Classic, grab a loose weapon with either hand, fire or reload normally, and release grip to drop or throw. A weapon drawn from a numbered holster can be thrown the same way. To keep a field pickup, pass your hand through a numbered holster and release within two seconds. A weapon marked **[Yours]** returns to its original slot when returned at any enabled holster. A/X stays available for reload controls.
 
-Power Fists, knuckles and other hand-to-hand weapons stay equipped when you open your hand after a pickup or holster draw. To put one away, squeeze grip inside a numbered holster. An owned fist returns to its original slot. Punch with the hand that drew the Power Fist or The Shocker. You can release grip between punches. You can also drop it through the Pip-Boy inventory.
+Power Fists, knuckles and other hand-to-hand weapons stay equipped when you open your hand after a pickup or holster draw. To put one away, squeeze grip inside a numbered holster. An owned fist returns to its original slot. Punch with the hand that drew the Power Fist or The Shocker. You can release grip between punches. In Classic 1.2.0-r13, assign two Power Fists (or a Power Fist and The Shocker) to separate numbered holsters. Draw one with each hand. Squeeze grip at a holster with the hand you want to put away. You can also drop it through the Pip-Boy inventory.
 
 In **Classic 1.2.0-r10**, you can draw a Power Fist or The Shocker and a gun from opposite holsters in either order. The glove also works when you pick up a loose gun with the other hand. Use the gloved hand to handle the magazine, return ammo to the pouch or work the slide. Release the magazine or slide to punch again.
 
