@@ -4,12 +4,18 @@ Use loose weapons or throw them. Heavier, faster throws can stagger enemies.
 
 ## Install on TTWVR 1.2
 
-Install **one ZIP** into `Data` or with your mod manager. Requires xNVSE and JIP LN NVSE. Enemy pistol throws also require kNVSE.
+**[Download Classic (recommended)](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Field-Weapons-Classic.zip)**
 
-| Edition | Choose it for |
-| --- | --- |
-| [Standard ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Field-Weapons.zip) | TTWVR’s own holsters and **VR Settings → Drop Weapons**. |
-| [Classic ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Field-Weapons-Classic.zip) | Grip-release throws, physical holsters and wearable Power Fists. Classic turns off **Drop Weapons** during play. |
+TTWVR 1.2 added its own **Drop Weapons** option. Classic turns it off during play and handles grip-release throws and holster returns itself. It also lets you wear a Power Fist on each hand.
+
+Install **one edition** with your mod manager or extract its ZIP into `Data`. Requires xNVSE and JIP LN NVSE. Enemy pistol throws also require kNVSE.
+
+<details>
+<summary>Standard edition for TTWVR’s native drop controls</summary>
+
+Choose Standard if you prefer TTWVR’s **VR Settings → Drop Weapons** and native holsters. If you switch editions, disable the previous one first. [Download Standard](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Field-Weapons.zip)
+
+</details>
 
 ## Classic controls
 
