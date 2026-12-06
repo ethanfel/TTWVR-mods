@@ -94,6 +94,13 @@ struct WornPair {
     DWORD drawnAt{};
 } wornPair;
 struct PairDraw { Equipment glove{}; Ptr gun{},stack{}; int hand{},slot{}; DWORD since{}; } pairDraw;
+struct PullCatch {
+    unsigned ref{};
+    Ptr cell{};
+    DWORD lastSeen{}, lastTry{};
+    bool awaitingPullEnd{};
+};
+std::array<PullCatch,2> pulls{};
 unsigned pairGrips;
 void clearPair() {
     if (!wornPair.gun) return;
@@ -1151,6 +1158,64 @@ bool pairingGesture(Ptr pc,DWORD now,unsigned rising) {
     (void)pc; (void)now; (void)rising; return false;
 #endif
 }
+// Retry TTWVR's physical grab as the called item enters reach, including a
+// brief regrip after the pull ends. The native pull must relinquish the item
+// before Field Weapons takes it into inventory.
+Ptr catchPulledWeapon(Ptr pc,int hand,DWORD now,Ptr held) {
+    auto& pull=pulls[hand];
+    if (!pull.ref || now-pull.lastSeen>350 || pull.cell!=ptr(pc,0x40)) {
+        pull={};
+        return held;
+    }
+    const bool active=host::pullingReference(hand)==pull.ref;
+    if (held) {
+        if (pull.awaitingPullEnd && active && id(held)==pull.ref) return nullptr;
+        pull={};
+        return held;
+    }
+    if (now-pull.lastTry<25 || host::pullingReference(1-hand)==pull.ref) return nullptr;
+    Ptr ref=lookup(pull.ref);
+    if (!eligible(ref) || ptr(ref,0x40)!=pull.cell || !root(ref)) { pull={}; return nullptr; }
+    Ptr equippedGun=equipped(pc);
+    if (host::held(1-hand)==ref ||
+        (equippedGun && id(equippedGun)!=0x1f4 && drawn(pc) && host::drawHand()==hand)) return nullptr;
+    Vec palm{},angles{};
+    if (!host::pose(hand,palm,angles)) return nullptr;
+    float distance=(field<Vec>(root(ref),0x8c)-palm).length();
+    if (!std::isfinite(distance) || distance>28.f) return nullptr;
+    Value mode=call(gameplay);
+    if (mode.type!=1 || !mode.number) return nullptr;
+    const bool firstTry=!pull.lastTry;
+    pull.lastTry=now;
+    if (!host::catchLoose(pc,hand,ref)) {
+        if (firstTry) log("gravity_catch_declined ref=%08x hand=%d pull_active=%d distance=%.1f",
+                          pull.ref,hand,active,distance);
+        return nullptr;
+    }
+    log("gravity_catch ref=%08x hand=%d pull_active=%d",pull.ref,hand,active);
+    if (active) { pull.awaitingPullEnd=true; return nullptr; }
+    pull={};
+    return ref;
+}
+bool transferGun(Ptr pc,int from,int returnSlot) {
+    const int to=1-from;
+    if (wornPair.gun || !host::input(to).grip || equipped(pc)!=loan.base ||
+        stacks(pc,loan.base).worn()!=loan.stack) return false;
+    const bool returningToHolster=physicalStore ? returnSlot!=0 : host::holsterAt(pc,from)!=0;
+    auto handoff=host::handoff(pc,loan.base,from,returningToHolster);
+    if (handoff==host::Handoff::none) return false;
+    // Same worn stack and reload state. Throw velocity, A/X and holster
+    // touches belong to the receiving hand from this point forward.
+    loan.hand=to;
+    loan.motion.clear();
+    loan.holsterGrace={};
+    loan.holsterGrace.drawSlot=physicalStore ? host::returnHolsterAt(pc,to,false) : 0;
+    loan.holdingKeep=false;
+    loan.armedKeep=!host::input(to).keep;
+    gated|=1u<<to;
+    log("weapon_handoff base=%08x from=%d to=%d native=%d",id(loan.base),from,to,handoff==host::Handoff::native);
+    return true;
+}
 void updateImpactsAndPouch(Ptr pc,DWORD now) {
     for (unsigned kind=0;kind<2;++kind) {
         unsigned ammo=host::takePouchReturn(kind);
@@ -1213,6 +1278,18 @@ void frame() {
             if (host::classicEdition) host::gripOpened(h);
         }
         Ptr ref=host::held(h);
+        if constexpr(host::classicEdition) {
+            if (!input.tracked || loan.base || pendingTake.reference || restoring.wanted.form) pulls[h]={};
+            else if (unsigned target=host::pullingReference(h)) {
+                if (pulls[h].ref!=target || pulls[h].cell!=ptr(pc,0x40)) {
+                    pulls[h]={};
+                    if (eligible(lookup(target))) log("gravity_pull ref=%08x hand=%d",target,h);
+                }
+                pulls[h].ref=target;
+                pulls[h].cell=ptr(pc,0x40);
+                pulls[h].lastSeen=now;
+            }
+        }
         Ptr form=ptr(ref,0x20);
         unsigned seen=type(form)==0x28 ? id(ref) : 0;
         if (seen && seen!=observedWorldWeapon[h]) {
@@ -1384,6 +1461,10 @@ void frame() {
             loan.wearingWithOpenGrip=false;
         }
         if (loan.equipping && !finishEquip(pc,now)) return;
+        const int returnSlot=!input.grip && physicalStore && !wornFist ? host::returnHolsterAt(pc,h,true) : 0;
+        if constexpr(host::classicEdition) {
+            if (!wornFist && (!input.grip || host::explicitDrawHand()==1-h) && transferGun(pc,h,returnSlot)) return;
+        }
         Vec point{},angles{},origin=field<Vec>(pc,0x30);
         bool validPoint=host::pose(h,point,angles) && (point-origin).length()<220;
         if (validPoint) loan.angles=angles;
@@ -1404,9 +1485,8 @@ void frame() {
                 if (owner.type==2 && owner.object && ptr(owner.object,0x20)!=loan.base) loan.slot=0;
             }
             if (physicalStore && !wornFist) {
-                int touched=host::returnHolsterAt(pc,h,true);
-                if (storeAtHolster(pc,touched)) return;
-                if (!touched) {
+                if (storeAtHolster(pc,returnSlot)) return;
+                if (!returnSlot) {
                     int recent=loan.holsterGrace.recent(now,holsterGraceMs);
                     DWORD age=now-loan.holsterGrace.lastTouch;
                     if (recent && storeAtHolster(pc,recent)) {
@@ -1414,7 +1494,7 @@ void frame() {
                         return;
                     }
                 }
-                log("holster_miss hand=%d home=%d touched=%d pose=%d",h,loan.slot,touched,validPoint);
+                log("holster_miss hand=%d home=%d touched=%d pose=%d",h,loan.slot,returnSlot,validPoint);
             }
             if (!wornFist && holdToKeep && loan.holdingKeep && input.keep && now-loan.keepSince>=keepHoldMs) {
                 if (loan.slot) { restoreSlot(pc,loan.base,loan.stack,loan.slot); call(holster); }
@@ -1454,6 +1534,9 @@ void frame() {
             }
         }
         Ptr ref=host::held(h);
+        if constexpr(host::classicEdition) {
+            ref=catchPulledWeapon(pc,h,now,ref);
+        }
         if (!ref || !eligible(ref)) continue;
         Value mode=call(gameplay);
         if (mode.type!=1 || !mode.number) continue;
@@ -1469,7 +1552,7 @@ void __cdecl message(Message* msg) {
 #ifdef FIELD_WEAPONS_CLASSIC
         leftfist::select(nullptr,false);
 #endif
-        clearPair(); pairDraw={}; pairGrips=3;
+        clearPair(); pairDraw={}; pairGrips=3; pulls={};
         host::resetDrops();
         if (host::classicEdition) for (int h=0;h<2;++h) {
             host::setWornFist(h,nullptr);

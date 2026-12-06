@@ -377,12 +377,15 @@ bool __cdecl vatsTriggerLeft() {
 // entry only for a native offhand impact, which restores the gun on return.
 thread_local Ptr strikingEntry;
 bool pairHooks;
+bool handoffReloadInUse(Ptr gun) {
+    if (!reloadActive(gun)) return false;
+    int mag=game::field<int>(base,reload->magazineState);
+    return (mag>=1 && mag<=3) || game::field<int>(base,0x1cfab58)==1 || base[0x1cfab9d];
+}
 bool reloadContact(int hand,Ptr gun) {
     if (!input(hand).tracked || reinterpret_cast<bool (__cdecl*)(int)>(base+0x29528)(hand)) return true;
     if (!reloadActive(gun)) return false;
-    int mag=game::field<int>(base,reload->magazineState);
-    if ((mag>=1 && mag<=3) || game::field<int>(base,0x1cfab58)==1 ||
-        base[0x1cfab9d]) return true; // support hand owns a magazine or the slide
+    if (handoffReloadInUse(gun)) return true; // support hand owns a magazine or the slide
     // The magazine and slide use the gun's support hand. Cover the initial
     // grab frame as well, before the next physical reload update has run.
     if (!input(hand).grip) return false;
@@ -1097,6 +1100,45 @@ Ptr held(int hand) {
             return *reinterpret_cast<Ptr*>(base+slot->object);
     }
     return nullptr;
+}
+int explicitDrawHand() {
+    return layout ? game::field<int>(base,layout->drawHand) : -1;
+}
+Handoff handoff(Ptr pc,Ptr gun,int from,bool returningToHolster) {
+    if (!classicEdition || reload!=&detail::reload120 || unsigned(from)>1 ||
+        !gun || game::equipped(pc)!=gun) return Handoff::none;
+    const int to=1-from;
+    auto receiving=input(to);
+    if (!receiving.tracked || !receiving.grip || held(to)) return Handoff::none;
+    if (explicitDrawHand()==to) return Handoff::native;
+    if (returningToHolster || handoffReloadInUse(gun)) return Handoff::none;
+    Vec giving{},other{},angles{};
+    if (!pose(from,giving,angles) || !pose(to,other,angles) ||
+        (giving-other).length()>9.f || !draw(to,gun)) return Handoff::none;
+    return Handoff::atGrip;
+}
+
+unsigned pullingReference(int hand) {
+    if (!classicEdition || reload!=&detail::reload120 || unsigned(hand)>1) return 0;
+    // The flick/flight controller and the alternate glove controller each have
+    // a per-hand target. Neither is a physical grab slot.
+    Ptr ref=game::ptr(base,0x182cc50+0xa0*hand);
+    Ptr glove=base+0x1328060+0x88*hand;
+    if (!ref && glove[0] && !glove[0x35]) ref=game::ptr(glove,4);
+    unsigned id{};
+    if (ref) ReadProcessMemory(GetCurrentProcess(),ref+0xc,&id,sizeof id,nullptr);
+    return id;
+}
+bool catchLoose(Ptr pc,int hand,Ptr ref) {
+    if (!classicEdition || reload!=&detail::reload120 || !pc || unsigned(hand)>1 || !ref ||
+        held(hand) || held(1-hand)==ref || !pointsTo(base+0x699019,0x204330) ||
+        !pointsTo(base+0x1ff319,0x204330) || base[0x1ff30e]!=0x68 ||
+        game::ptr(base,0x1ff30f)!=base+0x18d7b00) return false;
+    // Use the host's game-thread targeted grab, as its grab test does. The
+    // native reach query restricts candidates to this reference and hand.
+    using Grab=int (__cdecl*)(Ptr,Ptr,int,Ptr);
+    reinterpret_cast<Grab>(base+0x204330)(pc,base+0x18d7b00,hand,ref);
+    return held(hand)==ref;
 }
 bool pose(int hand,Vec& point,Vec& angles) {
     // TTWVR's world-space pose used by its own physical pickup query.

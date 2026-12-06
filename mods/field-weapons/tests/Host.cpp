@@ -545,6 +545,82 @@ void testClassicOwnership(host::Ptr base) {
     base[0x182ca0d]=0;
 }
 
+#ifdef FIELD_WEAPONS_HOST_TEST
+void testClassicCatchAndHandoff(host::Ptr base,const host::detail::Layout& layout) {
+    using Ptr=host::Ptr;
+    static Ptr image,expectedGun,expectedRef,expectedPlayer;
+    static int wanted,grabCalls,drawCalls;
+    static bool accept;
+    static float separation;
+    image=base;
+    unsigned char pc[0x70]{},process[0x120]{},entry[12]{},gun[0x140]{},ref[0x80]{},other[0x80]{};
+    expectedGun=gun; expectedRef=ref; expectedPlayer=pc;
+    auto link=[](Ptr p,Ptr q){std::memcpy(p,&q,sizeof q);};
+    link(pc+0x68,process); link(process+0x114,entry); link(entry+8,gun);
+    unsigned id=0xabcd; std::memcpy(ref+0xc,&id,4);
+    auto jump=[&](unsigned site,uintptr_t to) {
+        unsigned char bytes[5]={0xe9}; unsigned rel=to-reinterpret_cast<uintptr_t>(base+site+5);
+        std::memcpy(bytes+1,&rel,4); writeBytes(base+site,bytes,5);
+    };
+    auto grab=[](Ptr p,Ptr frame,int h,Ptr target) {
+        assert(p==expectedPlayer && frame==image+0x18d7b00 && h==wanted && target==expectedRef);
+        ++grabCalls;
+        if (accept) {
+            image[0x182ca0d]=1;
+            std::memcpy(image+0x1328050,&h,sizeof h);
+            std::memcpy(image+0x182d7e8,&target,sizeof target);
+        }
+        return 1; // a return value alone cannot claim the inventory item
+    };
+    auto draw=[](int h,Ptr w){ assert(h==wanted && w==expectedGun); ++drawCalls; return accept; };
+    struct Controller {
+        static bool __fastcall pose(Ptr,Ptr,int h,int,Vec* point,float*) {
+            *point={h*separation,0,0}; return true;
+        }
+    };
+    jump(0x204330,reinterpret_cast<uintptr_t>(+grab));
+    jump(layout.physicalPose,reinterpret_cast<uintptr_t>(Controller::pose));
+    jump(layout.draw,reinterpret_cast<uintptr_t>(+draw));
+    auto poll=reinterpret_cast<Poll>(reinterpret_cast<void**>(base+layout.xrTable)[6]);
+    base[layout.primary.active]=base[layout.secondary.active]=0;
+    base[layout.reload->active]=0;
+    for (wanted=0;wanted<2;++wanted) {
+        int from=1-wanted;
+        base[layout.primary.active]=base[layout.secondary.active]=0;
+        link(base+0x182cc50+0xa0*wanted,ref);
+        assert(host::pullingReference(wanted)==id && host::pullingReference(from)==0);
+        link(base+0x182cc50+0xa0*wanted,nullptr);
+        assert(!host::pullingReference(wanted));
+        grabCalls=0; accept=false;
+        assert(!host::catchLoose(pc,wanted,ref) && grabCalls==1);
+        accept=true; assert(host::catchLoose(pc,wanted,ref) && grabCalls==2);
+        assert(host::held(wanted)==ref && !host::catchLoose(pc,from,ref) && grabCalls==2);
+        assert(!host::catchLoose(pc,wanted,other) && grabCalls==2);
+        base[layout.primary.active]=0;
+
+        unsigned char frame[0x130]{};
+        frame[0x12c]=frame[0x5c+0x40*wanted]=frame[0x5d+0x40*wanted]=1;
+        float grip=.80f; std::memcpy(frame+0x118+4*wanted,&grip,4);
+        result=true; assert(poll(nullptr,frame));
+        std::memcpy(base+layout.drawHand,&wanted,4); drawCalls=0;
+        assert(host::handoff(pc,gun,from,true)==host::Handoff::native && !drawCalls);
+        std::memcpy(base+layout.drawHand,&from,4); separation=40;
+        assert(host::handoff(pc,gun,from,false)==host::Handoff::none && !drawCalls);
+        separation=4; accept=false;
+        assert(host::handoff(pc,gun,from,false)==host::Handoff::none && drawCalls==1);
+        accept=true;
+        assert(host::handoff(pc,gun,from,true)==host::Handoff::none && drawCalls==1);
+        assert(host::handoff(pc,gun,from,false)==host::Handoff::atGrip && drawCalls==2);
+        base[layout.reload->active]=1; link(base+layout.reload->gun,gun);
+        int mag=2; std::memcpy(base+layout.reload->magazineState,&mag,4);
+        assert(host::handoff(pc,gun,from,false)==host::Handoff::none && drawCalls==2);
+        base[layout.reload->active]=0;
+        std::memset(frame+0x118+4*wanted,0,4); assert(poll(nullptr,frame));
+        assert(host::handoff(pc,gun,from,false)==host::Handoff::none && drawCalls==2);
+    }
+    std::puts("Classic: bidirectional handoffs, holster return priority, occupied hands, reload and exact-reference catches passed");
+}
+#endif
 int wmain(int argc,wchar_t** argv) {
     host::ReloadState saved{};
     saved.magazine=0;
@@ -700,6 +776,10 @@ int wmain(int argc,wchar_t** argv) {
     } else {
         assert(*scheduledSlot==originalScheduled);
     }
+#ifdef FIELD_WEAPONS_HOST_TEST
+    if (nt->FileHeader.TimeDateStamp==0x6b0f3ded)
+        testClassicCatchAndHandoff(base,*layout);
+#endif
     std::printf("TTWVR %s: input, reload, chamber compatibility and pouch checks passed\n",host::version());
     return 0;
 }
