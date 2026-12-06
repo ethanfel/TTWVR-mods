@@ -21,6 +21,8 @@ Choose Standard if you prefer TTWVR’s **VR Settings → Drop Weapons** and nat
 
 | Action | What to do |
 | --- | --- |
+| Switch hands | Grip the gun with your free hand, then release the first hand. The gun keeps its ammo and chamber state. |
+| Catch a loose weapon | Use the gravity gloves to pull it toward you and grip as it reaches your hand. |
 | Throw a gun | Release grip away from a holster. |
 | Holster a gun | Touch a holster and release within 2 seconds. **[Yours]** returns home. A field pickup takes that slot and the previous item stays in inventory. |
 | Store ammo (both editions) | Release the ejected magazine at your ammo pouch. |
@@ -55,7 +57,7 @@ Standard uses `TTWVRFieldWeapons.ini` for `[NPC]` and TTWVR’s own settings for
 <details>
 <summary>Compatibility, diagnostics and building from source</summary>
 
-- With [Advanced Holsters](../advanced-holsters/README.md), grip to draw MAIN or hold trigger and grip to draw ALT. [Field Lights](../field-lights/README.md) includes alternate-slot flare support.
+- With [Advanced Holsters](../advanced-holsters/README.md), grip to draw MAIN or hold trigger and grip to draw ALT. If you use calibrated return gestures, releasing grip at the gesture’s destination selects that holster. [Field Lights](../field-lights/README.md) includes alternate-slot flare support.
 - To record a Classic body alignment issue, set `BodyTrackingTrace=1` under `[Diagnostics]`, restart and reproduce it. Find `TTWVRBodyTracking.log` beside the INI. Set it back to `0` when done.
 - Build Standard with `make package`. Both editions need the MinGW-w64 i686 C++ compiler, a native C++ compiler and `zip`. Classic also needs NumPy, PyFFI and the installed meshes for the Power Fist and player skeleton.
 
