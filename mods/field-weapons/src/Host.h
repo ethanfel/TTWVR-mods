@@ -72,6 +72,7 @@ unsigned takePouchReturn(unsigned kind);
 int recentHolster(int hand);
 int recentFistDraw(int hand,Ptr form);
 int holsterAt(Ptr player,int hand);
+int returnHolsterAt(Ptr player,int hand,bool releasing);
 void forgetHolsters();
 bool timedInputActive();
 Input input(int hand);

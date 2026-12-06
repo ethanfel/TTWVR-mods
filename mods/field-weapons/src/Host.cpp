@@ -219,6 +219,8 @@ using SlotAction=void (__cdecl*)(int,int,unsigned,unsigned,unsigned,unsigned,uns
 SlotAction slotAction{};
 using BankForm=int (__cdecl*)(int hand,int slot);
 BankForm advancedHolsterForm{};
+using GestureReturn=int (__cdecl*)(int,int);
+GestureReturn gestureReturn{};
 std::atomic<DWORD> holsterEvents[2]{};
 std::atomic<Ptr> wornFists[2]{};
 std::atomic<bool> stowGrip[2]{};
@@ -824,12 +826,21 @@ bool observeHolsters() {
     DWORD old,ignored;
     if (!VirtualProtect(call,5,PAGE_EXECUTE_READWRITE,&old)) return false;
     advancedHolsterForm=bank;
+    if (advanced) gestureReturn=reinterpret_cast<GestureReturn>(reinterpret_cast<uintptr_t>(
+        GetProcAddress(advanced,"AdvancedGestureReturnSlotV1")));
     slotAction=reinterpret_cast<SlotAction>(next);
     auto displacement=DWORD(reinterpret_cast<uintptr_t>(observeSlot)-reinterpret_cast<uintptr_t>(call+5));
     std::memcpy(call+1,&displacement,4);
     FlushInstructionCache(GetCurrentProcess(),call,5);
     VirtualProtect(call,5,old,&ignored);
     return true;
+}
+int returnHolsterAt(Ptr player,int hand,bool releasing) {
+    if (gestureReturn && player && unsigned(hand)<2) {
+        int slot=gestureReturn(hand,releasing);
+        if (slot!=-2) return unsigned(slot)<8 ? slot+1 : 0;
+    }
+    return holsterAt(player,hand);
 }
 int holsterAt(Ptr player,int hand) {
     if (!layout || !player || unsigned(hand)>=2) return 0;

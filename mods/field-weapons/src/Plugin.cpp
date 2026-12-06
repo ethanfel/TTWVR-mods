@@ -1392,8 +1392,10 @@ void frame() {
         if (validPoint) velocity=loan.motion.step(point,origin,now);
         else loan.motion.clear();
         if (!validPoint) loan.holsterGrace.lastSlot=0;
-        else if (input.grip && physicalStore && holsterGraceMs)
-            loan.holsterGrace.sample(host::holsterAt(pc,h),now);
+        else if (input.grip && physicalStore && !wornFist) {
+            int touched=host::returnHolsterAt(pc,h,false);
+            if (holsterGraceMs) loan.holsterGrace.sample(touched,now);
+        }
         if (!input.grip) {
             // A Pip-Boy assignment can also replace the home while the field
             // copy is held. The exact worn stack owns a slot only if it carries its hotkey.
@@ -1402,7 +1404,7 @@ void frame() {
                 if (owner.type==2 && owner.object && ptr(owner.object,0x20)!=loan.base) loan.slot=0;
             }
             if (physicalStore && !wornFist) {
-                int touched=host::holsterAt(pc,h);
+                int touched=host::returnHolsterAt(pc,h,true);
                 if (storeAtHolster(pc,touched)) return;
                 if (!touched) {
                     int recent=loan.holsterGrace.recent(now,holsterGraceMs);
