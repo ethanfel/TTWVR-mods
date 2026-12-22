@@ -3,6 +3,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include "LeftFist.h"
+#include "HostLayout.h"
 #include <atomic>
 #include <cstring>
 
@@ -64,13 +65,18 @@ bool install(Ptr host) {
         return false;
     // The host can suppress worn gloves on grip release. Chain both its normal
     // and holstered paths; the saved TTWVR entry still handles all other equipment.
+    auto dos=reinterpret_cast<IMAGE_DOS_HEADER*>(host);
+    const unsigned built=reinterpret_cast<IMAGE_NT_HEADERS32*>(host+dos->e_lfanew)->FileHeader.TimeDateStamp;
+    const host::detail::ClassicLayout* layout=nullptr;
+    for (const auto& candidate:host::detail::nativeLayouts)
+        if (candidate.timestamp==built) layout=&candidate.classic;
     auto site=reinterpret_cast<Ptr>(0x6061b0);
-    if (*site!=0xe9 || site+5+field<int>(site,1)!=host+0x25bd70 ||
-        std::memcmp(host+0x25dcba,"\xb8\x30\xf4\x7a\x00",5)) return false;
+    if (!layout || *site!=0xe9 || site+5+field<int>(site,1)!=host+layout->wornModel ||
+        std::memcmp(host+layout->refreshCheck,"\xb8\x30\xf4\x7a\x00",5)) return false;
     DWORD oldProtect,ignored;
     if (!VirtualProtect(site,5,PAGE_EXECUTE_READWRITE,&oldProtect)) return false;
-    previous=reinterpret_cast<WornModel>(host+0x25bd70);
-    refresh=reinterpret_cast<Refresh>(host+0x25dc80);
+    previous=reinterpret_cast<WornModel>(host+layout->wornModel);
+    refresh=reinterpret_cast<Refresh>(host+layout->refresh);
     auto displacement=reinterpret_cast<uintptr_t>(render)-reinterpret_cast<uintptr_t>(site+5);
     std::memcpy(site+1,&displacement,4);
     FlushInstructionCache(GetCurrentProcess(),site,5);

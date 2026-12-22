@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Run the 32-bit fixture with a locally installed TTWVR 1.1.9 or 1.2 DLL as its argument.
+// Run the 32-bit fixture with a locally installed TTWVR 1.1.9, 1.2 or 1.3.4 DLL as its argument.
 #include "../ControllerPoll.h"
 #include <cassert>
 #include <cstdio>
@@ -56,22 +56,24 @@ int wmain(int argc, wchar_t** argv) {
             layout = &candidate;
     assert(layout);
     auto xr = reinterpret_cast<void**>(base + layout->xrTable);
-    auto vr = reinterpret_cast<void**>(base + (layout->timestamp == 0x6b0f3ded ? 0xddcb88 : 0xd82d98));
-    auto originalVR = vr[36];
+    auto vr = reinterpret_cast<void**>(base + (layout->timestamp == 0x6b28607c ? 0xad0e3c :
+                                                  layout->timestamp == 0x6b0f3ded ? 0xddcb88 : 0xd82d98));
+    const unsigned slot = layout->timedSlot;
+    auto originalVR = vr[slot];
     void* standard = reinterpret_cast<void*>(standardDevice);
     void* timed = reinterpret_cast<void*>(timedDevice);
     write(xr+6, &standard, sizeof standard);
-    write(xr+36, &timed, sizeof timed);
+    write(xr+slot, &timed, sizeof timed);
     using A = ttwvr::ControllerPoll<Frame, first>;
     using B = ttwvr::ControllerPoll<Frame, second>;
     auto log = [](const char* line) { std::puts(line); };
     assert(A::installStandard(xr));
-    assert(!A::installFrameGen(base, vr, log) && vr[36] == originalVR);
+    assert(!A::installFrameGen(base, vr, log) && vr[slot] == originalVR);
 
     BYTE* signature = base + layout->timedCall;
     BYTE saved = *signature, bad = 0;
     write(signature, &bad, 1);
-    assert(!A::installFrameGen(base, xr, log) && xr[36] == timed);
+    assert(!A::installFrameGen(base, xr, log) && xr[slot] == timed);
     reinterpret_cast<Standard>(xr[6])(&device, sample);
     assert(firstCalls == 1);
     write(signature, &saved, 1);
@@ -80,7 +82,7 @@ int wmain(int argc, wchar_t** argv) {
     assert(A::installStandard(xr) && A::installFrameGen(base, xr, log));
 
     auto regular = reinterpret_cast<Standard>(xr[6]);
-    auto scheduled = reinterpret_cast<Timed>(xr[36]);
+    auto scheduled = reinterpret_cast<Timed>(xr[slot]);
     sample[0x12c] = 1;
     const auto check = [&](bool schedule, bool selected) {
         int oldA = firstCalls, oldB = secondCalls, oldStd = standardCalls, oldTimed = timedCalls;
@@ -90,7 +92,7 @@ int wmain(int argc, wchar_t** argv) {
         assert(firstCalls == oldA + selected && secondCalls == oldB + selected);
         assert(sample[0] == (selected && valid ? 2 : 0));
     };
-    auto& mode = base[layout->manager+0x210];
+    auto& mode = base[layout->manager+layout->modeOffset];
     for (bool frameGen : {false, true, false}) {
         mode = frameGen;
         for (bool success : {true, false}) {
@@ -99,7 +101,7 @@ int wmain(int argc, wchar_t** argv) {
             check(true, frameGen);
         }
     }
-    assert(vr[36] == originalVR);
+    assert(vr[slot] == originalVR);
     std::puts("PASS controller ABI, signature fallback, two chained readers, off/on/off and invalid samples");
     return 0;
 }

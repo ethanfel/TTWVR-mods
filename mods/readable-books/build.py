@@ -13,7 +13,7 @@ from meshinfo import MeshArchive,inspect_model
 ROOT=Path(__file__).resolve().parent
 OUT=ROOT/"build"
 BAKE=OUT/"r7-bake"
-VERSION="1.2.0-r1"
+VERSION="1.3.4-r1"
 STAGE=OUT/(VERSION+"-kit")
 DATA=OUT/(VERSION+"-core")
 RBR=Path("NVSE/user_defined_functions/RBR")

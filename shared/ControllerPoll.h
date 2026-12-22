@@ -12,8 +12,17 @@ namespace ttwvr {
 struct ScheduledInputLayout {
     DWORD timestamp, imageSize;
     unsigned xrTable, modeCheck, timedCall, manager;
+    unsigned timedSlot = 36, modeOffset = 0x210; // virtual method and scheduled-input flag
+    struct Code { BYTE length, bytes[31]; };
+    Code modeCode{12, {0x38,0x9d,0x10,0x02,0,0,0x0f,0x84,0x29,0x02,0,0}};
+    Code timedCode{19, {0x52,0xff,0x74,0x24,0x4c,0x8b,0x01,0xff,0x74,0x24,0x4c,
+                        0x8b,0x80,0x90,0,0,0,0xff,0xd0}};
 };
 inline constexpr ScheduledInputLayout scheduledInputLayouts[] = {
+    {0x6b28607c, 0x220d000, 0xad0ca0, 0x5e5f63, 0x5e5eee, 0x219a7f0, 41, 0x250,
+     {15, {0x80,0xbb,0x50,0x02,0,0,0,0x75,0x1d,0x8b,0x4b,0x44,0x8d,0x94,0x24}},
+     {30, {0x52,0xff,0xb4,0x24,0,0x03,0,0,0xc6,0x44,0x24,0x17,0x01,0x8b,0x01,
+           0xff,0xb4,0x24,0,0x03,0,0,0x8b,0x80,0xa4,0,0,0,0xff,0xd0}}},
     {0x6b0f3ded, 0x20eb000, 0xddc9c0, 0x88ca90, 0x88cc5f, 0x207a5f8},
     {0x6b0b6d02, 0x208a000, 0xd82bd0, 0x856390, 0x85655f, 0x201bcd8},
 };
@@ -91,16 +100,15 @@ public:
         }
         if (!layout) return false;
 
-        constexpr BYTE timedCall[]{0x52,0xff,0x74,0x24,0x4c,0x8b,0x01,0xff,0x74,0x24,0x4c,
-                                   0x8b,0x80,0x90,0,0,0,0xff,0xd0};
-        constexpr BYTE modeCheck[]{0x38,0x9d,0x10,0x02,0,0,0x0f,0x84,0x29,0x02,0,0};
+        const auto matches = [base](unsigned site, const ScheduledInputLayout::Code& code) {
+            return !std::memcmp(base + site, code.bytes, code.length);
+        };
         bool ok = false;
         if (table == reinterpret_cast<void**>(base + layout->xrTable) &&
-            !std::memcmp(base + layout->modeCheck, modeCheck, sizeof modeCheck) &&
-            !std::memcmp(base + layout->timedCall, timedCall, sizeof timedCall)) {
+            matches(layout->modeCheck, layout->modeCode) && matches(layout->timedCall, layout->timedCode)) {
             logger = log;
-            mode.store(base + layout->manager + 0x210);
-            ok = attach(table + 36, table[36], nextScheduled, scheduled);
+            mode.store(base + layout->manager + layout->modeOffset);
+            ok = attach(table + layout->timedSlot, table[layout->timedSlot], nextScheduled, scheduled);
             if (!ok) mode.store(nullptr);
         }
         if (log) log(ok ? "controller_input frame_gen=installed" : "controller_input frame_gen=unavailable");

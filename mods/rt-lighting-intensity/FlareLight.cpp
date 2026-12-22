@@ -21,6 +21,17 @@ template<class T> T get(const BYTE* object, unsigned offset) {
 struct Lamp { float xyz[3], radius, rgb[3], size; unsigned flags, other[3]; };
 static_assert(sizeof(Lamp)==48 && offsetof(Lamp,rgb)==16 && offsetof(Lamp,flags)==32);
 struct Found { Ptr insertion, match; };
+// The lamp collector maps each point light to its 48-byte row, then one copy sends all rows to the
+// ray tracer. Only that outbound copy is adjusted. The engine's lamps and source rows stay untouched.
+struct Layout {
+    unsigned timestamp, imageSize, copy, find, map, lamps, collector, copySize, copyCall;
+    unsigned hash; // Zero where the host has the hash inline.
+};
+constexpr Layout layouts[]={
+    {0x6b28607c,0x220d000,0x65ebc0,0x4e8320,0x2125dcc,0x2125db4,0x4f3c39,0x51d2cf,0x51d2ea,0},
+    {0x6b0f3ded,0x20eb000,0x281ff,0x1d232,0x200dcec,0x200dcd4,0x71e684,0x7503bf,0x7503da,0x218a5},
+};
+const Layout* layout;
 using Copy = void* (__cdecl*)(void*,const void*,size_t);
 using Hash = unsigned (__cdecl*)(const Ptr*);
 using Find = Found* (__thiscall*)(void*,Found*,const Ptr*,unsigned);
@@ -127,15 +138,15 @@ void scan() {
 }
 int rowFor(Ptr point) {
     Found result{};
-    findNode(host+0x200dcec,&result,&point,hashNode(&point));
+    findNode(host+layout->map,&result,&point,hashNode(&point));
     if (!result.match || get<Ptr>(result.match,8)!=point) return -1;
     return get<int>(result.match,12);
 }
 void* __cdecl copyLights(void* dest,const void* source,size_t bytes) {
     void* out=nativeCopy(dest,source,bytes);
     if (!publishedCount.load(std::memory_order_relaxed)) return out;
-    const auto begin=get<Lamp*>(host,0x200dcd4);
-    const auto end=get<uintptr_t>(host,0x200dcd8);
+    const auto begin=get<Lamp*>(host,layout->lamps);
+    const auto end=get<uintptr_t>(host,layout->lamps+4);
     const auto addr=reinterpret_cast<uintptr_t>(begin);
     if (source!=begin || !dest || dest==source || end<addr || bytes>end-addr ||
         bytes%sizeof(Lamp) || bytes/sizeof(Lamp)>16384) return out;
@@ -154,31 +165,57 @@ void* __cdecl copyLights(void* dest,const void* source,size_t bytes) {
     ReleaseSRWLockShared(&pinsLock);
     return out;
 }
+// FNV-1a over the pointer bytes, as the host's std::hash does.
+unsigned __cdecl hashPointer(const Ptr* key) {
+    const auto value=reinterpret_cast<uintptr_t>(*key);
+    unsigned hash=0x811c9dc5u;
+    for (int shift=0;shift<32;shift+=8) hash=(hash^((value>>shift)&0xffu))*0x01000193u;
+    return hash;
+}
+bool calls(const BYTE* site,const BYTE* target) {
+    return site[0]==0xe8 && site+5+get<int>(site,1)==target;
+}
 bool install(Ptr b) {
-    // TTWVR 1.2's own collector indexes NiPointLight* -> 48-byte lamp row. Only the
-    // outbound copy for that array is adjusted. The engine's lamps and source vector remain untouched.
     const auto* dos=reinterpret_cast<const IMAGE_DOS_HEADER*>(b);
     if (!b || dos->e_magic!=IMAGE_DOS_SIGNATURE) return false;
     const auto* nt=reinterpret_cast<const IMAGE_NT_HEADERS32*>(b+dos->e_lfanew);
-    if (nt->Signature!=IMAGE_NT_SIGNATURE || nt->FileHeader.Machine!=IMAGE_FILE_MACHINE_I386 ||
-        nt->FileHeader.TimeDateStamp!=0x6b0f3ded || nt->OptionalHeader.SizeOfImage!=0x20eb000) return false;
-    const BYTE checkHash[]={0x8d,0x44,0x24,0x04,0x50,0xe8,0x24,0x32,0x90,0xff};
-    const BYTE checkFind[]={0x50,0xe8,0x99,0xeb,0x8f,0xff,0x83,0x78,0x04,0x00};
+    if (nt->Signature!=IMAGE_NT_SIGNATURE || nt->FileHeader.Machine!=IMAGE_FILE_MACHINE_I386) return false;
+    layout=nullptr;
+    for (const auto& candidate:layouts)
+        if (nt->FileHeader.TimeDateStamp==candidate.timestamp && nt->OptionalHeader.SizeOfImage==candidate.imageSize)
+            layout=&candidate;
+    if (!layout) return false;
+    // mov ecx,map; push hash; lea eax,[key]; push; lea eax,[result]; push; call find; cmp [eax+4],0
+    const BYTE* collector=b+layout->collector;
+    const BYTE keyAndResult[]={0x50,0x8d,0x44,0x24};
+    const BYTE missing[]={0x83,0x78,0x04,0x00};
+    if (collector[0]!=0xb9 || get<Ptr>(collector,1)!=b+layout->map ||
+        std::memcmp(collector+5,keyAndResult,sizeof keyAndResult) || std::memcmp(collector+10,keyAndResult,sizeof keyAndResult) ||
+        collector[15]!=0x50 || !calls(collector+16,b+layout->find) || std::memcmp(collector+21,missing,sizeof missing)) return false;
+    if (layout->hash) {
+        const BYTE key[]={0x8d,0x44,0x24,0x04,0x50};
+        if (std::memcmp(collector-13,key,sizeof key) || !calls(collector-8,b+layout->hash)) return false;
+    } else {
+        // movzx eax,al; xor eax,offset basis; imul ecx,eax,prime ... imul eax,ecx,prime
+        const BYTE begin[]={0x0f,0xb6,0xc0,0x35,0xc5,0x9d,0x1c,0x81,0x69,0xc8,0x93,0x01,0x00,0x01};
+        const BYTE finish[]={0x69,0xc1,0x93,0x01,0x00,0x01};
+        if (std::memcmp(collector-53,begin,sizeof begin) || std::memcmp(collector-6,finish,sizeof finish)) return false;
+    }
     const BYTE copySize[]={0x8d,0x04,0x76,0xc1,0xe0,0x04,0x50};
-    const BYTE copySite[]={0xc7,0x50,0xe8,0x20,0x7e,0x8d,0xff,0x83};
-    if (std::memcmp(b+0x71e677,checkHash,sizeof checkHash) ||
-        std::memcmp(b+0x71e693,checkFind,sizeof checkFind) ||
-        get<Ptr>(b,0x71e685)!=b+0x200dcec || std::memcmp(b+0x7503bf,copySize,sizeof copySize) ||
-        get<Ptr>(b,0x7503ce)!=b+0x200dcd4 || std::memcmp(b+0x7503d8,copySite,sizeof copySite) ||
-        std::memcmp(b+0x281ff,"\xe9\x2c\xf5\x96\x00",5)) return false;
-    nativeCopy=reinterpret_cast<Copy>(b+0x281ff);
-    hashNode=reinterpret_cast<Hash>(b+0x218a5);
-    findNode=reinterpret_cast<Find>(b+0x1d232);
+    auto* call=b+layout->copyCall;
+    const BYTE* size=b+layout->copySize;
+    if (std::memcmp(size,copySize,sizeof copySize) || size[13]!=0xff || size[14]!=0x35 ||
+        get<Ptr>(size,15)!=b+layout->lamps || !calls(call,b+layout->copy) ||
+        call[-1]!=0x50 || call[5]!=0x83 || (reinterpret_cast<uintptr_t>(call)-2)%8) return false;
+    nativeCopy=reinterpret_cast<Copy>(b+layout->copy);
+    hashNode=layout->hash ? reinterpret_cast<Hash>(b+layout->hash) : hashPointer;
+    findNode=reinterpret_cast<Find>(b+layout->find);
     host=b;
-    auto* site=b+0x7503d8;
+    // The operand lies inside one aligned 8-byte block, so another thread never sees half of it.
+    auto* site=call-2;
     LONG64 before, after;
-    std::memcpy(&before,copySite,8); after=before;
-    const auto relative=reinterpret_cast<uintptr_t>(&copyLights)-reinterpret_cast<uintptr_t>(b+0x7503df);
+    std::memcpy(&before,site,8); after=before;
+    const auto relative=reinterpret_cast<uintptr_t>(&copyLights)-reinterpret_cast<uintptr_t>(call+5);
     std::memcpy(reinterpret_cast<BYTE*>(&after)+3,&relative,4);
     DWORD old,ignored;
     if (!VirtualProtect(site,8,PAGE_EXECUTE_READWRITE,&old)) return false;

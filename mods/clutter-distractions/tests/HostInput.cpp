@@ -3,6 +3,7 @@
 #include "ControllerInput.h"
 #include "ClutterInput.h"
 #include "TrapInput.h"
+#include "../../../shared/ControllerPoll.h"
 #include <cassert>
 #include <cstdio>
 
@@ -89,10 +90,13 @@ int wmain(int argc,wchar_t** argv) {
     void **system=systemTable,**compositor=compositorTable;
     auto **vr=reinterpret_cast<void**>(host.base+host.layout->vr.table);
     auto **xr=reinterpret_cast<void**>(host.base+host.layout->xr.table);
-    const bool scheduled=host.layout->pulseSlot==47;
+    const ttwvr::ScheduledInputLayout* timing=nullptr;
+    for (const auto& entry:ttwvr::scheduledInputLayouts)
+        if (entry.timestamp==host.layout->timestamp) timing=&entry;
+    const bool scheduled=timing!=nullptr;
     if (scheduled) {
         replace(xr+6,reinterpret_cast<void*>(neutral));
-        replace(xr+36,reinterpret_cast<void*>(timedDevice));
+        replace(xr+timing->timedSlot,reinterpret_cast<void*>(timedDevice));
     }
     auto originalVR=vr[6],originalXR=xr[6];
     void *backend[256]{};
@@ -131,12 +135,12 @@ int wmain(int argc,wchar_t** argv) {
     assert(pulses[0]==(traps ? 2u : 0u) && pulses[1]==pulses[0]);
     if (scheduled) {
         using Timed=bool (__thiscall*)(void*,int64_t,unsigned char*);
-        auto timed=reinterpret_cast<Timed>(xr[36]);
+        auto timed=reinterpret_cast<Timed>(xr[timing->timedSlot]);
         auto regular=reinterpret_cast<controller::Poll>(xr[6]);
         auto grips=[&]{ return traps ? trap::grips() : clutter::grips(); };
         unsigned char frame[0x130]{};
         backend[0]=xr;
-        host.base[host.layout->manager+0x210]=1;
+        host.base[host.layout->manager+timing->modeOffset]=1;
         for (int hand : {0,1}) {
             squeezeHand=hand+1;
             if (traps) trap::captureJawGrip(1u<<hand);
@@ -149,7 +153,7 @@ int wmain(int argc,wchar_t** argv) {
         }
         timedValid=false;
         assert(!timed(backend,displayTime,frame) && grips()==-1);
-        host.base[host.layout->manager+0x210]=0;
+        host.base[host.layout->manager+timing->modeOffset]=0;
         assert(regular(backend,frame) && grips()==-1);
         std::puts("PASS timed grip, hold, release and tracking loss on both hands");
     }

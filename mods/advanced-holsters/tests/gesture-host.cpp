@@ -10,12 +10,25 @@
 int main(int argc,char** argv) {
     if (argc!=2 || !LoadLibraryExA(argv[1],nullptr,DONT_RESOLVE_DLL_REFERENCES) || !identify()) return 1;
     CHECK(gestureBranches(false));
-    for(auto site:{layout->calls.candidate,layout->test.nearCall,0x258fe7u,0x259afau,0x263530u}) {
+    const auto& sites=layout->gesture;
+    for(auto site:{layout->calls.candidate,layout->test.nearCall,sites.lookups[0],sites.lookups[1],sites.lookups[2]}) {
         Ptr p=host+site;
         CHECK(*p==0xe8 && p+5+at<int>(p,1)==host+layout->holster.nearPoint);
     }
     CHECK(gestureBranches(true));
-    CHECK(host[0x25a59e]==0x90 && host+0x25a87a+at<int>(host,0x25a876)==host+0x25aad0);
+    CHECK(host[sites.rim]==0x90 && host+sites.miss+6+at<int>(host,sites.miss+2)==host+sites.next);
+    CHECK(replaceNativeHover());
+    // Every remaining hook site must still call the function this layout names.
+    for(auto [site,target]:{std::pair{layout->calls.gateFirst,layout->holster.gate},{layout->calls.gateSecond,layout->holster.gate},
+        {layout->calls.early,layout->holster.resolve},{layout->calls.drawResolve,layout->holster.resolve},
+        {layout->calls.gateResolve,layout->holster.resolve},{layout->calls.slotResolve,layout->holster.resolve},
+        {layout->calls.equipResolve,layout->holster.resolve},{layout->calls.preview,layout->menu.slotPreview},
+        {layout->calls.draw,layout->holster.draw},{layout->calls.wrist,layout->menu.assign},
+        {layout->release.fillCalls[0],layout->release.fillEmpty},{layout->release.fillCalls[1],layout->release.fillEmpty},
+        {layout->release.fillCalls[2],layout->release.fillEmpty},{layout->release.dropCalls[0],layout->release.drop},
+        {layout->release.dropCalls[1],layout->release.drop},{layout->release.dropCalls[2],layout->release.drop}}) {
+        CHECK(host[site]==0xe8 && host+site+5+at<int>(host,site+1)==host+target);
+    }
     gesture::configure();gesture::requested=true;gesture::traceRequested=true;
     const auto profile=std::filesystem::path(_wgetenv(L"LOCALAPPDATA"))/"TTWVR"/"Holster Reach Calibrator"/"profile-v2.txt";
     gesture::directory=std::filesystem::current_path()/("fixture-"+std::to_string(GetCurrentProcessId()));
@@ -25,7 +38,9 @@ int main(int argc,char** argv) {
     gesture::tracing=true;
     gesture::enabled=true;ready=true;gesture::setPlaying(true);
     // Give the native detector a deliberately wrong sphere at the origin.
-    host[0x19186bb]=1;std::memset(host+0x1918750,0,8);host[0x1918750]=1;
+    const bool newer=layout->timestamp==0x6b28607c;
+    const unsigned centersReady=newer?0x17479cb:0x19186bb, enabledSlots=newer?0x1747a60:0x1918750;
+    host[centersReady]=1;std::memset(host+enabledSlots,0,8);host[enabledSlots]=1;
     const float sphere[4]={0,0,0,.2f};std::memcpy(host+layout->test.centers,sphere,sizeof sphere);
     CHECK(fn<Nearby>(layout->holster.nearPoint)(0,0,0,nullptr,0,1)==0);
     // Wire the exact native call sites the game and companion mods use.
@@ -58,20 +73,20 @@ int main(int argc,char** argv) {
         }
     };
     // Both the partial-squeeze preview and the press use this target query.
-    for (unsigned site:{0x333a29u,0x1e50c5u}) {
-        CHECK(host[site]==0xe8 && host+site+5+at<int>(host,site+1)==host+0x2221d0);
+    for (unsigned site:sites.queryCalls) {
+        CHECK(host[site]==0xe8 && host+site+5+at<int>(host,site+1)==host+sites.query);
     }
     reachChest();
     CHECK(target(onQuery)(0,0,0,nullptr,0,1)==5);
-    host[0x1329050+0x18]=1; // Right glove has a valid pickup preview.
+    host[sites.preview+sites.previewStride]=1; // Right glove has a valid pickup preview.
     sample(end,1,1);
     CHECK(at<float>(frame,0x114)==1 && target(onQuery)(0,0,0,nullptr,0,1)==-1);
-    host[0x1329050+0x18]=0;
+    host[sites.preview+sites.previewStride]=0;
     CHECK(target(onGrip)(0,0,0,nullptr,0,1)==-1 && !pulls[1].alternate);
     CHECK(!gesture::glovePriority(0) && gesture::glovePriority(1));
     sample(front,0,0);
     CHECK(!gesture::glovePriority(1));
-    host[0x182d5b8]=1; // Left hand has locked on and is waiting for the flick.
+    host[sites.locked]=1; // Left hand has locked on and is waiting for the flick.
     CHECK(gesture::gloveStage(0)==2 && !gesture::gloveStage(1));
     reachChest();
     CHECK(target(onQuery)(0,0,0,nullptr,0,1)==5);
@@ -80,7 +95,7 @@ int main(int argc,char** argv) {
     CHECK(target(onGrip)(0,0,0,nullptr,0,1)==-1);
     CHECK(pulls[1].alternate && AdvancedGestureSlotV1(1)==5);
     CHECK(AdvancedGestureReturnSlotV1(1,0)==5);
-    host[0x182d5b8]=0;
+    host[sites.locked]=0;
     // Losing the controller while holding a weapon must clear its draw
     // history without preventing a holster return on reacquisition.
     frame[0x9d]=0; sample(end,1,0); CHECK(AdvancedGestureReturnSlotV1(1,0)==-1);

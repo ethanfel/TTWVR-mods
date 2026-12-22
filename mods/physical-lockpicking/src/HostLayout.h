@@ -21,6 +21,8 @@ struct HostLayout {
   Call autoWrist, hover;
   WristInventory inventory;
   unsigned pulseSlot = 28;
+  // Hosts that inline the preferences accessor load this pointer at each loot site.
+  unsigned lootPreferencePointer = 0;
 };
 
 inline constexpr HostLayout host116{
@@ -68,12 +70,23 @@ inline constexpr HostLayout host120{
     {0x13912b, 0x1392f0, 0x14d93a}, 0xcb44, {0x10eb96, 0x28ce}, {0x149e4e, 0x12e940},
     {0x14ffa2, 0x153e274, 0x153e2b0, {0x152a40, 0x14d230}, 0x39}, 47};
 
+inline constexpr HostLayout host134{
+    "1.3.4",
+    {0x1319ca4, 0x17458a8, 0xfe6e20, 0x17479e0, 0x1747a60, 0x131ad0c, 0x131dc30, 0xfe6fa0, 32},
+    {0xad0e3c, 0x5ae550, 0x5ae550, 0x5ac7d0, 0x5ac7d0},
+    {0xad0ca0, 0x5db6d0, 0x5db6d0, 0x5c3520, 0x5c3520}, 0,
+    {0x5bb254, 0x6143e0}, {0x184aa3, 0x181930}, {0x1739b5, 0x153f50}, {0x1612d1, 0x171260},
+    {0x9775f, 0x97aff, 0xaaa81}, 0x45880, {0x7ac7b, 0x2576b0}, {0xa77ee, 0x8e4c0},
+    {0xad3c1, 0x14471e4, 0x1447220, {0xaca58, 0xaa4e0}, 0x39}, 52, 0x1319c90};
+
 // Only the pre-Frame-Gen renderers use the addon's legacy motion shader packages.
 inline constexpr bool needsLegacyMotionShaders(const HostLayout *host) {
   return host == &host116 || host == &host117 || host == &host118;
 }
 
 inline const HostLayout *identifyHost(std::string_view sha256) {
+  if (sha256 == "06987f465a103dece6ea6664d0e2888df1818ae4f8ec6a042122d217c132820b" ||
+      sha256 == "d2276b6b7f96e3ce0e0c55a3fd88a82c440ec039c1bba33f52ecf5c677e80a6d") return &host134;
   if (sha256 == "31625212d1d9e9a70f427d18435bdc1cf38b7f7c6c5079795f9b21b3fdfc6950" ||
       sha256 == "1b208884eacb75c316357a6fca572d2670a6a596e63fe7a32bf8d9e4d79162d6" ||
       sha256 == "a965327c208a9cb5e47a8df6476078e72df24ca9c775f21574d390007e0c16e4" ||

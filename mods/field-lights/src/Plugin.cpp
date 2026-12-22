@@ -26,9 +26,9 @@ struct Info {unsigned version;const char* name;unsigned build;};
 struct Message {const char* sender;unsigned type,length;void* data;};
 struct Messaging {unsigned version;bool(__cdecl*listen)(unsigned,const char*,void(__cdecl*)(Message*));};
 constexpr char ini[]=".\\Data\\NVSE\\Plugins\\TTWVRFieldLights.ini";
-constexpr char hostVersion[]="1.2.0";
+constexpr char hostVersion[]="1.3.4";
 constexpr unsigned releaseNumber=1;
-constexpr unsigned nvsePluginVersion=1020000+releaseNumber;
+constexpr unsigned nvsePluginVersion=1030400+releaseNumber;
 // Keep the older optics fixtures available in the developer smoke build.
 #ifdef FIELD_LIGHTS_SMOKE
 constexpr bool inspectionTorch=true;

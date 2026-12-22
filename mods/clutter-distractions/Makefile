@@ -3,8 +3,8 @@ FLAGS := -std=c++17 -O2 -Wall -Wextra -Werror
 NAME := TTWVRClutterDistractions
 AUDIO := TTWVRClutterAudio
 TRAPS := TTWVRBearTraps
-VERSION := 1.2.0-r1
-TRAPS_VERSION := 1.2.0-r2
+VERSION := 1.3.4-r1
+TRAPS_VERSION := 1.3.4-r1
 COMMON := Makefile src/Plugin.cpp src/Addon.h src/GameScript.h src/ControllerInput.h src/HostLayout.h ../../shared/ControllerPoll.h src/Impacts.h src/World.h
 .PHONY: all test package audio-stage
 all: build/$(AUDIO).dll build/$(TRAPS).dll build/$(NAME).esp

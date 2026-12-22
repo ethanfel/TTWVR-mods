@@ -4,7 +4,7 @@ Independent add-ons for **Tale of Two Realities VR** in Fallout: New Vegas. Star
 
 ## Add-ons
 
-All listed add-ons support **TTWVR 1.2**.
+All listed add-ons support **TTWVR 1.3.4 and 1.2**.
 
 | Guide | What it does | Download |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ Field Lights also has an [optional darker interiors ZIP](https://github.com/etha
 
 ## Graphics patches
 
-These optional patches work with **TTWVR 1.2 and 1.1.9** and require **JIP LN NVSE**. The steps below use Mod Organizer 2 on Windows. You can use either patch or both.
+These optional patches work with **TTWVR 1.3.4, 1.2 and 1.1.9** and require **JIP LN NVSE**. The steps below use Mod Organizer 2 on Windows. You can use either patch or both.
 
 ### Virtual Desktop resolution flicker
 

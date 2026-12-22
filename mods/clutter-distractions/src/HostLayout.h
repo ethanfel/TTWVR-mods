@@ -12,6 +12,8 @@ struct GrabSlot {
 struct CrouchLayout {
     unsigned update, manual, target, smoothed, rigHeightOffset;
     unsigned poseCall, findPose, applyPose, boundRoot, bones;
+    // Builds that inline the lookup expose the pose array and its count instead.
+    unsigned poses=0, poseCount=0;
 };
 struct Layout {
     const char* version;
@@ -23,6 +25,12 @@ struct Layout {
     CrouchLayout crouch;
 };
 inline constexpr Layout builds[]={
+    {"1.3.4",0x6b28607c,0x220d000,52,
+     {0xad0ca0,0x5d9c6d,0x5c3520,0x5c3520,0x87},{0xad0e3c,0x5ae825,0x5ac7d0,0x5ac7d0},
+     {0x166d4ae,0xfe4190,0x166e288},{0x166d57c,0x166d580,0x166d584},
+     0x5f9800,0x219a7f0,
+     {0x2b619,0x131ae54,0x131ae68,0x131ae6c,0xe74,
+      0x3091a1,0,0x309490,0x1319ca0,0x1319ca4,0x1a91390,0x1a92390}},
     {"1.2",0x6b0f3ded,0x20eb000,47,
      {0xddc9c0,0x87c647,0x4638,0x868560,0x87},{0xddcb88,0x8543d4,0x27b06,0x851960},
      {0x182ca0d,0x1328050,0x182d7e8},{0x182cadc,0x182cae0,0x182cae4},

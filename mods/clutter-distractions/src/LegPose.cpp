@@ -24,10 +24,22 @@ static_assert(sizeof(BonePose)==0x40 && offsetof(BonePose,rotation)==0x10);
 using FindPose=const BonePose* (__cdecl*)(Ptr);
 using ApplyPose=void (__cdecl*)(Ptr,const BonePose*);
 FindPose findPose;
+const BonePose* poses;
+const int* poseCount;
+constexpr int maxPoses=64;
 ApplyPose applyPose;
 Ptr *bones,*boundRoot;
 DWORD gameThread;
 std::atomic<float> blend{};
+
+const BonePose* __cdecl searchPoses(Ptr node) {
+    int count=std::min(*poseCount,maxPoses);
+    for (int i=0;i<count;++i) if (poses[i].node==node) return poses+i;
+    return nullptr;
+}
+bool hasAddress(const unsigned char* op,const void* expected) {
+    return world::field<const void*>(const_cast<unsigned char*>(op),0)==expected;
+}
 
 bool adjust(Ptr node,BonePose& out,float weight) {
     int index=10;
@@ -70,16 +82,22 @@ void bindLegPose(controller::Host host) {
     const auto& layout=host.layout->crouch;
     auto call=host.base+layout.poseCall;
     // Match TTWVR's lookup, the two pose arguments and the original call.
-    if (call[-16]!=0xe8 || call-11+world::field<int>(call-15,0)!=host.base+layout.findPose ||
-        std::memcmp(call-2,"\x57\x56\xe8",3) ||
-        call+5+world::field<int>(call,1)!=host.base+layout.applyPose ||
-        std::memcmp(call+5,"\x8b\x47\x38\x83\xc4\x08",6)) return;
+    if (call[0]!=0xe8 || call+5+world::field<int>(call,1)!=host.base+layout.applyPose) return;
+    if (layout.findPose) {
+        if (call[-16]!=0xe8 || call-11+world::field<int>(call-15,0)!=host.base+layout.findPose ||
+            std::memcmp(call-2,"\x57\x56",2) || std::memcmp(call+5,"\x8b\x47\x38\x83\xc4\x08",6)) return;
+    } else if (std::memcmp(call-0x7d,"\x8b\x1d",2) || !hasAddress(call-0x7b,host.base+layout.poseCount) ||
+               call[-0x20]!=0xb8 || !hasAddress(call-0x1f,host.base+layout.poses) ||
+               std::memcmp(call-0x1b,"\x39\x38",2) || std::memcmp(call-2,"\x56\x57",2) ||
+               std::memcmp(call+5,"\x8b\x46\x38\x83\xc4\x08",6)) return;
     DWORD old,unused;
     if (!VirtualProtect(call,5,PAGE_EXECUTE_READWRITE,&old)) return;
     gameThread=GetCurrentThreadId();
     bones=reinterpret_cast<Ptr*>(host.base+layout.bones);
     boundRoot=reinterpret_cast<Ptr*>(host.base+layout.boundRoot);
-    findPose=reinterpret_cast<FindPose>(host.base+layout.findPose);
+    poses=reinterpret_cast<const BonePose*>(host.base+layout.poses);
+    poseCount=reinterpret_cast<const int*>(host.base+layout.poseCount);
+    findPose=layout.findPose ? reinterpret_cast<FindPose>(host.base+layout.findPose) : searchPoses;
     applyPose=reinterpret_cast<ApplyPose>(host.base+layout.applyPose);
     auto displacement=reinterpret_cast<std::uintptr_t>(applyKneelingPose)-reinterpret_cast<std::uintptr_t>(call+5);
     std::memcpy(call+1,&displacement,4);

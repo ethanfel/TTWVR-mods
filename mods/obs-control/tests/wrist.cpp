@@ -21,6 +21,12 @@ void writeByte(BYTE* address,BYTE value) {
     VirtualProtect(address,1,old,&old);
     FlushInstructionCache(GetCurrentProcess(),address,1);
 }
+// Runs the replaced category arithmetic as TTWVR 1.3.4 does.
+void wrapStep(BYTE* hook,int direction) {
+    int sum=*wrist::menu.category+5+direction, next=0;
+    __asm__ volatile("call *%2" : "=d"(next), "+a"(sum) : "r"(hook) : "ecx","cc","memory");
+    *const_cast<int*>(wrist::menu.category)=next;
+}
 BYTE* destination(BYTE* site) {
     std::int32_t delta;
     std::memcpy(&delta,site+1,4);
@@ -42,6 +48,46 @@ int wmain(int argc,wchar_t** argv) {
     auto* base=reinterpret_cast<BYTE*>(module);
     wrist::MenuLayout m;
     if (!wrist::findMenuLayout(module,m)) {std::puts("Menu layout missing"); return 4;}
+    if (std::wcscmp(argv[1],L"1.3.4")==0) {
+        if (!m.inlined() || m.draw.site!=base+0x9bd40 || m.input.site!=base+0xac80c || m.section.site!=base+0xac541 ||
+            m.wrap!=base+0xac6ce || m.lastRedraw!=reinterpret_cast<long long*>(base+0x1445298) ||
+            m.page!=reinterpret_cast<int*>(base+0x14472d0) || m.category!=reinterpret_cast<int*>(base+0xdce15c)) return 5;
+        // A changed divisor or a mismatched category operand must leave the host untouched.
+        for (auto* mismatch : {m.wrap+2,m.wrap+0xa}) {
+            const BYTE saved=*mismatch;
+            writeByte(mismatch,saved^1);
+            if (wrist::install(module) || destination(m.draw.site)!=m.draw.target) return 7;
+            writeByte(mismatch,saved);
+        }
+        if (!wrist::install(module) || m.wrap[0]!=0xe8 || m.wrap[5]!=0x90 || m.wrap[7]!=0x90 || m.wrap[8]!=0x89) return 9;
+        for (auto call:{m.draw,m.input,m.section}) if (destination(call.site)==call.target) return 10;
+        auto* hook=destination(m.wrap);
+        auto& page=*const_cast<int*>(m.page);
+        auto& category=*const_cast<int*>(m.category);
+        page=2;
+        for (category=0;category<4;) { const int before=category; wrapStep(hook,1); if (category!=before+1 || wrist::active) return 11; }
+        *m.lastRedraw=123;
+        wrapStep(hook,1);
+        if (!wrist::active || category!=0 || *m.lastRedraw) return 12;
+        auto draw=reinterpret_cast<wrist::Draw>(destination(m.draw.site));
+        auto input=reinterpret_cast<wrist::Input>(destination(m.input.site));
+        status.link=studio::Link::Ready; status.replay=studio::Replay::Running;
+        Surface surface{};
+        draw(&surface,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr);
+        if (draws!=1) return 13;
+        for (int button:{0,1,2}) {
+            input(nullptr,nullptr,0,0,0,0);
+            input(nullptr,nullptr,button==0,0,button==1,button==2);
+            studio::Action want[]={studio::Action::Record,studio::Action::Stream,studio::Action::Replay};
+            if (commands!=button+1 || pressed!=want[button] || expectedActive!=(button==2)) return 14;
+        }
+        wrapStep(hook,1); if (wrist::active || category!=0) return 15;  // OBS to the first category
+        wrapStep(hook,-1); if (!wrist::active || category!=4) return 16; // back over the edge
+        wrapStep(hook,-1); if (wrist::active || category!=4) return 17;  // OBS to the last category
+        page=1; category=4; wrapStep(hook,1); if (wrist::active || category!=0) return 18;
+        std::puts("TTWVR 1.3.4: three calls, category wrap, tab navigation, A/X/Y routing and incompatible-layout fallback passed.");
+        return 0;
+    }
     const std::array<wrist::MenuCall,5> calls={m.draw,m.step,m.input,m.section,m.redraw};
     // Independent offsets from the released DLLs, used only by this test.
     struct Fixture {

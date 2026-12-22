@@ -8,6 +8,7 @@ struct ReloadLayout {
     unsigned restoreFindCall, saveSlotCall, slotThunk, currentKey;
     unsigned veto, fireCheck, dryCheck;
     unsigned active, gun, magazine, slide, openBolt, cylinder, chambered, magazineState, rounds;
+    unsigned char rememberStart[6]{0x56,0xff,0x74,0x24,0x10,0xe8};
 };
 struct Layout {
     const char* version;
@@ -19,8 +20,59 @@ struct Layout {
     unsigned magazineReturn, spareReturn;
     unsigned char xrStoreModRM, takePush;
     const ReloadLayout* reload;
-    // Scheduled OpenXR input in 1.1.9, selected by a byte on the VR manager.
-    unsigned timedDispatch{}, timedMode{};
+    // Scheduled OpenXR input since 1.1.9, selected by a byte on the VR manager.
+    unsigned timedDispatch{}, timedMode{}, timedMethod{36};
+    unsigned char holsterArguments[3]{0x53,0x56,0x57};
+};
+struct CallAt { unsigned site, target; };
+struct TableUse { unsigned site; unsigned char opcode[3]; }; // the table address follows
+// Accepted pouch releases and the world-drop arguments beside each of them.
+struct PouchLayout {
+    unsigned branches[2], spans[2], rounds[2]; // rounds: push instruction
+    unsigned ammo[2];                          // instruction with the ammo's frame offset
+    unsigned char ammoOpcode[2][2];
+    bool handDistanceOnly;                     // 1.2 ignores where the magazine itself landed
+};
+struct ClassicLayout {
+    // State and helpers
+    unsigned handHolding, nativePair, pouchSpot, units, wrists, bones, bonesReady;
+    unsigned pullTargets, gloveTargets, pendingPulls, colliderCount, colliders, colliderKinds;
+    unsigned spareState, slideHeld;
+    unsigned grab, grabCalls[2], grabTablePush, grabTable, swapHeld;
+    // Native drops off, exact favourites
+    CallAt candidate, settingsMenu, settingsRead, autoStow;
+    unsigned dropOptionWrite;
+    unsigned char autoStowPush;
+    unsigned favourites, remembered;
+    TableUse favouriteStore, favouriteRead;
+    CallAt favouriteAssign;
+    TableUse rememberedStore, rememberedRead;
+    // Worn fist weapons
+    CallAt holsterUpdate, handAvailable, supportHand, allowWeapon, secondWeapon, drawSecond, drawNative, previewEquip;
+    CallAt drawnWeapon, visible[2], leftHanded[2];
+    CallAt vatsMenu, vatsMenuBegin, vatsMenuEnd, worldVats, triggerKind, triggerLeft;
+    unsigned triggerThreshold, triggerReady;
+    CallAt classify, impact, impactEntry;
+    unsigned resolveCall;
+    unsigned wornModel, refreshCheck, refresh;
+    // Optional body trace
+    unsigned body, bodyUse, synthesized, tracked, fullBody, cameraTrackingWrite, fullBodyRead;
+    unsigned char fullBodyOpcode;
+};
+// TTWVR 1.2 and later have their own weapon drops.
+struct NativeLayout {
+    const char* version;
+    unsigned timestamp, imageSize;
+    GrabSlot primary, secondary;
+    const ReloadLayout* reload;
+    unsigned settings;
+    CallAt dropTick;
+    unsigned tickReadsTime, tickStoresTime;
+    unsigned floorPhase, floorUnits, floorPosition; // zero when the host collides drops itself
+    CallAt remove, removedSlot, take, restore, restoreHolstered;
+    unsigned equip, temporaryForm;
+    PouchLayout pouch;
+    ClassicLayout classic;
 };
 inline constexpr ReloadLayout reload118{
     0x3a9ad0, 0x3b8f30, 0x39a9a0, 0x3a1f50, 0x23a000,
@@ -37,7 +89,61 @@ inline constexpr ReloadLayout reload120{
     0x3c0246, 0x3dfa0d, 0x2fc84, 0x13331ec,
     0x3bf5d0, 0x3c1d92, 0x3c26af,
     0x1cfa82d, 0x1cfa894, 0x1cfa87c, 0x1cfa880, 0x1cfa9e7, 0x1cfb220, 0x13330e8, 0x1cfaa1c, 0x1cfaa20};
+// 1.3.4 inlines the record lookup in restore and calls slot directly.
+inline constexpr ReloadLayout reload134{
+    0x27a9c0, 0x288500, 0x26ce30, 0x273f80, 0x183120,
+    0, 0x28824d, 0, 0xfee004,
+    0x26c2a0, 0x26e332, 0x26ed21,
+    0x1a85259, 0x1a85280, 0x1a85268, 0x1a8526c, 0x1a853d4, 0x1a85c5a, 0xfedeb8, 0x1a85408, 0x1a8540c,
+    {0x56,0x6a,0x00,0x6a,0x0c,0xff}};
+inline constexpr NativeLayout nativeLayouts[] = {
+    {"1.2", 0x6b0f3ded, 0x20eb000,
+     {0x182ca0d,0x1328050,0x182d7e8}, {0x182cadc,0x182cae0,0x182cae4}, &reload120, 0xcb44,
+     {0x4d7422,0x4d5ed0}, 0x4d5f1c, 0x4d5f23, 0x4d5f96, 0x4d5fac, 0x4d6009,
+     {0x4d391e,0x7509}, {0x132226,0x137c90}, {0x88fe36,0x11f5e}, {0x26221b,0x2b413}, {},
+     0x1333f0, 0x19187f8,
+     {{0x3f9ac3,0x3fc55c}, {0x82,0xe4}, {0x3f9b36,0x3fc626}, {0x3f9b3c,0x3fc62c}, {{0xff,0xb5},{0xff,0xb5}}, true},
+     {0x29528, 0x2f130, 0x29753, 0x13de3d8, 0x1916c18, 0x13d97d4, 0x13da824,
+      0x182cc50, 0x1328060, 0x132b150, 0x191cce8, 0x191d390, 0x1923200, 0x1cfab58, 0x1cfab9d,
+      0x204330, {0x699019,0x1ff319}, 0x1ff30e, 0x18d7b00, 0,
+      {0x88fdc2,0xcb6c}, {0x4d109a,0x1c3be}, {0x4d1062,0xcb44}, {0x26399a,0x25e690}, 0xb4f60, 0x53,
+      0x19187c4, 0x153e338,
+      {0x261ed0,{0x89,0x04,0x9d}}, {0x25de39,{0xff,0x34,0xb5}}, {0x25de41,0x1d4d5},
+      {0x138669,{0x89,0x04,0xb5}}, {0x138685,{0x8b,0x04,0xb5}},
+      {0x2635f8,0x25a2e0}, {0x25a702,0x2d038}, {}, {0x25b0c5,0x30ba7}, {0x261df5,0x30ba7},
+      {0x261e07,0x20b44}, {0x26200b,0xbc26}, {0x25a928,0x29951},
+      {0x25bd40,0x1735f}, {{0x2631c1,0x1735f},{0x4b3ff2,0x1735f}}, {{0x2856c6,0x16aef},{0x280e50,0x16aef}},
+      {0x89141d,0x13e7b}, {}, {}, {0x8913b6,0x2f1a8}, {0x88f2b2,0x896390}, {0x88f2b9,0x16aef}, 0x654, 0xd8b,
+      {0x285914,0x28abc0}, {0x289596,0x284690}, {0x2846f6,0x1b21b}, 0x261dc1,
+      0x25bd70, 0x25dcba, 0x25dc80,
+      0x268, 0x87bdfd, 0x83e9f9, 0x83f373, 0x26c, 0xb4f00, 0x83e654, 0x80}},
+    {"1.3.4", 0x6b28607c, 0x220d000,
+     {0x166d4ae,0xfe4190,0x166e288}, {0x166d57c,0x166d580,0x166d584}, &reload134, 0x45880,
+     {0x32d3f2,0x32bd20}, 0x32bd66, 0x32bd6b, 0, 0, 0,
+     {0x32990e,0x911d0}, {0x914b9,0x96590}, {0x5e9049,0x134d70}, {0x1876a2,0x92230}, {0x187695,0x92470},
+     0x92230, 0x1747b40,
+     {{0x2a00f5,0x2a33a4}, {0xad,0x122}, {0x2a0198,0x2a34b6}, {0x2a00e8,0x2a337e}, {{0x8b,0xb5},{0x8b,0xbd}}, false},
+     {0x122e30, 0x24ece0, 0x1868b0, 0x131dc30, 0x17458a8, 0x1319ca4, 0x131ad0c,
+      0x166d6f0, 0xfe41a0, 0xfe6f70, 0x174ca38, 0x174cb28, 0x1751b08, 0x1a85560, 0x1a855e7,
+      0x136d70, {0x12d81e,0x1359f0}, 0x1359e8, 0x172abac, 0x1337b0,
+      {0x5e8fbf,0x11ff10}, {0x327b5f,0x4cdb0}, {0x327b20,0x45880}, {0x189068,0x184140}, 0x4cdbb, 0x57,
+      0x1747ad4, 0x14472a8,
+      {0x1873b8,{0x89,0x04,0x9d}}, {0x1887bf,{0xff,0x34,0xb5}}, {0x1887c7,0xa9f30},
+      {0x96d5c,{0x89,0x04,0xb5}}, {0x96d85,{0x8b,0x04,0x9d}},
+      {0x188f6d,0x180860}, {0x180d38,0x16a1b0}, {0x180d49,0x17d9b0}, {0x181913,0x24ee40}, {0x1872e5,0x24ee40},
+      {0x1872f7,0x24ef30}, {0x1874fb,0x1806f0}, {0x180f6d,0x92420},
+      {0x182133,0x184880}, {{0x188a8c,0x184880},{0x313f07,0x184880}}, {{0x1a8882,0x169a10},{0x1a5071,0x169a10}},
+      {}, {0x5ea8dc,0x1a7bd0}, {0x5ea9f1,0x55b620}, {0x5ea898,0x5e7fb0}, {0x5e8481,0x5ee9f0}, {0x5e8488,0x169a10}, 0x65c, 0xe93,
+      {0x1a8e3b,0x1ad240}, {0x1ace8a,0x1a7c20}, {0x1a7c86,0x250290}, 0x1872b1,
+      0x182150, 0x183c0a, 0x183bd0,
+      0xf18, 0x5d935d, 0x5992f2, 0x599e24, 0x274, 0x4cd3b, 0x598efa, 0x89}},
+};
 inline constexpr Layout layouts[] = {
+    {"1.3.4", 0x6b28607c, 0x220d000,
+     0xad0ca0,0xad0e3c,0x5d9c6d,0x5ae825,
+     {0x166d4ae,0xfe4190,0x166e288}, {0x166d57c,0x166d580,0x166d584},
+     0x134d70,0x1806f0,0xfe6e1c,0x5f9800,0x219a7f0,
+     0x180c47,0x187270,0xfe6f64,0x185a30,0,0,0x87,0x57,&reload134,0x5e5f04,0x250,41,{0x24,0x38,0x57}},
     {"1.2", 0x6b0f3ded, 0x20eb000,
      0xddc9c0,0xddcb88,0x87c647,0x8543d4,
      {0x182ca0d,0x1328050,0x182d7e8}, {0x182cadc,0x182cae0,0x182cae4},

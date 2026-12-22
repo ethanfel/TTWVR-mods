@@ -2,7 +2,7 @@
 
 Pick a lock with a bobby pin and screwdriver, or turn a key you already own. Play at the door or container itself, or open the close-up.
 
-**[Download Physical Lockpicking 1.2.0-r1](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Physical-Lockpicking-Ready-to-Play.zip)** · For TTWVR **1.2** and **1.1.6–1.1.9**.
+**[Download Physical Lockpicking 1.3.4-r1](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Physical-Lockpicking-Ready-to-Play.zip)** · For TTWVR **1.3.4**, **1.2** and **1.1.6–1.1.9**.
 
 ## Install
 

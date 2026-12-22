@@ -8,7 +8,7 @@ Save the last few minutes of gameplay, or start and stop OBS recording and strea
 2. On the gaming PC, open OBS → **Tools → WebSocket Server Settings**. Enable the server and leave authentication on. The addon reads the password from OBS.
 3. Launch Fallout and open **DATA → OBS**.
 
-WristBoy supports TTWVR 1.2 and 1.1.7–1.1.9. PauseBoy works independently of the WristBoy menu.
+WristBoy supports TTWVR 1.3.4, 1.2 and 1.1.7–1.1.9. PauseBoy works independently of the WristBoy menu.
 
 ### Portable OBS on Windows
 

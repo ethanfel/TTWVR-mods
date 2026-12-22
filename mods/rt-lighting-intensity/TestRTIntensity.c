@@ -1,4 +1,4 @@
-/* Isolated x86 behavior test. Pass the stock TTWVR 1.2 DLL and the add-on DLL. */
+/* Isolated x86 behavior test. Pass a stock TTWVR 1.2 or 1.3.4 DLL and the add-on DLL. */
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
@@ -55,14 +55,18 @@ int main(int argc, char **argv) {
     assert(query && GetProcAddress(addon, "NVSEPlugin_Load"));
     PluginInfo info = {0};
     NVSE nvse = {.runtimeVersion = 0x040020d0u};
-    assert(query(&nvse, &info) && info.pluginVersion == 7);
+    assert(query(&nvse, &info) && info.pluginVersion == 8);
     nvse.isEditor = 1;
     assert(!query(&nvse, &info));
     FreeLibrary(addon);
     HMODULE host = LoadLibraryExA(argv[1], NULL, DONT_RESOLVE_DLL_REFERENCES);
     assert(host && bindHost((BYTE *)host));
     assert(*menu.gain == 1.0f);
-    assert((BYTE *)menu.gain == (BYTE *)host + 0x13d1178);
+    assert((BYTE *)menu.gain == (BYTE *)host + activeHost->gain);
+    if (activeHost->busy) {
+        /* The edit test needs a real open menu, so only its two host flags are checked here. */
+        assert(menu.editing == editing134 && menuBusy == (BYTE *)host + 0x1a95508 && menuForced == menuBusy + 1);
+    }
     BYTE header[1024] = {0};
     assert(!bindHost(NULL) && !bindHost(header));
     assert(indexFor(0.65f) == 12 && indexFor(1.0f) == 19);

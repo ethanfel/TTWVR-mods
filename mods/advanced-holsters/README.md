@@ -4,7 +4,7 @@ Carry two items in the same body holster in Tale of Two Realities VR. For exampl
 
 ## Install
 
-1. Set up Tale of Two Realities VR **1.2, 1.1.9 or 1.1.8**, xNVSE and JIP LN NVSE.
+1. Set up Tale of Two Realities VR **1.3.4, 1.2, 1.1.9 or 1.1.8**, xNVSE and JIP LN NVSE.
 2. Install the main ZIP in Mod Organizer 2 and enable it. [Download Advanced Holsters](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Advanced-Holsters.zip)
 3. **If you use Field Lights**, install a version compatible with your TTWVR build. Field Lights has included alternate-slot flare support since 1.1.9-r1. Disable the old **TTWVR Advanced Holsters - Field Lights r12** patch when upgrading Field Lights.
 4. **Only if you use Field Lights 1.1.8 r12**, install the flare patch below Field Lights in MO2’s left pane so its DLL wins. Keep Field Lights and its ESP enabled. The patch shows **1.1.8.2** in MO2. [Download the Field Lights r12 patch](https://github.com/ethanfel/TTWVR-Advanced-Holsters/releases/download/v1.1.8-r5/TTWVR-Advanced-Holsters-Field-Lights-r12.zip)
@@ -18,17 +18,17 @@ Assign the first item to a numbered favorite and enable its body holster in TTWV
 | Main item | Grip the holster and pull away. |
 | Alternate item | Hold trigger on the drawing hand, grip the holster, then pull away. |
 
-Each hand gets one short tap when it enters a holster, including when returning an item. On TTWVR 1.2 this replaces the continuous hover buzz. Set `TouchStrength` in `NVSE/Plugins/TTWVRAdvancedHolsters.ini` to adjust the tap (0–100, default 65). Set it to 0 for silent holster contact. Restart the game after editing.
+Each hand gets one short tap when it enters a holster, including when returning an item. On TTWVR 1.3.4 and 1.2 this replaces TTWVR’s own hover buzz. Set `TouchStrength` in `NVSE/Plugins/TTWVRAdvancedHolsters.ini` to adjust the tap (0–100, default 65). Set it to 0 for silent holster contact. Restart the game after editing.
 
 For a canteen and flares together, assign **Vault 13 Canteen (Drink)** from Weapons as the main favorite and **R-3 Flares** as ALT on the same slot. Carry the original Vault 13 canteen and capped road flares.
 
-On **TTWVR 1.2**, the **Drop Weapons** setting controls main-slot weapons. You can also release a loose weapon into an empty main holster. A weapon drawn from ALT returns on grip release, even with Drop Weapons enabled. The trigger chooses the bank when you draw, so you can let go of it while carrying the weapon.
+On **TTWVR 1.3.4 and 1.2**, the **Drop Weapons** setting controls main-slot weapons. You can also release a loose weapon into an empty main holster. A weapon drawn from ALT returns on grip release, even with Drop Weapons enabled. The trigger chooses the bank when you draw, so you can let go of it while carrying the weapon.
 
 On **1.1.8 and 1.1.9**, Field Weapons supplies optional main-slot throws.
 
 With **Physical Lockpicking**, the bobby-pin kit reserves its holster for the pin and screwdriver. Moving the kit frees that slot and restores its previous alternate.
 
-## Gesture holsters (TTWVR 1.2)
+## Gesture holsters (TTWVR 1.3.4 and 1.2)
 
 Complete the [Windows reach calibrator](calibrator/README.md), set `Enabled=1` under `[Gestures]` in `TTWVRAdvancedHolsters.ini`, and restart Fallout. Face forward as gameplay resumes. Reach, feel the tap, then squeeze. Hold trigger as you grip to draw the alternate. If TTWVR has a gravity-glove pickup target for that hand, the squeeze goes to the glove.
 

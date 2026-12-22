@@ -27,15 +27,16 @@ int lastReturn[2]{-1,-1};
 holsters::Touch returnTouch[2];
 int gloveGrip[2]{};
 Ptr gameplayPlayer{};
-// TTWVR 1.2 publishes the result of its per-hand pickup preview, then a
+// TTWVR 1.2 and later publish the result of its per-hand pickup preview, then a
 // selected target while it waits for the flick, then the object in flight.
-// The gesture adapter is installed only for this host layout.
+// The gesture adapter is installed only for hosts with these addresses.
 int gloveStage(int h) {
-    if (at<Ptr>(host,0x182cc50+0xa0*h)) return 3;
-    Ptr glove=host+0x1328060+0x88*h;
+    const auto& state=layout->gesture;
+    if (at<Ptr>(host,state.pull+0xa0*h)) return 3;
+    Ptr glove=host+state.glove+0x88*h;
     if (glove[0] && !glove[0x35] && at<Ptr>(glove,4)) return 3;
-    if (host[0x182d5b8+0x78*h]) return 2;
-    return host[0x1329050+0x18*h] ? 1 : 0;
+    if (host[state.locked+0x78*h]) return 2;
+    return host[state.preview+state.previewStride*h] ? 1 : 0;
 }
 int glovePriority(int h) {
     return gloveGrip[h] ? gloveGrip[h] : gloveStage(h);
@@ -44,13 +45,14 @@ bool gloveTargetOnPress(Ptr pc,int h) {
     // A quick squeeze can skip the analog preview. Run the same target
     // query as TTWVR's glove preview, once, on a competing draw.
     if (!pc) return false;
-    Ptr settings=fn<Ptr(__cdecl*)()>(0xcb44)();
-    using HandTest=bool(__cdecl*)(int);
-    if (!settings || !settings[0x424] || fn<HandTest>(0x29528)(h) ||
-        fn<HandTest>(0x1e2ee0)(h) || fn<HandTest>(0xf3cb)(h) || fn<HandTest>(0x1e164)(h)) return false;
+    const auto& glove=layout->gesture;
+    Ptr settings=fn<Ptr(__cdecl*)()>(glove.settings)();
+    if (!settings || !settings[glove.gloveSetting]) return false;
+    // Occupied, already gripping by glove, then the two-hand and reload tests.
+    for (auto test:glove.handTests) if (fn<bool(__cdecl*)(int)>(test)(h)) return false;
     alignas(16) unsigned char target[0x90]{};
     using Query=bool(__cdecl*)(Ptr,int,Ptr,char*,unsigned);
-    return fn<Query>(0x2221d0)(pc,h,target,nullptr,0);
+    return fn<Query>(glove.query)(pc,h,target,nullptr,0);
 }
 double clock() {return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();}
 fs::path directory;

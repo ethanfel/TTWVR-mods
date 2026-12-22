@@ -65,10 +65,12 @@ int wmain(int argc,wchar_t **argv) {
     assert(image.pollSlot(".?AVOpenVRBackend@nvvr@@")==vr);
     // Use the independently measured frame-mode globals for the released hosts.
     BYTE* modeFlag=nullptr;
+    unsigned timedSlot=30; // Counted from the standard poll slot.
+    if (xr==reinterpret_cast<void**>(image.base+0xad0ca0)+6) { modeFlag=image.base+0x219a7f0+0x250; timedSlot=35; }
     if (xr==reinterpret_cast<void**>(image.base+0xddc9c0)+6) modeFlag=image.base+0x207a5f8+0x210;
     if (xr==reinterpret_cast<void**>(image.base+0xd82bd0)+6) modeFlag=image.base+0x201bcd8+0x210;
     bool scheduled=modeFlag!=nullptr;
-    if (scheduled) replace(xr+30,reinterpret_cast<void *>(timedDevice));
+    if (scheduled) replace(xr+timedSlot,reinterpret_cast<void *>(timedDevice));
     canteen::prepareDrift();
     const auto first=canteen::installDrift(nullptr), second=canteen::installDrift(nullptr);
     assert(first==3 && second==3);
@@ -103,7 +105,7 @@ int wmain(int argc,wchar_t **argv) {
         auto& mode=*modeFlag;
         auto drifted=[&] { return frame.hands[0].aim.orientation.x!=0 || frame.hands[0].aim.orientation.y!=0; };
         mode=1;
-        assert(reinterpret_cast<Timed>(xr[30])(nullptr,displayTime,&frame) && drifted());
+        assert(reinterpret_cast<Timed>(xr[timedSlot])(nullptr,displayTime,&frame) && drifted());
         assert(reinterpret_cast<Poll>(*xr)(nullptr,&frame) && !drifted());
         mode=0;
         assert(reinterpret_cast<Poll>(*xr)(nullptr,&frame) && drifted());

@@ -23,7 +23,7 @@ std::atomic<unsigned> reservation[2]{};
 Vec centers[8]{};
 ULONGLONG lastCenters{};
 using Basis=bool(__cdecl*)(world::Ptr,Vec*,Vec*);
-using Center=Vec*(__cdecl*)(Vec*,const float*,const Vec*,const Vec*,float);
+using Center=void(__cdecl*)(Vec*,const float*,const Vec*,const Vec*,float);
 Basis nativeBasis;
 const unsigned char* rtHelperReady=nullptr;
 // Observe the already computed body origin and axes at a different call site

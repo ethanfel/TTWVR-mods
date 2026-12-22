@@ -1,4 +1,4 @@
-/* Personal reset values for TTWVR 1.2 / 1.1.9 and Fallout New Vegas 1.4.0.525. */
+/* Personal reset values for TTWVR 1.3.4 / 1.2 / 1.1.9 and Fallout New Vegas 1.4.0.525. */
 #include <windows.h>
 #include <stdint.h>
 #include <stdbool.h>
@@ -130,7 +130,10 @@ static bool findMenu(void) {
     if (pe->Signature != IMAGE_NT_SIGNATURE || pe->FileHeader.Machine != IMAGE_FILE_MACHINE_I386 ||
         pe->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR32_MAGIC) return false;
     uintptr_t table;
-    if (pe->FileHeader.TimeDateStamp == 0x6B0F3DEDu && pe->OptionalHeader.SizeOfImage == 0x020EB000u) {
+    if (pe->FileHeader.TimeDateStamp == 0x6B28607Cu && pe->OptionalHeader.SizeOfImage == 0x0220D000u) {
+        table = 0x01A954B8u;
+        activeRows = numSettings;
+    } else if (pe->FileHeader.TimeDateStamp == 0x6B0F3DEDu && pe->OptionalHeader.SizeOfImage == 0x020EB000u) {
         table = 0x01D0DE70u;
         activeRows = numSettings;
     } else if (pe->FileHeader.TimeDateStamp == 0x6B0B6D02u && pe->OptionalHeader.SizeOfImage == 0x0208A000u) {
@@ -168,7 +171,7 @@ static void onMessage(Message *msg) {
 __declspec(dllexport) bool NVSEPlugin_Query(const NVSEInterface *nvse, PluginInfo *info) {
     info->version = 1;
     info->name = "TTWVR Personal VR Defaults";
-    info->pluginVersion = 1020001;
+    info->pluginVersion = 1030401;
     return nvse && !nvse->isEditor && nvse->runtimeVersion == 0x040020D0u;
 }
 

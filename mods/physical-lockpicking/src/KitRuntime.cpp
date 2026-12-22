@@ -6,6 +6,7 @@
 #include "WorldPin.h"
 #include "WorldLock.h"
 #include "PinFavourite.h"
+#include <cstring>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -102,6 +103,32 @@ const LootPreference *__cdecl kitLootPreference() {
   static constexpr LootPreference choices[]{{{},0}, {{},1}, {{},2}, {{},3}};
   return value < 4 ? &choices[value] : config;
 }
+const LootPreference *(__cdecl *const volatile kitLootPreferenceEntry)() = kitLootPreference;
+// An inlined accessor loads the preferences pointer straight into EAX. The call
+// that replaces this load must leave every other register untouched.
+__attribute__((naked)) void loadKitLootPreference() {
+  asm("pushl %%ecx\n pushl %%edx\n call *%0\n popl %%edx\n popl %%ecx\n ret"
+      :: "m"(kitLootPreferenceEntry));
+}
+bool redirectLootLoads(uintptr_t base, const HostLayout &build) {
+  unsigned char expected[5]{0xa1}; // mov eax,[pointer]
+  const uint32_t pointer = base + build.lootPreferencePointer;
+  std::memcpy(expected + 1, &pointer, sizeof(pointer));
+  for (unsigned site : build.lootSites)
+    if (!Readable(reinterpret_cast<void *>(base + site), sizeof(expected)) ||
+        std::memcmp(reinterpret_cast<void *>(base + site), expected, sizeof(expected))) return false;
+  for (unsigned site : build.lootSites) {
+    auto *code = reinterpret_cast<unsigned char *>(base + site);
+    DWORD old, ignored;
+    if (!VirtualProtect(code, 5, PAGE_EXECUTE_READWRITE, &old)) return false;
+    const uint32_t delta = uintptr_t(loadKitLootPreference) - (uintptr_t(code) + 5);
+    code[0] = 0xe8;
+    std::memcpy(code + 1, &delta, sizeof(delta));
+    FlushInstructionCache(GetCurrentProcess(), code, 5);
+    VirtualProtect(code, 5, old, &ignored);
+  }
+  return true;
+}
 void *visual[2][2][2]{};
 uintptr_t host = 0;
 HostLayout::Holsters layout{};
@@ -115,21 +142,32 @@ ULONGLONG centersTime = 0;
 std::atomic<bool> trackCenters{false};
 Vec *__cdecl observeCenter(Vec *out, const float *position, const Vec *origin,
                            const Vec *angles, float units) {
-  auto result = resolveCenter(out, position, origin, angles, units);
-  if (!trackCenters || !result)
-    return result;
-  const uintptr_t offset = uintptr_t(position) - (host + layout.positions);
-  if (offset >= 8 * 16 || offset % 16)
-    return result;
-  // This verified call site walks the complete slot table in order.
+  // TTWVR 1.3.4 writes only OUT; earlier versions also return it.
+  resolveCenter(out, position, origin, angles, units);
+  if (!trackCenters || !out)
+    return out;
+  // This verified call site walks the complete slot table in order. Later
+  // builds pass a copy of the position, so follow the order by its value.
+  const uintptr_t table = host + layout.positions, offset = uintptr_t(position) - table;
+  thread_local unsigned next = 0;
+  unsigned slot = offset / 16;
+  if (offset >= 8 * 16 || offset % 16) {
+    const auto matches = [&](unsigned s) {
+      return !std::memcmp(position, reinterpret_cast<const void *>(table + 16 * s), sizeof(Vec));
+    };
+    if (!matches(next)) next = 0;
+    if (!matches(next)) return out;
+    slot = next;
+    next = (next + 1) % 8;
+  }
   thread_local std::array<Vec, 8> batch;
-  batch[offset / 16] = *result;
-  if (offset == 7 * 16) {
+  batch[slot] = *out;
+  if (slot == 7) {
     std::lock_guard guard(centerMutex);
     nativeCenters = batch;
     centersTime = GetTickCount64();
   }
-  return result;
+  return out;
 }
 template <class T> T read(uintptr_t p) {
   return Readable((void *)p, sizeof(T)) ? *reinterpret_cast<const T *>(p) : T{};
@@ -213,7 +251,8 @@ bool init() {
   for (unsigned i = 0; i < 3; ++i)
     lootHooks[i] = {host + build->lootSites[i],
                     uintptr_t(gamePreference), reinterpret_cast<void *>(kitLootPreference)};
-  Log("kit_hand_loot_filter installed=%d", InstallVerifiedCalls(lootHooks, 3));
+  Log("kit_hand_loot_filter installed=%d", build->lootPreferencePointer
+      ? redirectLootLoads(host, *build) : InstallVerifiedCalls(lootHooks, 3));
   gameCanShowWrist = reinterpret_cast<CanShowWrist>(host + build->autoWrist.target);
   const NativeCall wristHook{host + build->autoWrist.site,
                              uintptr_t(gameCanShowWrist), reinterpret_cast<void *>(kitCanShowWrist)};

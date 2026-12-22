@@ -30,7 +30,15 @@ constexpr unsigned Ready=1, Record=2, Live=4, ReplayRunning=8;
 int page() { return *menu.page; }
 int category() { return *menu.category; }
 void refresh() {
-    redrawPending=true;
+    // Called on the game thread before the menu tests its timer. Zero means never drawn.
+    if (menu.lastRedraw) *menu.lastRedraw=0;
+    else redrawPending=true;
+}
+void enter() {
+    armed=false; painted=0; lastNotice=0; active=true; studio::visit(); refresh();
+}
+bool wrapsPast(int before,int direction) {
+    return (direction==1 && before==4) || (direction==-1 && before==0);
 }
 bool __cdecl redrawDue() {
     const bool due=nativeRedrawDue();
@@ -56,11 +64,24 @@ bool __cdecl step(int direction) {
         reset(); refresh(); return true;
     }
     bool moved=nativeStep(direction);
-    if (moved && ((direction==1 && before==4 && category()==0) ||
-                  (direction==-1 && before==0 && category()==4))) {
-        armed=false; painted=0; lastNotice=0; active=true; studio::visit(); refresh();
-    }
+    if (moved && wrapsPast(before,direction) && category()==(direction==1 ? 0 : 4)) enter();
     return moved;
+}
+// TTWVR 1.3.4 computes the next category in place. The sum is category + 5 + direction.
+// The surrounding code has already refused a step that the menu does not allow.
+extern "C" __attribute__((used,noinline)) int __cdecl obsWrapCategory(int sum) {
+    const int before=category(), direction=sum-5-before, next=sum%5;
+    if (page()!=2 || (direction!=1 && direction!=-1)) return next;
+    if (active) {
+        reset(); refresh();
+        return direction>0 ? 0 : 4;
+    }
+    if (wrapsPast(before,direction)) enter();
+    return next;
+}
+// The sum arrives in eax and the result leaves in edx. The host discards eax and ecx here.
+__attribute__((naked)) void wrapCategory() {
+    __asm__ volatile("pushl %eax\n\tcall _obsWrapCategory\n\taddl $4, %esp\n\tmovl %eax, %edx\n\tret");
 }
 void __cdecl draw(Surface* surface,void* model,void* a,void* b,void* c,void* d,void* e,void* f) {
     if (active && surface) {
@@ -100,22 +121,26 @@ void __cdecl input(void* owner,void* frame,int a,int b,int x,int y) {
         if (pressed==4) studio::press(studio::Action::Replay,shown&ReplayRunning);
     }
 }
-struct Call { MenuCall native; const void* replacement; };
+struct Call { BYTE* site; const void* replacement; unsigned size=5; };
 }
 void reset() { active=false; painted=0; armed=false; previousButtons=0; }
 bool install(HMODULE mod) {
     MenuLayout found;
     if (!findMenuLayout(mod,found)) return false;
-    const Call calls[]={{found.draw,reinterpret_cast<void*>(draw)}, {found.step,reinterpret_cast<void*>(step)},
-        {found.input,reinterpret_cast<void*>(input)}, {found.section,reinterpret_cast<void*>(section)},
-        {found.redraw,reinterpret_cast<void*>(redrawDue)}};
-    constexpr unsigned sites=sizeof(calls)/sizeof(calls[0]);
-    DWORD old[sites]{};
+    Call calls[5]={{found.draw.site,reinterpret_cast<void*>(draw)}, {found.input.site,reinterpret_cast<void*>(input)},
+        {found.section.site,reinterpret_cast<void*>(section)}};
+    unsigned sites=3;
+    if (found.inlined()) calls[sites++]={found.wrap,reinterpret_cast<void*>(wrapCategory),wrapSize};
+    else {
+        calls[sites++]={found.step.site,reinterpret_cast<void*>(step)};
+        calls[sites++]={found.redraw.site,reinterpret_cast<void*>(redrawDue)};
+    }
+    DWORD old[5]{};
     // Acquire permission for all sites before changing any. Two share a page,
     // so unwind their protections in reverse order.
     unsigned count=0;
     for (;count<sites;++count)
-        if (!VirtualProtect(calls[count].native.site,5,PAGE_EXECUTE_READWRITE,&old[count])) break;
+        if (!VirtualProtect(calls[count].site,calls[count].size,PAGE_EXECUTE_READWRITE,&old[count])) break;
     const bool ok=count==sites;
     if (ok) {
         menu=found;
@@ -124,14 +149,17 @@ bool install(HMODULE mod) {
         nativeInput=reinterpret_cast<Input>(menu.input.target);
         nativeSection=reinterpret_cast<Section>(menu.section.target);
         nativeRedrawDue=reinterpret_cast<RedrawDue>(menu.redraw.target);
-        for (const auto& c:calls) {
-            auto* p=c.native.site;
+        for (unsigned i=0;i<sites;++i) {
+            const auto& c=calls[i];
+            auto* p=c.site;
             auto delta=static_cast<uint32_t>(reinterpret_cast<uintptr_t>(c.replacement)-reinterpret_cast<uintptr_t>(p+5));
+            p[0]=0xe8;
             std::memcpy(p+1,&delta,4);
-            FlushInstructionCache(GetCurrentProcess(),p,5);
+            std::memset(p+5,0x90,c.size-5);
+            FlushInstructionCache(GetCurrentProcess(),p,c.size);
         }
     }
-    while (count) { --count; DWORD unused; VirtualProtect(calls[count].native.site,5,old[count],&unused); }
+    while (count) { --count; DWORD unused; VirtualProtect(calls[count].site,calls[count].size,old[count],&unused); }
     return ok;
 }
 }

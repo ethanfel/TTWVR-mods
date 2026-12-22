@@ -2,11 +2,11 @@
 
 Use loose weapons or throw them. Heavier, faster throws can stagger enemies.
 
-## Install on TTWVR 1.2
+## Install on TTWVR 1.3.4 or 1.2
 
 **[Download Classic (recommended)](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Field-Weapons-Classic.zip)**
 
-TTWVR 1.2 added its own **Drop Weapons** option. Classic turns it off during play and handles grip-release throws and holster returns itself. It also lets you wear a Power Fist on each hand.
+TTWVR has its own **Drop Weapons** option since 1.2. Classic turns it off during play and handles grip-release throws and holster returns itself. It also lets you wear a Power Fist on each hand.
 
 Install **one edition** with your mod manager or extract its ZIP into `Data`. Requires xNVSE and JIP LN NVSE. Enemy pistol throws also require kNVSE.
 

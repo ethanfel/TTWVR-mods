@@ -98,31 +98,46 @@ template<typename T> T field(const BYTE* obj, size_t offset) {
 bool target(const BYTE* base, size_t at, BYTE opcode, size_t dest) {
     return base[at] == opcode && static_cast<int64_t>(at + 5) + field<int32_t>(base, at + 1) == static_cast<int64_t>(dest);
 }
+struct Layout {
+    const char* version;
+    DWORD timestamp, imageSize;
+    size_t settings, menuCall, readCall, test, store, valid[2], tables[2];
+    unsigned rayTracing; // Offset of the live switch in TTWVR's settings.
+};
+constexpr Layout layouts[] = {
+    {"1.3.4",0x6b28607c,0x220d000,0x45880,0,0x4dfc61,0x4dfc66,0x4d1ab,{0x5d9c6d,0x5ae825},{0xad0ca0,0xad0e3c},0x137},
+    {"1.2",0x6b0f3ded,0x20eb000,0xcb44,0x4d1512,0x6e2dd8,0x6e2ddd,0xb5290,{0x87c647,0x8543d4},{0xddc9c0,0xddcb88},0x12f},
+};
+bool setting(const BYTE* code, BYTE opcode, BYTE operands, unsigned offset) {
+    return code[0] == opcode && code[1] == operands && field<unsigned>(code,2) == offset;
+}
 bool connect() {
     auto base = reinterpret_cast<BYTE*>(GetModuleHandleW(L"TTWVR.dll"));
     if (!base) return false;
     auto* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(base);
     auto* nt = reinterpret_cast<IMAGE_NT_HEADERS32*>(base + dos->e_lfanew);
     if (dos->e_magic != IMAGE_DOS_SIGNATURE || nt->Signature != IMAGE_NT_SIGNATURE ||
-        nt->FileHeader.Machine != IMAGE_FILE_MACHINE_I386 || nt->FileHeader.TimeDateStamp != 0x6b0f3ded ||
-        nt->OptionalHeader.SizeOfImage != 0x20eb000 ||
-        !target(base,0xcb44,0xe9,0xac870) || !target(base,0x4d1512,0xe8,0xcb44) ||
-        !target(base,0x6e2dd8,0xe8,0xcb44) || std::memcmp(base+0x6e2ddd,"\x80\xb8\x2f\x01\x00\x00\x00",7) ||
-        std::memcmp(base+0x4d1528,"\x38\x8a\x2f\x01\x00\x00",6) ||
-        std::memcmp(base+0xb5290,"\x88\x91\x2f\x01\x00\x00",6) ||
-        std::memcmp(base+0x87c647,"\x88\x87\x2c\x01\x00\x00",6) ||
-        std::memcmp(base+0x8543d4,"\x88\x86\x2c\x01\x00\x00",6)) return false;
-    auto config = reinterpret_cast<BYTE* (__cdecl*)()>(base + 0xcb44)();
-    if (!config || config[0x12f] > 1) return false;
+        nt->FileHeader.Machine != IMAGE_FILE_MACHINE_I386) return false;
+    const Layout* host = nullptr;
+    for (const auto& layout : layouts)
+        if (nt->FileHeader.TimeDateStamp == layout.timestamp && nt->OptionalHeader.SizeOfImage == layout.imageSize) host = &layout;
+    if (!host || !target(base,host->readCall,0xe8,host->settings) ||
+        (host->menuCall && !target(base,host->menuCall,0xe8,host->settings)) ||
+        !setting(base+host->test,0x80,0xb8,host->rayTracing) || base[host->test+6] ||
+        !setting(base+host->store,0x88,0x91,host->rayTracing) ||
+        !setting(base+host->valid[0],0x88,0x87,0x12c) ||
+        !setting(base+host->valid[1],0x88,0x86,0x12c)) return false;
+    auto config = reinterpret_cast<BYTE* (__cdecl*)()>(base + host->settings)();
+    if (!config || config[host->rayTracing] > 1) return false;
     canPlay = scripts->compile("int m\nbegin Function {}\n let m := GetActiveMenuMode\n SetFunctionValue (eval (m == 0 || m == 1004) && player.GetDead == 0)\nend");
     if (!canPlay || !files.read(choices)) return false;
-    auto xr = reinterpret_cast<void**>(base+0xddc9c0);
+    auto xr = reinterpret_cast<void**>(base+host->tables[0]);
     bool xrReady = XR::installStandard(xr) && XR::installFrameGen(base,xr,logLine);
-    bool vrReady = VR::installStandard(reinterpret_cast<void**>(base+0xddcb88));
+    bool vrReady = VR::installStandard(reinterpret_cast<void**>(base+host->tables[1]));
     if (!xrReady) logLine("OpenXR controller adapter incomplete.");
     if (!vrReady) logLine("OpenVR controller adapter unavailable.");
     if (!xrReady && !vrReady) return false;
-    rt = config + 0x12f;
+    rt = config + host->rayTracing;
     return true;
 }
 bool gameActive() {
@@ -324,7 +339,7 @@ extern "C" void rtAreaMessage(unsigned type, const void* data) {
         if (!playingSave) return;
         if (!initialized) {
             initialized = true; ready = connect();
-            logLine(ready ? "RT Area Map ready." : "RT Area Map unavailable. Check TTWVR 1.2, script interface and map format.");
+            logLine(ready ? "RT Area Map ready." : "RT Area Map unavailable. Check the TTWVR version, script interface and map format.");
         }
         if (ready) tick();
         break;

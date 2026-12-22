@@ -106,7 +106,7 @@ int wmain(int argc,wchar_t **argv) {
   if (argc != 3 && argc != 4) return 2;
   const struct { const wchar_t* argument; const HostLayout* layout; } versions[]{
       {L"116", &host116}, {L"117", &host117}, {L"118", &host118},
-      {L"119", &host119}, {L"120", &host120}};
+      {L"119", &host119}, {L"120", &host120}, {L"134", &host134}};
   const HostLayout* selected = nullptr;
   for (const auto& version : versions)
     if (!wcscmp(argv[1], version.argument)) selected = version.layout;
@@ -116,7 +116,10 @@ int wmain(int argc,wchar_t **argv) {
   const bool wrapped = argc == 4 && wcscmp(argv[3], L"wrapped") == 0;
   const bool mixed = argc == 4 && wcscmp(argv[3], L"mixed") == 0;
   if (argc == 4 && !direct && !wrapped && !mixed) return 2;
-  const bool hasTimed = &build == &host119 || &build == &host120;
+  const ttwvr::ScheduledInputLayout* timing = nullptr;
+  for (const auto& entry : ttwvr::scheduledInputLayouts)
+    if (entry.xrTable == build.openXR.table) timing = &entry;
+  const bool hasTimed = timing != nullptr;
   assert(needsLegacyMotionShaders(&build) == !hasTimed);
   assert(!needsLegacyMotionShaders(nullptr));
   HMODULE host=LoadLibraryW(argv[2]);
@@ -138,7 +141,19 @@ int wmain(int argc,wchar_t **argv) {
   };
   for (auto call : {build.endFrame, build.center, build.restoreHand, build.sleeve,
                     build.autoWrist, build.hover, build.inventory.commit}) checkCall(call);
-  for (unsigned site : build.lootSites) checkCall({site, build.lootPreference});
+  for (unsigned site : build.lootSites) {
+    if (!build.lootPreferencePointer) { checkCall({site, build.lootPreference}); continue; }
+    // mov eax,[preferences]; test eax,eax; jne past; call accessor; mov eax,[eax+hands]
+    auto *load = reinterpret_cast<const unsigned char *>(base + site);
+    uintptr_t pointer;
+    std::memcpy(&pointer, load + 1, sizeof(pointer));
+    assert(load[0] == 0xa1 && pointer == base + build.lootPreferencePointer);
+    unsigned test = 5;
+    while (test < 12 && std::memcmp(load + test, "\x85\xc0\x75", 3)) ++test;
+    assert(test < 12);
+    checkCall({site + test + 4, build.lootPreference});
+    assert(std::memcmp(load + test + 4 + load[test + 3], "\x8b\x40\x50", 3) == 0);
+  }
   const auto *gate = reinterpret_cast<const unsigned char *>(base + build.inventory.gate);
   uintptr_t tab;
   std::memcpy(&tab, gate + 6, sizeof(tab));
@@ -177,9 +192,9 @@ int wmain(int argc,wchar_t **argv) {
   }
   if (hasTimed) {
     DWORD old, ignored;
-    assert(VirtualProtect(xrTable+36, sizeof(void*), PAGE_READWRITE, &old));
-    xrTable[36] = reinterpret_cast<void*>(timedDevice);
-    assert(VirtualProtect(xrTable+36, sizeof(void*), old, &ignored));
+    assert(VirtualProtect(xrTable+timing->timedSlot, sizeof(void*), PAGE_READWRITE, &old));
+    xrTable[timing->timedSlot] = reinterpret_cast<void*>(timedDevice);
+    assert(VirtualProtect(xrTable+timing->timedSlot, sizeof(void*), old, &ignored));
   }
   auto *xrOriginal = xrTable[6];
   assert(InstallHostInput(base,build));
@@ -200,12 +215,8 @@ int wmain(int argc,wchar_t **argv) {
   }
   if (hasTimed) {
     using Timed = bool (__thiscall*)(void*, int64_t, HostFrame*);
-    auto timed = reinterpret_cast<Timed>(xrTable[36]);
-    unsigned manager = 0;
-    for (const auto& entry : ttwvr::scheduledInputLayouts)
-      if (entry.xrTable == build.openXR.table) manager = entry.manager;
-    assert(manager);
-    auto& mode = reinterpret_cast<BYTE*>(host)[manager+0x210];
+    auto timed = reinterpret_cast<Timed>(xrTable[timing->timedSlot]);
+    auto& mode = reinterpret_cast<BYTE*>(host)[timing->manager + timing->modeOffset];
     xrBackend = &xrTable;
     xrPulse = reinterpret_cast<HostPulse>(xrTable[build.pulseSlot]);
     mode = 1;

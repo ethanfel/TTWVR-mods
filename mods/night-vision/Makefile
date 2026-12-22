@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 WINCXX ?= i686-w64-mingw32-g++
-HOST_VERSION := 1.2.0
+HOST_VERSION := 1.3.4
 REVISION := 1
 VERSION := $(HOST_VERSION)-r$(REVISION)
 # xNVSE exposes a single integer. Use the same decimal fields as the other TTWVR addons.

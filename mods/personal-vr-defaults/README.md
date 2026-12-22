@@ -1,8 +1,8 @@
 # Personal VR Defaults
 
-Press **Y** in **VR Settings** to restore your own preset for all 20 settings in TTWVR 1.2. You can still change individual settings while playing. The included preset uses 275% resolution, DLSS Quality, ray tracing on, and frame generation on.
+Press **Y** in **VR Settings** to restore your own preset for all 20 settings in TTWVR 1.3.4 and 1.2. You can still change individual settings while playing. The included preset uses 275% resolution, DLSS Quality, ray tracing on, and frame generation on.
 
-Requires **TTWVR 1.2 or 1.1.9** on Windows with xNVSE and Mod Organizer 2. [Download the mod ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Personal-VR-Defaults.zip)
+Requires **TTWVR 1.3.4, 1.2 or 1.1.9** on Windows with xNVSE and Mod Organizer 2. [Download the mod ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-Personal-VR-Defaults.zip)
 
 ## Set your defaults
 

@@ -1,6 +1,6 @@
 # RT Lighting Intensity
 
-Adjust the brightness of ray-traced lighting from the headset. The **RT Lighting** slider sits directly below **Ray Tracing** in **VR Settings**. It supports TTWVR 1.2 on Windows with xNVSE.
+Adjust the brightness of ray-traced lighting from the headset. The **RT Lighting** slider sits directly below **Ray Tracing** in **VR Settings**. It supports TTWVR 1.3.4 and 1.2 with xNVSE.
 
 1. Install the ZIP in Mod Organizer 2 and enable the mod in your profile. [Download the mod ZIP](https://github.com/ethanfel/TTWVR-mods/releases/download/current/TTWVR-RT-Lighting-Intensity.zip)
 2. Launch Fallout through MO2, open **VR Settings**, and turn on **Ray Tracing**.

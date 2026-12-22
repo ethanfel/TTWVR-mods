@@ -4,6 +4,7 @@
 #include <atomic>
 #include <algorithm>
 #include <cstring>
+#include <vector>
 #include "Host.h"
 #ifdef FIELD_WEAPONS_CLASSIC
 #include "LeftFist.h"
@@ -18,10 +19,13 @@ using namespace detail;
 Ptr base;
 const Layout* layout;
 const ReloadLayout* reload;
+const NativeLayout* native; // 1.2 and later, in either edition
 using DropTick=bool (__cdecl*)(Ptr,double);
 DropTick originalDropTick;
 thread_local bool nativeGameThread;
 bool floorLayout;
+const ClassicLayout& classic() { return native->classic; }
+Ptr hostSettings() { return reinterpret_cast<Ptr (__cdecl*)()>(base+native->settings)(); }
 SRWLOCK dropLock=SRWLOCK_INIT;
 DropBatch drops;
 unsigned dropCount;
@@ -44,7 +48,7 @@ using SlotLookup=int (__cdecl*)(Ptr);
 using RemoveWeapon=int (__cdecl*)(Ptr,Ptr,int,Ptr*,int*,Ptr);
 thread_local int* removingSlot;
 int __cdecl observeRemovedSlot(Ptr stack) {
-    int seat=reinterpret_cast<SlotLookup>(base+0x137c90)(stack);
+    int seat=reinterpret_cast<SlotLookup>(base+native->removedSlot.target)(stack);
     if (removingSlot && seat>=0 && seat<8) *removingSlot=seat+1;
     return seat;
 }
@@ -52,8 +56,8 @@ int __cdecl observeRemoval(Ptr pc,Ptr form,int requested,Ptr* world,int* previou
     int slot=0;
     int* outer=removingSlot;
     removingSlot=&slot;
-    const bool temporary=*reinterpret_cast<Ptr*>(base+0x19187f8)==form;
-    const int status=reinterpret_cast<RemoveWeapon>(base+0x131f40)(pc,form,requested,world,previous,reason);
+    const bool temporary=*reinterpret_cast<Ptr*>(base+native->temporaryForm)==form;
+    const int status=reinterpret_cast<RemoveWeapon>(base+native->remove.target)(pc,form,requested,world,previous,reason);
     removingSlot=outer;
     if (status==0 && world && *world) {
         const unsigned gun=objectId(form);
@@ -103,9 +107,7 @@ bool __cdecl observeDrop(Ptr record,double time) {
         Ptr ref=game::lookup(game::field<unsigned>(record,0));
         if (dt>0.f && pc && game::eligible(ref) && game::ptr(pc,0x40)==game::ptr(ref,0x40) &&
             game::id(game::ptr(ref,0x20))==game::field<unsigned>(record,4)) {
-            using Settings=Ptr (__cdecl*)();
-            const Ptr settings=reinterpret_cast<Settings>(base+0xcb44)();
-            const float gravity=9.81f*game::field<float>(settings,0x28);
+            const float gravity=9.81f*game::field<float>(hostSettings(),0x28);
             Vec position=game::field<Vec>(record,8), velocity=game::field<Vec>(record,0x14);
             if (dropfloor::constrain(pc,position,velocity,dt,gravity)) {
                 std::memcpy(record+0x10,&position.z,sizeof(float));
@@ -123,7 +125,7 @@ bool __cdecl takeNativeWeapon(int hand) {
     Ptr ref=held(hand);
     const PickupSource source{objectId(ref),objectId(ref ? *reinterpret_cast<Ptr*>(ref+0x20) : nullptr)};
     notifyPickup(ref,false);
-    bool taken=reinterpret_cast<NativeTake>(base+0x1fdd00)(hand);
+    bool taken=reinterpret_cast<NativeTake>(base+native->take.target)(hand);
     if (taken) {
         AcquireSRWLockExclusive(&dropLock);
         lastPickup=source;
@@ -144,43 +146,52 @@ void writeCall(Ptr site,uintptr_t to) {
     FlushInstructionCache(GetCurrentProcess(),site,5);
 }
 
-struct CallSite { unsigned rva, original; uintptr_t callback; DWORD protection{}; };
-template<size_t N> bool installCalls(CallSite (&sites)[N]) {
-    for (const auto& site:sites) if (!pointsTo(base+site.rva,site.original)) return false;
+bool pointsTo(const CallAt& call) { return pointsTo(base+call.site,call.target); }
+bool usesTable(const TableUse& use,unsigned table) {
+    return !std::memcmp(base+use.site,use.opcode,sizeof use.opcode) && game::ptr(base,use.site+3)==base+table;
+}
+
+struct CallSite { CallAt call; uintptr_t callback; DWORD protection{}; };
+bool installCalls(std::vector<CallSite> sites) {
+    // A host without one of these calls leaves its entry empty.
+    sites.erase(std::remove_if(sites.begin(),sites.end(),[](const CallSite& s) { return !s.call.site; }),sites.end());
+    for (const auto& site:sites) if (!pointsTo(site.call)) return false;
     size_t writable=0;
     for (auto& site:sites) {
-        if (!VirtualProtect(base+site.rva,5,PAGE_EXECUTE_READWRITE,&site.protection)) break;
+        if (!VirtualProtect(base+site.call.site,5,PAGE_EXECUTE_READWRITE,&site.protection)) break;
         ++writable;
     }
-    bool installed=writable==std::size(sites);
+    bool installed=writable==sites.size();
     if (installed) {
-        for (const auto& site:sites) writeCall(base+site.rva,site.callback);
+        for (const auto& site:sites) writeCall(base+site.call.site,site.callback);
     }
     DWORD ignored;
     while (writable) {
         auto& site=sites[--writable];
-        VirtualProtect(base+site.rva,5,site.protection,&ignored);
+        VirtualProtect(base+site.call.site,5,site.protection,&ignored);
     }
     return installed;
 }
 
 bool connectDropTick() {
-    // Shared tick for immediate and deferred TTWVR 1.2 drops, including either hand.
-    const unsigned char expected[]={0x50,0xe8,0xa9,0xea,0xff,0xff,0x83,0xc4,0x0c,0x84,0xc0};
-    const unsigned char reads[]={0xf2,0x0f,0x5c,0x4f,0x58,0xff,0x37,0xf2,0x0f,0x11,0x5f,0x58};
-    Ptr call=base+0x4d7422;
-    if (std::memcmp(call-1,expected,sizeof expected) || std::memcmp(base+0x4d5f1c,reads,sizeof reads))
-        return false;
+    // Shared tick for immediate and deferred TTWVR drops, including either hand.
+    const unsigned char after[]={0x83,0xc4,0x0c,0x84,0xc0};
+    const unsigned char reads[]={0xf2,0x0f,0x5c,0x4f,0x58}, stores[]={0xf2,0x0f,0x11,0x5f,0x58};
+    Ptr call=base+native->dropTick.site;
+    if (call[-1]!=0x50 || !pointsTo(native->dropTick) || std::memcmp(call+5,after,sizeof after) ||
+        std::memcmp(base+native->tickReadsTime,reads,sizeof reads) ||
+        std::memcmp(base+native->tickStoresTime,stores,sizeof stores)) return false;
     DWORD old,ignored;
     if (!VirtualProtect(call,5,PAGE_EXECUTE_READWRITE,&old)) return false;
     // Match the native phase check, gravity accessor, and final position write.
+    // 1.3.4 already stops a falling weapon at the floor in this tick.
     const unsigned char phase[]={0x83,0x7f,0x68,0x02};
     const unsigned char units[]={0xe8,0x93,0x6b,0xb3,0xff};
     const unsigned char positionZ[]={0xf3,0x0f,0x11,0x4f,0x10};
-    floorLayout=!std::memcmp(base+0x4d5f96,phase,sizeof phase) &&
-        !std::memcmp(base+0x4d5fac,units,sizeof units) &&
-        !std::memcmp(base+0x4d6009,positionZ,sizeof positionZ);
-    originalDropTick=reinterpret_cast<DropTick>(base+0x4d5ed0);
+    floorLayout=native->floorPhase && !std::memcmp(base+native->floorPhase,phase,sizeof phase) &&
+        !std::memcmp(base+native->floorUnits,units,sizeof units) &&
+        !std::memcmp(base+native->floorPosition,positionZ,sizeof positionZ);
+    originalDropTick=reinterpret_cast<DropTick>(base+native->dropTick.target);
     DWORD dest=DWORD(reinterpret_cast<uintptr_t>(observeDrop)-reinterpret_cast<uintptr_t>(call+5));
     std::memcpy(call+1,&dest,sizeof dest);
     FlushInstructionCache(GetCurrentProcess(),call,5);
@@ -253,7 +264,7 @@ void __cdecl updateGloveHolsters(Ptr frame,Ptr pc,int kind,bool drawn,Ptr weapon
         if (glove>=0 && wornFists[glove].load()==weapon) {
             const int hand=1-glove;
             // Keep an accepted pull alive as the hand leaves the sphere.
-            int pending=game::field<int>(base,0x132b150+8*hand);
+            int pending=game::field<int>(base,classic().pendingPulls+8*hand);
             if (unsigned(pending)<8 || (grips[hand] && holsterAt(pc,hand))) {
                 freeGrip[hand]=grips[hand];
                 grips=freeGrip;
@@ -261,10 +272,15 @@ void __cdecl updateGloveHolsters(Ptr frame,Ptr pc,int kind,bool drawn,Ptr weapon
             }
         }
     }
-    reinterpret_cast<HolsterUpdate>(base+0x25a2e0)(frame,pc,kind,drawn,weapon,grips,timeLow,timeHigh,allowPull);
+    reinterpret_cast<HolsterUpdate>(base+classic().holsterUpdate.target)(frame,pc,kind,drawn,weapon,grips,timeLow,timeHigh,allowPull);
 }
 bool __cdecl holsterHandAvailable(int hand) {
-    return freeGloveHand(hand) || reinterpret_cast<bool (__cdecl*)(int)>(base+0x2d038)(hand);
+    return freeGloveHand(hand) || reinterpret_cast<bool (__cdecl*)(int)>(base+classic().handAvailable.target)(hand);
+}
+// 1.3.4 also refuses a hand that could be supporting the drawn weapon.
+// The hand beside a worn glove never does.
+bool __cdecl holsterHandSupports(int hand) {
+    return !freeGloveHand(hand) && reinterpret_cast<bool (__cdecl*)(int)>(base+classic().supportHand.target)(hand);
 }
 bool companionWeapon(int hand,Ptr form) {
     if (!freeGloveHand(hand) || game::type(form)!=0x28) return false;
@@ -282,9 +298,9 @@ bool secondFist(int hand,Ptr form) {
 // its selected resolver to carry the same inventory instance into the game tick.
 bool __cdecl drawSecondFist(int hand,Ptr form,int slot) {
     if (!secondFist(hand,form))
-        return reinterpret_cast<bool (__cdecl*)(int,Ptr,int)>(base+0x20b44)(hand,form,slot);
+        return reinterpret_cast<bool (__cdecl*)(int,Ptr,int)>(base+classic().drawSecond.target)(hand,form,slot);
     if (unsigned(slot)>=8) return false;
-    Ptr call=base+0x261dc1;
+    Ptr call=base+classic().resolveCall;
     if (*call!=0xe8) return false;
     using Resolve=bool (__cdecl*)(Ptr,int,Ptr);
     auto resolve=reinterpret_cast<Resolve>(call+5+game::field<int>(call,1));
@@ -298,7 +314,7 @@ bool __cdecl drawSecondFist(int hand,Ptr form,int slot) {
 }
 bool __cdecl allowHolsterWeapon(int hand,Ptr form) {
     return secondFist(hand,form) || companionWeapon(hand,form) ||
-        reinterpret_cast<bool (__cdecl*)(int,Ptr)>(base+0x30ba7)(hand,form);
+        reinterpret_cast<bool (__cdecl*)(int,Ptr)>(base+classic().allowWeapon.target)(hand,form);
 }
 struct FistDraw { Ptr form{}; DWORD time{}; int slot{}; };
 FistDraw fistDraws[2]{};
@@ -308,21 +324,21 @@ bool __cdecl useSecondaryWeapon(int hand,Ptr form) {
     // Use its ordinary draw so grenades/mines retain their native throw state.
     if (secondFist(hand,form)) return true;
     if (companionWeapon(hand,form)) return false;
-    return reinterpret_cast<bool (__cdecl*)(int,Ptr)>(base+0x30ba7)(hand,form);
+    return reinterpret_cast<bool (__cdecl*)(int,Ptr)>(base+classic().secondWeapon.target)(hand,form);
 }
 bool __cdecl drawCompanion(int hand,Ptr form) {
-    const bool accepted=reinterpret_cast<bool (__cdecl*)(int,Ptr)>(base+0xbc26)(hand,form);
+    const bool accepted=reinterpret_cast<bool (__cdecl*)(int,Ptr)>(base+classic().drawNative.target)(hand,form);
     if (accepted && resolvingFistDraw) *resolvingFistDraw=form;
     return accepted;
 }
 bool __cdecl previewEquip(Ptr pc,Ptr item) {
     // Equipping during hover would remove the glove before the pull commits.
     if (wornCombatHand()>=0) return false;
-    return reinterpret_cast<bool (__cdecl*)(Ptr,Ptr)>(base+0x29951)(pc,item);
+    return reinterpret_cast<bool (__cdecl*)(Ptr,Ptr)>(base+classic().previewEquip.target)(pc,item);
 }
 bool __cdecl activeDrawnWeapon(int kind) {
     if (kind==0 && wornCombatHand()>=0) return true;
-    return reinterpret_cast<bool (__cdecl*)(int)>(base+0x1735f)(kind);
+    return reinterpret_cast<bool (__cdecl*)(int)>(base+classic().drawnWeapon.target)(kind);
 }
 bool __cdecl visibleNativeWeapon(int kind) {
     // The left glove has its own skinned model. Activating the right rigid
@@ -331,29 +347,63 @@ bool __cdecl visibleNativeWeapon(int kind) {
         int hand=wornCombatHand();
         if (hand>=0) return !pair.twoFists && hand==1;
     }
-    return reinterpret_cast<bool (__cdecl*)(int)>(base+0x1735f)(kind);
+    return reinterpret_cast<bool (__cdecl*)(int)>(base+classic().visible[0].target)(kind);
+}
+bool nativeLeftHanded() {
+    return reinterpret_cast<bool (__cdecl*)()>(base+classic().leftHanded[0].target)();
 }
 bool __cdecl meleeLeftHanded() {
     int hand=wornCombatHand();
     if (hand>=0) return hand==0;
-    return reinterpret_cast<bool (__cdecl*)()>(base+0x16aef)();
+    return nativeLeftHanded();
 }
 // VATS uses the gamepad attack channel for whichever weapon Fallout equipped.
 using VatsMenuInput=void (__thiscall*)(Ptr,Ptr);
-void __fastcall vatsMenuInput(Ptr controls,Ptr,Ptr pad) {
-    auto native=reinterpret_cast<VatsMenuInput>(base+0x13e7b);
-    if (wornCombatHand()!=0) {
-        native(controls,pad);
-        return;
-    }
-    const bool readyBefore=controls[0xd8b]!=0;
-    native(controls,pad); // Stick, accept, cancel, and all other menu buttons.
-    Ptr settings=reinterpret_cast<Ptr (__cdecl*)()>(base+0xcb44)();
+void vatsLeftTrigger(Ptr controls,Ptr pad,bool readyBefore) {
     const float trigger=std::clamp(game::field<float>(controls,0x170),0.f,1.f);
-    const bool ready=readyBefore || trigger<=game::field<float>(settings,0x654);
-    controls[0xd8b]=ready;
+    const bool ready=readyBefore || trigger<=game::field<float>(hostSettings(),classic().triggerThreshold);
+    controls[classic().triggerReady]=ready;
     pad[3]=ready ? static_cast<unsigned char>(trigger*255.f) : 0;
 }
+void __fastcall vatsMenuInput(Ptr controls,Ptr,Ptr pad) {
+    auto next=reinterpret_cast<VatsMenuInput>(base+classic().vatsMenu.target);
+    const bool left=wornCombatHand()==0, readyBefore=controls[classic().triggerReady]!=0;
+    next(controls,pad); // Stick, accept, cancel, and all other menu buttons.
+    if (left) vatsLeftTrigger(controls,pad,readyBefore);
+}
+
+}
+// 1.3.4 has the menu routine inline, with its controls in ESI. Sample the latch
+// at the call before it and add the glove at the stick conversion that ends it.
+extern "C" {
+uintptr_t fwVatsMenuNext[2]{};
+void fwVatsMenuBegin();
+void fwVatsMenuEnd();
+static bool vatsReadyBefore;
+void __attribute__((force_align_arg_pointer)) fwVatsMenuEnter(Ptr controls) {
+    vatsReadyBefore=controls[classic().triggerReady]!=0;
+}
+void __attribute__((force_align_arg_pointer)) fwVatsMenuLeave(Ptr controls,Ptr pad) {
+    if (wornCombatHand()==0) vatsLeftTrigger(controls,pad,vatsReadyBefore);
+}
+}
+asm(R"(
+.text
+.globl _fwVatsMenuBegin, _fwVatsMenuEnd
+_fwVatsMenuBegin:
+    pushl %esi
+    call _fwVatsMenuEnter
+    addl $4, %esp
+    jmp *_fwVatsMenuNext
+_fwVatsMenuEnd:
+    leal 0x20(%esp), %eax
+    pushl %eax
+    pushl %esi
+    call _fwVatsMenuLeave
+    addl $8, %esp
+    jmp *_fwVatsMenuNext+4
+)");
+namespace {
 
 // World VATS runs the ordinary gameplay input routine. Select its existing
 // left-melee trigger path only for the duration of this VATS input sample.
@@ -362,16 +412,16 @@ using WorldVatsInput=void (__thiscall*)(Ptr,float,Ptr,Ptr);
 void __fastcall worldVatsInput(Ptr controls,Ptr,float delta,Ptr pad,Ptr actions) {
     const bool previous=leftGloveVats;
     leftGloveVats=wornCombatHand()==0;
-    reinterpret_cast<WorldVatsInput>(base+0x2f1a8)(controls,delta,pad,actions);
+    reinterpret_cast<WorldVatsInput>(base+classic().worldVats.target)(controls,delta,pad,actions);
     leftGloveVats=previous;
 }
 int __cdecl vatsTriggerKind() {
-    int kind=reinterpret_cast<int (__cdecl*)()>(base+0x896390)();
+    int kind=reinterpret_cast<int (__cdecl*)()>(base+classic().triggerKind.target)();
     // Only this input selector groups weapons by kind (1/2 = hand-held melee).
     return leftGloveVats && kind==0 ? 1 : kind;
 }
 bool __cdecl vatsTriggerLeft() {
-    return leftGloveVats || reinterpret_cast<bool (__cdecl*)()>(base+0x16aef)();
+    return leftGloveVats || reinterpret_cast<bool (__cdecl*)()>(base+classic().triggerLeft.target)();
 }
 // Keep the gun in TTWVR's active reload slot. The glove lends its inventory
 // entry only for a native offhand impact, which restores the gun on return.
@@ -380,10 +430,10 @@ bool pairHooks;
 bool handoffReloadInUse(Ptr gun) {
     if (!reloadActive(gun)) return false;
     int mag=game::field<int>(base,reload->magazineState);
-    return (mag>=1 && mag<=3) || game::field<int>(base,0x1cfab58)==1 || base[0x1cfab9d];
+    return (mag>=1 && mag<=3) || game::field<int>(base,classic().spareState)==1 || base[classic().slideHeld];
 }
 bool reloadContact(int hand,Ptr gun) {
-    if (!input(hand).tracked || reinterpret_cast<bool (__cdecl*)(int)>(base+0x29528)(hand)) return true;
+    if (!input(hand).tracked || reinterpret_cast<bool (__cdecl*)(int)>(base+classic().handHolding)(hand)) return true;
     if (!reloadActive(gun)) return false;
     if (handoffReloadInUse(gun)) return true; // support hand owns a magazine or the slide
     // The magazine and slide use the gun's support hand. Cover the initial
@@ -398,20 +448,20 @@ bool reloadContact(int hand,Ptr gun) {
     return false;
 }
 bool glovePunch{};
+bool nativePairActive() { return reinterpret_cast<bool (__cdecl*)()>(base+classic().nativePair)(); }
 void __cdecl classifyGlove(Ptr pc,int weaponType) {
-    reinterpret_cast<void (__cdecl*)(Ptr,int)>(base+0x28abc0)(pc,weaponType);
+    reinterpret_cast<void (__cdecl*)(Ptr,int)>(base+classic().classify.target)(pc,weaponType);
     glovePunch=false;
-    if (!pair.gun || game::equipped(pc)!=pair.gun ||
-        reinterpret_cast<bool (__cdecl*)()>(base+0x2f130)()) return;
+    if (!pair.gun || game::equipped(pc)!=pair.gun || nativePairActive()) return;
     const bool ready=pair.twoFists ? input(pair.hand).tracked : !reloadContact(pair.hand,pair.gun);
     const bool primaryTracked=pair.twoFists && input(1-pair.hand).tracked;
-    const int count=std::clamp(game::field<int>(base,0x191cce8),0,420);
-    auto* kinds=reinterpret_cast<int*>(base+0x1923200);
+    const int count=std::clamp(game::field<int>(base,classic().colliderCount),0,420);
+    auto* kinds=reinterpret_cast<int*>(base+classic().colliderKinds);
     // The two hands are collider groups 0 and 1. Groups 2 and 3 include
     // the gun and its bash contacts and retain their original classification.
     bool otherBare=false;
     for (int i=0;i<count;++i) {
-        int group=game::field<int>(base,0x191d390+36*i);
+        int group=game::field<int>(base,classic().colliders+36*i);
         if (group==pair.hand) kinds[i]=ready ? 1 : -1;
         else if (pair.twoFists && group==1-pair.hand) kinds[i]=primaryTracked ? 0 : -1;
         else if (kinds[i]==1) otherBare=true;
@@ -419,7 +469,7 @@ void __cdecl classifyGlove(Ptr pc,int weaponType) {
     glovePunch=ready && !otherBare;
 }
 Ptr __cdecl offhandEntry() {
-    return strikingEntry ? strikingEntry : reinterpret_cast<Ptr (__cdecl*)()>(base+0x1b21b)();
+    return strikingEntry ? strikingEntry : reinterpret_cast<Ptr (__cdecl*)()>(base+classic().impactEntry.target)();
 }
 using Hit=void (__cdecl*)(Ptr,Ptr,int,const Vec*,const Vec*,int,int,const Vec*,int);
 void __cdecl offhandHit(Ptr pc,Ptr target,int limb,const Vec* a,const Vec* b,int power,int world,const Vec* c,int kind) {
@@ -429,14 +479,14 @@ void __cdecl offhandHit(Ptr pc,Ptr target,int limb,const Vec* a,const Vec* b,int
         strikingEntry=game::itemEntry(pc,pair.fist);
         if (strikingEntry) kind=3;
     }
-    reinterpret_cast<Hit>(base+0x284690)(pc,target,limb,a,b,power,world,c,kind);
+    reinterpret_cast<Hit>(base+classic().impact.target)(pc,target,limb,a,b,power,world,c,kind);
     strikingEntry=old;
 }
 bool __cdecl automaticHolster(Ptr pc) {
     // This is the host's automatic put-away call, after it releases the draw hand.
     Ptr form=game::equipped(pc);
     if (form && (form==wornFists[0].load() || form==wornFists[1].load())) return false;
-    return reinterpret_cast<bool (__cdecl*)(Ptr)>(base+0x25e690)(pc);
+    return reinterpret_cast<bool (__cdecl*)(Ptr)>(base+classic().autoStow.target)(pc);
 }
 void __cdecl observeSlot(int hand,int slot,unsigned a,unsigned b,unsigned c,unsigned d,
                          unsigned e,unsigned f,unsigned g,unsigned h) {
@@ -543,49 +593,47 @@ bool connect() {
     auto nt=reinterpret_cast<IMAGE_NT_HEADERS32*>(base+dos->e_lfanew);
     if (nt->Signature!=IMAGE_NT_SIGNATURE || nt->FileHeader.Machine!=IMAGE_FILE_MACHINE_I386 ||
         nt->OptionalHeader.Magic!=IMAGE_NT_OPTIONAL_HDR32_MAGIC) return false;
-    const bool host120=nt->FileHeader.TimeDateStamp==0x6b0f3ded && nt->OptionalHeader.SizeOfImage==0x20eb000;
-    if (classicEdition && !host120) return false;
-    if (host120 && !classicEdition) return connectDropTick();
+    native=nullptr;
+    for (const auto& candidate : nativeLayouts)
+        if (nt->FileHeader.TimeDateStamp==candidate.timestamp &&
+            nt->OptionalHeader.SizeOfImage==candidate.imageSize) native=&candidate;
+    if (classicEdition && !native) return false;
+    if (native && !classicEdition) return connectDropTick();
     for (const auto& candidate : layouts) {
         if (nt->FileHeader.TimeDateStamp!=candidate.timestamp ||
             nt->OptionalHeader.SizeOfImage!=candidate.imageSize || !matches(candidate)) continue;
-        if constexpr(classicEdition) bodytrace::attach(base,base+candidate.xrTable);
+        if constexpr(classicEdition) bodytrace::attach(base,base+candidate.xrTable,*native);
         bool xr=attachMethod(candidate.xrTable,6,Reader<0>::next,Reader<0>::poll);
         bool vr=attachMethod(candidate.vrTable,6,Reader<1>::next,Reader<1>::poll);
-        // The scheduled game update calls method 36 with a display time and skips method 6.
-        // OpenVR's method 36 is a stub. Its gameplay input stays on the ordinary path.
-        const unsigned char dispatch[]{0x8b,0x80,0x90,0,0,0,0xff,0xd0};
+        // The scheduled game update calls method 36 (41 in 1.3.4) with a display time and
+        // skips method 6. OpenVR's is a stub. Its gameplay input stays on the ordinary path.
+        const unsigned char dispatch[]{0x8b,0x80,static_cast<unsigned char>(candidate.timedMethod*4),0,0,0,0xff,0xd0};
         bool timed=candidate.timedDispatch && !std::memcmp(base+candidate.timedDispatch,dispatch,sizeof dispatch) &&
-            attachMethod(candidate.xrTable,36,nextTimedPoll,timedPoll);
+            attachMethod(candidate.xrTable,candidate.timedMethod,nextTimedPoll,timedPoll);
         if (xr || vr || timed) {
             layout=&candidate;
             // Hosts since 1.1.8 also restore a
             // per-slot reload record, including live/spent shells and the action.
             const unsigned char capture[]{0x83,0xec,0x34,0x80,0x3d};
-            const unsigned char remember[]{0x56,0xff,0x74,0x24,0x10,0xe8};
             const unsigned char restore[]{0x83,0xec,0x38,0x83,0x3d};
             const unsigned char slot[]{0x83,0xec,0x1c,0xa1};
             const auto* r=candidate.reload;
             if (r && !std::memcmp(base+r->capture,capture,sizeof capture) &&
-                !std::memcmp(base+r->remember,remember,sizeof remember) &&
+                !std::memcmp(base+r->remember,r->rememberStart,sizeof r->rememberStart) &&
                 !std::memcmp(base+r->restore,restore,sizeof restore) &&
                 !std::memcmp(base+r->slot,slot,sizeof slot)) {
-                Ptr call=base+r->restoreFindCall;
-                int displacement;
-                std::memcpy(&displacement,call+1,4);
-                if (call[0]==0xe8 && displacement==int(r->find)-int(r->restoreFindCall+5))
-                    reload=r;
+                if (!r->restoreFindCall || pointsTo(base+r->restoreFindCall,r->find)) reload=r;
             }
         }
         break;
     }
     return layout!=nullptr;
 }
-// The 1.2 grip handler gets the held base form once, before it records a
+// The grip handler gets the held base form once, before it records a
 // temporary weapon or transfers inventory. Leave eligible weapons physically
 // held until the game thread takes their exact reference using the Classic path.
 static Ptr __cdecl nativePickupCandidate(int hand) {
-    auto candidate=reinterpret_cast<Ptr (__cdecl*)(int)>(base+0xcb6c)(hand);
+    auto candidate=reinterpret_cast<Ptr (__cdecl*)(int)>(base+classic().candidate.target)(hand);
     if (game::type(candidate)==0x28) {
         Ptr ref=held(hand);
         if (game::ptr(ref,0x20)==candidate && game::eligible(ref)) return nullptr;
@@ -611,33 +659,40 @@ void setWornFist(int hand,Ptr form) {
 #endif
 }
 bool enableWornMelee() {
-    if (!classicEdition || reload!=&detail::reload120) return false;
-    CallSite sites[]{
-        {0x2635f8,0x25a2e0,reinterpret_cast<uintptr_t>(updateGloveHolsters)},
-        {0x25a702,0x2d038,reinterpret_cast<uintptr_t>(holsterHandAvailable)},
-        {0x25b0c5,0x30ba7,reinterpret_cast<uintptr_t>(allowHolsterWeapon)},
-        {0x261df5,0x30ba7,reinterpret_cast<uintptr_t>(useSecondaryWeapon)},
-        {0x261e07,0x20b44,reinterpret_cast<uintptr_t>(drawSecondFist)},
-        {0x26200b,0xbc26,reinterpret_cast<uintptr_t>(drawCompanion)},
-        {0x25a928,0x29951,reinterpret_cast<uintptr_t>(previewEquip)},
+    if (!classicEdition || !native || !reload) return false;
+    const auto& c=classic();
+    if (c.vatsMenuEnd.site) {
+        fwVatsMenuNext[0]=reinterpret_cast<uintptr_t>(base+c.vatsMenuBegin.target);
+        fwVatsMenuNext[1]=reinterpret_cast<uintptr_t>(base+c.vatsMenuEnd.target);
+    }
+    pairHooks=installCalls({
+        {c.holsterUpdate,reinterpret_cast<uintptr_t>(updateGloveHolsters)},
+        {c.handAvailable,reinterpret_cast<uintptr_t>(holsterHandAvailable)},
+        {c.supportHand,reinterpret_cast<uintptr_t>(holsterHandSupports)},
+        {c.allowWeapon,reinterpret_cast<uintptr_t>(allowHolsterWeapon)},
+        {c.secondWeapon,reinterpret_cast<uintptr_t>(useSecondaryWeapon)},
+        {c.drawSecond,reinterpret_cast<uintptr_t>(drawSecondFist)},
+        {c.drawNative,reinterpret_cast<uintptr_t>(drawCompanion)},
+        {c.previewEquip,reinterpret_cast<uintptr_t>(previewEquip)},
         // Already drawn, no live grip override: should this weapon be considered out?
-        {0x25bd40,0x1735f,reinterpret_cast<uintptr_t>(activeDrawnWeapon)},
+        {c.drawnWeapon,reinterpret_cast<uintptr_t>(activeDrawnWeapon)},
         // Biped glove refresh and per-frame weapon-node visibility query the same
         // draw state independently. Keep the worn model visible on grip release.
-        {0x2631c1,0x1735f,reinterpret_cast<uintptr_t>(visibleNativeWeapon)},
-        {0x4b3ff2,0x1735f,reinterpret_cast<uintptr_t>(visibleNativeWeapon)},
+        {c.visible[0],reinterpret_cast<uintptr_t>(visibleNativeWeapon)},
+        {c.visible[1],reinterpret_cast<uintptr_t>(visibleNativeWeapon)},
         // TTWVR chooses the striking fist and routes impact haptics separately.
-        {0x2856c6,0x16aef,reinterpret_cast<uintptr_t>(meleeLeftHanded)},
-        {0x280e50,0x16aef,reinterpret_cast<uintptr_t>(meleeLeftHanded)},
-        {0x89141d,0x13e7b,reinterpret_cast<uintptr_t>(vatsMenuInput)},
-        {0x8913b6,0x2f1a8,reinterpret_cast<uintptr_t>(worldVatsInput)},
-        {0x88f2b2,0x896390,reinterpret_cast<uintptr_t>(vatsTriggerKind)},
-        {0x88f2b9,0x16aef,reinterpret_cast<uintptr_t>(vatsTriggerLeft)},
-        {0x285914,0x28abc0,reinterpret_cast<uintptr_t>(classifyGlove)},
-        {0x289596,0x284690,reinterpret_cast<uintptr_t>(offhandHit)},
-        {0x2846f6,0x1b21b,reinterpret_cast<uintptr_t>(offhandEntry)}
-    };
-    pairHooks=installCalls(sites);
+        {c.leftHanded[0],reinterpret_cast<uintptr_t>(meleeLeftHanded)},
+        {c.leftHanded[1],reinterpret_cast<uintptr_t>(meleeLeftHanded)},
+        {c.vatsMenu,reinterpret_cast<uintptr_t>(vatsMenuInput)},
+        {c.vatsMenuBegin,reinterpret_cast<uintptr_t>(fwVatsMenuBegin)},
+        {c.vatsMenuEnd,reinterpret_cast<uintptr_t>(fwVatsMenuEnd)},
+        {c.worldVats,reinterpret_cast<uintptr_t>(worldVatsInput)},
+        {c.triggerKind,reinterpret_cast<uintptr_t>(vatsTriggerKind)},
+        {c.triggerLeft,reinterpret_cast<uintptr_t>(vatsTriggerLeft)},
+        {c.classify,reinterpret_cast<uintptr_t>(classifyGlove)},
+        {c.impact,reinterpret_cast<uintptr_t>(offhandHit)},
+        {c.impactEntry,reinterpret_cast<uintptr_t>(offhandEntry)}
+    });
     return pairHooks;
 }
 bool primaryHolster(int hand,int slot) {
@@ -647,8 +702,8 @@ bool pouchSpot(Ptr pc,Vec& center,float& radius) {
     if (!pairHooks || !pc) return false;
     using Spot=bool (__cdecl*)(Ptr,int,Vec*,float*,Vec*);
     Vec direction{}; float metres{};
-    if (!reinterpret_cast<Spot>(base+0x29753)(pc,0,&center,&metres,&direction)) return false;
-    radius=metres*game::field<float>(base,0x13de3d8);
+    if (!reinterpret_cast<Spot>(base+classic().pouchSpot)(pc,0,&center,&metres,&direction)) return false;
+    radius=metres*game::field<float>(base,classic().units);
     return center.valid() && radius>0 && std::isfinite(radius);
 }
 bool reloadHandBusy(Ptr pc,int hand,Ptr gun) {
@@ -656,15 +711,14 @@ bool reloadHandBusy(Ptr pc,int hand,Ptr gun) {
     Vec center{},grip{},angles{}; float radius{};
     if (!reloadActive(gun) || !pouchSpot(pc,center,radius)) return false;
     if (pose(hand,grip,angles) && (center-grip).length()<=radius) return true;
-    Ptr wrist=game::ptr(base,0x1916c18+4*hand);
+    Ptr wrist=game::ptr(base,classic().wrists+4*hand);
     Vec joint{};
     return wrist && ReadProcessMemory(GetCurrentProcess(),wrist+0x8c,&joint,sizeof joint,nullptr) &&
            joint.valid() && (center-joint).length()<=radius;
 }
 bool pairFist(int hand,Ptr fist,Ptr gun) {
 #ifdef FIELD_WEAPONS_CLASSIC
-    if (gun && (!pairHooks || !leftfist::supports(fist) ||
-        reinterpret_cast<bool (__cdecl*)()>(base+0x2f130)())) return false;
+    if (gun && (!pairHooks || !leftfist::supports(fist) || nativePairActive())) return false;
     if (!leftfist::pair(hand,fist,gun)) return false;
     pair={hand,fist,gun,gun && leftfist::matches(gun)}; glovePunch=false;
     return true;
@@ -675,26 +729,26 @@ bool pairFist(int hand,Ptr fist,Ptr gun) {
 void finishFistStow(int hand) { stowGrip[hand].store(true); }
 void gripOpened(int hand) { stowGrip[hand].store(false); }
 bool enableClassicDrops() {
-    if (!classicEdition || reload!=&detail::reload120 || !nativeShotBlocked || !wornReloadSlot)
+    if (!classicEdition || !native || !reload || !nativeShotBlocked || !wornReloadSlot)
         return false;
-    auto candidate=base+0x88fdc2, menu=base+0x4d109a;
-    const unsigned char skipNull[]{0x83,0xc4,0x04,0x89,0x44,0x24,0x20,0x85,0xc0,0x0f,0x84};
+    const auto& c=classic();
+    auto candidate=base+c.candidate.site, menu=base+c.settingsMenu.site;
+    // The handler skips the pickup when the candidate is null. 1.3.4 keeps it on
+    // the stack across a check of what else the hand could be doing.
+    const unsigned char skipNull120[]{0x83,0xc4,0x04,0x89,0x44,0x24,0x20,0x85,0xc0,0x0f,0x84};
+    const unsigned char keep134[]{0xff,0x74,0x24,0x34,0x89,0x44,0x24,0x40,0x56,0xe8};
+    const unsigned char skipNull134[]{0x8b,0x44,0x24,0x38,0x85,0xc0,0x0f,0x84};
+    const bool skipsNull=!std::memcmp(candidate+5,skipNull120,sizeof skipNull120) ||
+        (!std::memcmp(candidate+5,keep134,sizeof keep134) && !std::memcmp(candidate+0x1e,skipNull134,sizeof skipNull134));
     const unsigned char optionWrite[]{0x88,0x51,0x54};
-    if (!pointsTo(candidate,0xcb6c) || std::memcmp(candidate+5,skipNull,sizeof skipNull) ||
-        !pointsTo(menu,0x1c3be) || !pointsTo(base+0x4d1062,0xcb44) ||
-        std::memcmp(base+0xb4f60,optionWrite,sizeof optionWrite)) return false;
-    Ptr favouriteTable=base+0x19187c4;
-    if (std::memcmp(base+0x261ed0,"\x89\x04\x9d",3) || game::ptr(base,0x261ed3)!=favouriteTable ||
-        std::memcmp(base+0x25de39,"\xff\x34\xb5",3) || game::ptr(base,0x25de3c)!=favouriteTable ||
-        !pointsTo(base+0x25de41,0x1d4d5)) return false;
-    Ptr rememberedTable=base+0x153e338;
-    if (std::memcmp(base+0x138669,"\x89\x04\xb5",3) || game::ptr(base,0x13866c)!=rememberedTable ||
-        std::memcmp(base+0x138685,"\x8b\x04\xb5",3) || game::ptr(base,0x138688)!=rememberedTable)
-        return false;
-    using Settings=Ptr (__cdecl*)();
-    Ptr settings=reinterpret_cast<Settings>(base+0xcb44)();
-    Ptr autoStow=base+0x26399a;
-    if (!pointsTo(autoStow,0x25e690) || autoStow[-1]!=0x53) return false;
+    if (!pointsTo(c.candidate) || !skipsNull || !pointsTo(c.settingsMenu) || !pointsTo(c.settingsRead) ||
+        std::memcmp(base+c.dropOptionWrite,optionWrite,sizeof optionWrite)) return false;
+    if (!usesTable(c.favouriteStore,c.favourites) || !usesTable(c.favouriteRead,c.favourites) ||
+        !pointsTo(c.favouriteAssign) || !usesTable(c.rememberedStore,c.remembered) ||
+        !usesTable(c.rememberedRead,c.remembered)) return false;
+    Ptr settings=hostSettings();
+    Ptr autoStow=base+c.autoStow.site;
+    if (!pointsTo(c.autoStow) || autoStow[-1]!=c.autoStowPush) return false;
     DWORD oldCandidate,oldMenu,oldStow,ignored;
     if (!settings || !VirtualProtect(candidate,5,PAGE_EXECUTE_READWRITE,&oldCandidate)) return false;
     if (!VirtualProtect(menu,5,PAGE_EXECUTE_READWRITE,&oldMenu)) {
@@ -709,8 +763,8 @@ bool enableClassicDrops() {
     writeCall(autoStow,reinterpret_cast<uintptr_t>(automaticHolster));
     VirtualProtect(autoStow,5,oldStow,&ignored);
     writeCall(menu,reinterpret_cast<uintptr_t>(keepNativeDropsOff));
-    pendingFavourites=reinterpret_cast<void* volatile*>(favouriteTable);
-    rememberedFavourites=reinterpret_cast<void* volatile*>(rememberedTable);
+    pendingFavourites=reinterpret_cast<void* volatile*>(base+c.favourites);
+    rememberedFavourites=reinterpret_cast<void* volatile*>(base+c.remembered);
     settings[0x54]=0;
     writeCall(candidate,reinterpret_cast<uintptr_t>(nativePickupCandidate));
     VirtualProtect(menu,5,oldMenu,&ignored);
@@ -750,14 +804,13 @@ bool observeReloadSlots(int (*slotForWornCopy)(Ptr)) {
     if (wornReloadSlot) return true;
     // TTWVR saves its active magazine under the first matching base form's
     // holster. Use the equipped instance's key when Field Weapons handles a copy.
-    Ptr site=base+reload->saveSlotCall, thunk=base+reload->slotThunk;
-    int rel,tail;
-    std::memcpy(&rel,site+1,4);
-    std::memcpy(&tail,thunk+1,4);
-    Ptr currentKey;
-    std::memcpy(&currentKey,site+10,4);
-    if (site[0]!=0xe8 || site+5+rel!=thunk || thunk[0]!=0xe9 ||
-        thunk+5+tail!=base+reload->slot || site[9]!=0xa3 || currentKey!=base+reload->currentKey) return false;
+    Ptr site=base+reload->saveSlotCall;
+    if (reload->slotThunk) {
+        Ptr thunk=base+reload->slotThunk;
+        if (thunk[0]!=0xe9 || thunk+5+game::field<int>(thunk,1)!=base+reload->slot) return false;
+    }
+    if (!pointsTo(site,reload->slotThunk ? reload->slotThunk : reload->slot) ||
+        site[9]!=0xa3 || game::ptr(site,10)!=base+reload->currentKey) return false;
     DWORD old,ignored;
     if (!VirtualProtect(site,5,PAGE_EXECUTE_READWRITE,&old)) return false;
     wornReloadSlot=slotForWornCopy;
@@ -811,10 +864,11 @@ bool observeHolsters() {
     if (!layout) return false;
     if (slotAction) return true;
     Ptr call=base+layout->holsterActionCall;
-    const unsigned char args[]{0x53,0x56,0x57,0xe8}, cleanup[]{0x83,0xc4,0x28};
+    const unsigned char cleanup[]{0x83,0xc4,0x28};
     int previous;
     std::memcpy(&previous,call+1,4);
-    if (std::memcmp(call-3,args,sizeof args) || std::memcmp(call+5,cleanup,sizeof cleanup)) return false;
+    if (std::memcmp(call-3,layout->holsterArguments,3) || call[0]!=0xe8 ||
+        std::memcmp(call+5,cleanup,sizeof cleanup)) return false;
     Ptr next=call+5+previous;
     HMODULE advanced=GetModuleHandleW(L"TTWVRAdvancedHolsters.dll");
     auto bank=advanced ? reinterpret_cast<BankForm>(reinterpret_cast<uintptr_t>(
@@ -945,29 +999,34 @@ _fwSpareReturned:
 )");
 bool observePouchReturns(PouchLog trace) {
     if (!layout && !nativeDrops()) return false;
-    Ptr branches[]{base+(layout ? layout->magazineReturn : 0x3f9ac3),
-                   base+(layout ? layout->spareReturn : 0x3fc55c)};
-    unsigned imageSize=layout ? layout->imageSize : 0x20eb000;
+    PouchLayout pouch{};
+    if (native) pouch=native->pouch;
+    else {
+        const unsigned accepted[]{layout->magazineReturn+6+0x82,layout->spareReturn+6+0xe4};
+        pouch={{layout->magazineReturn,layout->spareReturn},{0x82,0xe4},{accepted[0]-21,accepted[1]-32},
+               {accepted[0]-15,accepted[1]-26},{{0xff,0xb5},{0xff,0xb5}},false};
+    }
+    Ptr branches[]{base+pouch.branches[0],base+pouch.branches[1]};
+    const unsigned imageSize=native ? native->imageSize : layout->imageSize;
     void (*observers[])()={fwMagazineReturned,fwSpareReturned};
-    // Verify both destinations and the push instructions for the native drop arguments.
+    // Verify both destinations and where the native drop finds its rounds and ammo.
     for (unsigned i=0;i<2;++i) {
         Ptr branch=branches[i];
-        int span;
+        unsigned span;
         std::memcpy(&span,branch+2,4);
-        if (branch[0]!=0x0f || branch[1]!=(i ? 0x87 : 0x85) || span!=(i ? 0xe4 : 0x82)) return false;
-        Ptr resume=branch+6+span;
-        Ptr args=resume-(i ? 32 : 21);
-        if (args[0]!=0xff || args[1]!=0x35 || args[6]!=0xff || args[7]!=0xb5) return false;
+        if (branch[0]!=0x0f || branch[1]!=(i ? 0x87 : 0x85) || span!=pouch.spans[i]) return false;
+        Ptr rounds=base+pouch.rounds[i], ammo=base+pouch.ammo[i];
+        if (rounds[0]!=0xff || rounds[1]!=0x35 || std::memcmp(ammo,pouch.ammoOpcode[i],2)) return false;
         auto& event=fwPouchReturns[i];
-        event.resume=resume;
-        std::memcpy(&event.rounds,args+2,4);
-        std::memcpy(&event.ammoFrameOffset,args+8,4);
+        event.resume=branch+6+span;
+        std::memcpy(&event.rounds,rounds+2,4);
+        std::memcpy(&event.ammoFrameOffset,ammo+2,4);
         auto roundsRva=reinterpret_cast<uintptr_t>(event.rounds)-reinterpret_cast<uintptr_t>(base);
         if (roundsRva>imageSize-sizeof(int)) return false;
         if (event.ammoFrameOffset>=0 || event.ammoFrameOffset < -0x4000) return false;
     }
     Ptr first=branches[0];
-    if (nativeDrops() || classicEdition) {
+    if (pouch.handDistanceOnly) { // 1.2. Later hosts test the magazine and its dock as well.
         Ptr check=base+0x3f9a71;
         const unsigned char hand[]{0x8d,0x85,0xa0,0xe6,0xff,0xff,0x50};
         const unsigned char magazine[]{0x8d,0x85,0x64,0xe6,0xff,0xff,0x50};
@@ -981,7 +1040,7 @@ bool observePouchReturns(PouchLog trace) {
     SIZE_T size=branches[1]+6-first;
     DWORD old,ignored;
     if (!VirtualProtect(first,size,PAGE_EXECUTE_READWRITE,&old)) return false;
-    if (nativeDrops() || classicEdition) {
+    if (pouch.handDistanceOnly) {
         pouchLog=trace;
         writeCall(first,reinterpret_cast<uintptr_t>(fwCheckMagazine));
     }
@@ -1022,46 +1081,49 @@ void forgetHolsters() {
 }
 bool observeNativeInventory(NativePickup onPickup,NativeEquip deferEquip) {
     if (!originalDropTick || !onPickup || !deferEquip) return false;
-    CallSite sites[]={
-        {0x88fe36,0x11f5e,reinterpret_cast<uintptr_t>(takeNativeWeapon)},
-        {0x26221b,0x2b413,reinterpret_cast<uintptr_t>(deferEquip)},
-        {0x4d391e,0x7509,reinterpret_cast<uintptr_t>(observeRemoval)},
-        {0x132226,0x137c90,reinterpret_cast<uintptr_t>(observeRemovedSlot)}
-    };
-    const unsigned char storePrologue[]={0x56,0xff,0x74,0x24,0x10,0xe8};
     const unsigned char loadPrologue[]={0x83,0xec,0x38,0x83,0x3d};
     const unsigned char readPrologue[]={0x83,0xec,0x34,0x80,0x3d};
-    if (std::memcmp(base+0x3cfb90,readPrologue,sizeof readPrologue) ||
-        std::memcmp(base+0x3dfd30,storePrologue,sizeof storePrologue) ||
-        std::memcmp(base+0x3c0220,loadPrologue,sizeof loadPrologue)) return false;
+    const auto& records=*native->reload;
+    if (std::memcmp(base+records.capture,readPrologue,sizeof readPrologue) ||
+        std::memcmp(base+records.remember,records.rememberStart,sizeof records.rememberStart) ||
+        std::memcmp(base+records.restore,loadPrologue,sizeof loadPrologue)) return false;
     NativePickup previous=notifyPickup;
     notifyPickup=onPickup;
-    if (installCalls(sites)) return true;
+    if (installCalls({
+        {native->take,reinterpret_cast<uintptr_t>(takeNativeWeapon)},
+        {native->restore,reinterpret_cast<uintptr_t>(deferEquip)},
+        // 1.3.4 also restores a holstered weapon by slot, with the enabled slots as a
+        // fourth argument. The delayed equip finds the same stack in the inventory.
+        {native->restoreHolstered,reinterpret_cast<uintptr_t>(deferEquip)},
+        {native->remove,reinterpret_cast<uintptr_t>(observeRemoval)},
+        {native->removedSlot,reinterpret_cast<uintptr_t>(observeRemovedSlot)}
+    })) return true;
     notifyPickup=previous;
     return false;
 }
 bool restoreNativeWeapon(Ptr pc,Ptr gun,Ptr stack) {
-    return nativeDrops() && reinterpret_cast<NativeEquip>(base+0x1333f0)(pc,gun,stack);
+    return nativeDrops() && reinterpret_cast<NativeEquip>(base+native->equip)(pc,gun,stack);
 }
 bool emptyNativeMagazine(Ptr pc,Ptr gun,Ptr ammo) {
-    if (!nativeDrops() || !base[0x1cfa82d] || *reinterpret_cast<Ptr*>(base+0x1cfa894)!=gun)
-        return false;
-    int slot=*reinterpret_cast<int*>(base+0x13331ec);
+    if (!nativeDrops()) return false;
+    const auto& records=*native->reload;
+    if (!base[records.active] || *reinterpret_cast<Ptr*>(base+records.gun)!=gun) return false;
+    int slot=*reinterpret_cast<int*>(base+records.currentKey);
     if (slot!=-1) return false;
     using Capture=bool (__cdecl*)(ReloadState*);
     using Remember=void (__cdecl*)(Ptr,int,Ptr,const ReloadState*);
     using Restore=void (__cdecl*)(Ptr);
     ReloadState current{};
-    if (!reinterpret_cast<Capture>(base+0x3cfb90)(&current)) return false;
+    if (!reinterpret_cast<Capture>(base+records.capture)(&current)) return false;
     // Keep an already-empty action exactly as the host recorded it.
     if (!current.live && !current.magazineRounds && !current.chamber) return true;
     ReloadState empty{};
-    reinterpret_cast<Remember>(base+0x3dfd30)(gun,slot,ammo,&empty);
-    reinterpret_cast<Restore>(base+0x3c0220)(pc);
+    reinterpret_cast<Remember>(base+records.remember)(gun,slot,ammo,&empty);
+    reinterpret_cast<Restore>(base+records.restore)(pc);
     return true;
 }
 bool nativeDrops() { return originalDropTick!=nullptr; }
-const char* version() { return nativeDrops() ? "1.2" : layout ? layout->version : "unavailable"; }
+const char* version() { return nativeDrops() ? native->version : layout ? layout->version : "unavailable"; }
 void resetDrops() {
     AcquireSRWLockExclusive(&dropLock);
     dropCount=nextKey=nextOrigin=0;
@@ -1088,8 +1150,7 @@ Input input(int hand) {
 }
 Ptr held(int hand) {
     if (nativeDrops()) {
-        constexpr GrabSlot primary{0x182ca0d,0x1328050,0x182d7e8}, secondary{0x182cadc,0x182cae0,0x182cae4};
-        for (const auto* slot:{&primary,&secondary})
+        for (const auto* slot:{&native->primary,&native->secondary})
             if (base[slot->active] && *reinterpret_cast<int*>(base+slot->hand)==hand)
                 return *reinterpret_cast<Ptr*>(base+slot->object);
         return nullptr;
@@ -1105,7 +1166,7 @@ int explicitDrawHand() {
     return layout ? game::field<int>(base,layout->drawHand) : -1;
 }
 Handoff handoff(Ptr pc,Ptr gun,int from,bool returningToHolster) {
-    if (!classicEdition || reload!=&detail::reload120 || unsigned(from)>1 ||
+    if (!classicEdition || !native || !reload || unsigned(from)>1 ||
         !gun || game::equipped(pc)!=gun) return Handoff::none;
     const int to=1-from;
     auto receiving=input(to);
@@ -1119,25 +1180,31 @@ Handoff handoff(Ptr pc,Ptr gun,int from,bool returningToHolster) {
 }
 
 unsigned pullingReference(int hand) {
-    if (!classicEdition || reload!=&detail::reload120 || unsigned(hand)>1) return 0;
+    if (!classicEdition || !native || !reload || unsigned(hand)>1) return 0;
     // The flick/flight controller and the alternate glove controller each have
     // a per-hand target. Neither is a physical grab slot.
-    Ptr ref=game::ptr(base,0x182cc50+0xa0*hand);
-    Ptr glove=base+0x1328060+0x88*hand;
+    Ptr ref=game::ptr(base,classic().pullTargets+0xa0*hand);
+    Ptr glove=base+classic().gloveTargets+0x88*hand;
     if (!ref && glove[0] && !glove[0x35]) ref=game::ptr(glove,4);
     unsigned id{};
     if (ref) ReadProcessMemory(GetCurrentProcess(),ref+0xc,&id,sizeof id,nullptr);
     return id;
 }
 bool catchLoose(Ptr pc,int hand,Ptr ref) {
-    if (!classicEdition || reload!=&detail::reload120 || !pc || unsigned(hand)>1 || !ref ||
-        held(hand) || held(1-hand)==ref || !pointsTo(base+0x699019,0x204330) ||
-        !pointsTo(base+0x1ff319,0x204330) || base[0x1ff30e]!=0x68 ||
-        game::ptr(base,0x1ff30f)!=base+0x18d7b00) return false;
+    if (!classicEdition || !native || !reload || !pc || unsigned(hand)>1 || !ref ||
+        held(hand) || held(1-hand)==ref) return false;
+    const auto& c=classic();
+    if (!pointsTo(base+c.grabCalls[0],c.grab) || !pointsTo(base+c.grabCalls[1],c.grab) ||
+        base[c.grabTablePush]!=0x68 || game::ptr(base,c.grabTablePush+1)!=base+c.grabTable) return false;
+    // 1.3.4's callers free the first grab slot before a second grab.
+    if (c.swapHeld && base[native->primary.active]) {
+        if (base[native->secondary.active]) return false;
+        reinterpret_cast<void (__cdecl*)()>(base+c.swapHeld)();
+    }
     // Use the host's game-thread targeted grab, as its grab test does. The
     // native reach query restricts candidates to this reference and hand.
     using Grab=int (__cdecl*)(Ptr,Ptr,int,Ptr);
-    reinterpret_cast<Grab>(base+0x204330)(pc,base+0x18d7b00,hand,ref);
+    reinterpret_cast<Grab>(base+c.grab)(pc,base+c.grabTable,hand,ref);
     return held(hand)==ref;
 }
 bool pose(int hand,Vec& point,Vec& angles) {
@@ -1150,20 +1217,20 @@ bool pose(int hand,Vec& point,Vec& angles) {
     return point.valid() && angles.valid();
 }
 bool fistReach(int hand,float& physicalCm,float& wristCm,float& headToGripCm) {
-    if (!classicEdition || reload!=&detail::reload120 || unsigned(hand)>=2 || !input(hand).tracked) return false;
+    if (!classicEdition || !native || !reload || unsigned(hand)>=2 || !input(hand).tracked) return false;
     headToGripCm=gripDistances[timedInputActive()][hand].load(std::memory_order_relaxed);
     if (!(headToGripCm>0) || !std::isfinite(headToGripCm)) return false;
     Vec physical{},angles{};
     if (!pose(hand,physical,angles)) return false;
-    // The 1.2 body renderer caches the L/R wrist nodes. Their parent chain is
+    // The body renderer caches the L/R wrist nodes. Their parent chain is
     // forearm, then upper arm. A skeleton rebuild can invalidate a sampled node.
-    Ptr node=game::ptr(base,0x1916c18+4*hand);
+    Ptr node=game::ptr(base,classic().wrists+4*hand);
     auto read=[](Ptr p,unsigned offset,void* out,size_t size) {
         return p && ReadProcessMemory(GetCurrentProcess(),p+offset,out,size,nullptr)!=0;
     };
     Ptr fore{},upper{};
     Vec wrist{},shoulder{};
-    float units=game::field<float>(base,0x13de3d8);
+    float units=game::field<float>(base,classic().units);
     if (!(units>0) || !std::isfinite(units) || !read(node,0x8c,&wrist,sizeof wrist) ||
         !read(node,0x18,&fore,sizeof fore) || !read(fore,0x18,&upper,sizeof upper) ||
         !read(upper,0x8c,&shoulder,sizeof shoulder) || !wrist.valid() || !shoulder.valid()) return false;
@@ -1176,7 +1243,7 @@ bool draw(int hand, Ptr gun) { return reinterpret_cast<bool (__cdecl*)(int,Ptr)>
 int drawHand() {
     int hand=game::field<int>(base,layout->drawHand);
     if (classicEdition && unsigned(hand)>1 && pairHooks)
-        return reinterpret_cast<bool (__cdecl*)()>(base+0x16aef)() ? 0 : 1;
+        return nativeLeftHanded() ? 0 : 1;
     return hand==0 ? 0 : 1;
 }
 }

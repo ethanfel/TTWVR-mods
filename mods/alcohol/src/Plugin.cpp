@@ -468,7 +468,7 @@ void tick() {
             syncItems=scripts->compile(inventory);
             checkDrawn=scripts->compile(eligible);
             putAway=scripts->compile(release);
-            log(syncItems && checkDrawn && putAway ? "Physical Canteen 1.2.0-r1 ready" : "Could not compile canteen scripts");
+            log(syncItems && checkDrawn && putAway ? "Physical Canteen 1.3.4-r1 ready" : "Could not compile canteen scripts");
         }
         canteen::prepareDrift();
         initDrinking();

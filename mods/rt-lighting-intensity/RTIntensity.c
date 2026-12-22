@@ -1,4 +1,4 @@
-/* TTWVR 1.2 / Fallout New Vegas 1.4.0.525, Windows x86. */
+/* TTWVR 1.2 and 1.3.4 / Fallout New Vegas 1.4.0.525, Windows x86. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdbool.h>
@@ -181,6 +181,32 @@ static void updateMenu(void) {
     logLine("Added RT Lighting below Ray Tracing.");
 }
 
+/* 1.3.4 folds the settings-menu edit test into each row callback. The same test,
+   using the host's two state bytes and the open menu. */
+static const BYTE *menuBusy, *menuForced;
+static bool __cdecl editing134(void) {
+    const BYTE *open = *(const BYTE **)0x11daac0;
+    return open && !*menuBusy && (*menuForced || (open[0x1a8] & 0x20));
+}
+
+typedef struct {
+    const char *version;
+    DWORD timestamp, imageSize;
+    uint32_t slider, constructor, append, gainStore, gain, rayTracing, editing, refresh, busy, forced;
+} Host;
+static const Host hosts[] = {
+    {"1.3.4", 0x6b28607c, 0x220d000, 0x326c4c, 0x326c65, 0x3274e8, 0x4d812a, 0x1313dd8, 0x1a95500,
+     0x327f83, 0x328d30, 0x1a95508, 0x1a95509},
+    {"1.2", 0x6b0f3ded, 0x20eb000, 0x4cfef3, 0x4cff0c, 0x4d0678, 0x6dce2c, 0x13d1178, 0x1d0deb8,
+     0x4d24f0, 0x4d2040, 0, 0},
+};
+static const Host *activeHost;
+
+static bool refersTo(const BYTE *operand, const BYTE *target) {
+    const BYTE *address;
+    memcpy(&address, operand, sizeof address);
+    return address == target;
+}
 /* Validate the exact release and its registration / gain paths before using
    private addresses. No host instructions or menu entries are replaced. */
 static bool bindHost(BYTE *base) {
@@ -188,25 +214,43 @@ static bool bindHost(BYTE *base) {
     const IMAGE_DOS_HEADER *dos = (const IMAGE_DOS_HEADER *)base;
     if (dos->e_magic != IMAGE_DOS_SIGNATURE) return false;
     const IMAGE_NT_HEADERS32 *pe = (const IMAGE_NT_HEADERS32 *)(base + dos->e_lfanew);
-    if (pe->Signature != IMAGE_NT_SIGNATURE || pe->FileHeader.Machine != IMAGE_FILE_MACHINE_I386 ||
-        pe->FileHeader.TimeDateStamp != 0x6b0f3ded || pe->OptionalHeader.SizeOfImage != 0x20eb000) return false;
+    if (pe->Signature != IMAGE_NT_SIGNATURE || pe->FileHeader.Machine != IMAGE_FILE_MACHINE_I386) return false;
+    const Host *h = NULL;
+    for (size_t i = 0; i < sizeof hosts / sizeof *hosts; ++i)
+        if (pe->FileHeader.TimeDateStamp == hosts[i].timestamp && pe->OptionalHeader.SizeOfImage == hosts[i].imageSize)
+            h = hosts + i;
+    if (!h) return false;
     static const BYTE nativeSlider[] = {0x6a,0,0x6a,0x24,0x6a,2,0x68,0,0,0,0x40};
     static const BYTE constructor[] = {0xbe,0x50,0x63,0x7d,0,0xff,0xd6};
     static const BYTE append[] = {0xb9,0x50,0xab,0x1d,1,0xbb,0xe0,0xb2,0x7c,0};
     static const BYTE gainStore[] = {0xf3,0x0f,0x11,0x05};
-    static const BYTE editCheck[] = {0xe8,0x3b,0xea,0xff,0xff,0x80,0x3d};
-    static const BYTE refreshCheck[] = {0xe8,0xeb,0xee,0xff,0xff,0x85,0xc0};
-    BYTE *gainAddress;
-    memcpy(&gainAddress, base + 0x6dce30, sizeof gainAddress);
-    if (memcmp(base + 0x4cfef3, nativeSlider, sizeof nativeSlider) ||
-        memcmp(base + 0x4cff0c, constructor, sizeof constructor) ||
-        memcmp(base + 0x4d0678, append, sizeof append) ||
-        memcmp(base + 0x6dce2c, gainStore, sizeof gainStore) || gainAddress != base + 0x13d1178 ||
-        memcmp(base + 0x4d24f0, editCheck, sizeof editCheck) ||
-        memcmp(base + 0x4d2040, refreshCheck, sizeof refreshCheck)) return false;
-    menu = (Menu){(Options *)0x11dab50, (UserOption **)(base + 0x1d0deb8), (volatile float *)gainAddress,
+    if (memcmp(base + h->slider, nativeSlider, sizeof nativeSlider) ||
+        memcmp(base + h->constructor, constructor, sizeof constructor) ||
+        memcmp(base + h->append, append, sizeof append) ||
+        memcmp(base + h->gainStore, gainStore, sizeof gainStore) ||
+        !refersTo(base + h->gainStore + 4, base + h->gain)) return false;
+    const BYTE *edit = base + h->editing, *show = base + h->refresh;
+    if (h->busy) {
+        /* cmp busy,0; jne; mov eax,[menu]; test; je; cmp forced,0; jne; test byte [eax+1a8],20 */
+        static const BYTE openMenu[] = {0xa1,0xc0,0xaa,0x1d,1,0x85,0xc0,0x0f,0x84};
+        static const BYTE keyTest[] = {0xf6,0x80,0xa8,1,0,0,0x20};
+        static const BYTE refreshCheck[] = {0x56,0x8b,0x35,0xc0,0xaa,0x1d,1,0x85,0xf6};
+        if (edit[0] != 0x80 || edit[1] != 0x3d || !refersTo(edit + 2, base + h->busy) || edit[6] ||
+            memcmp(edit + 13, openMenu, sizeof openMenu) ||
+            edit[26] != 0x80 || edit[27] != 0x3d || !refersTo(edit + 28, base + h->forced) || edit[32] ||
+            memcmp(edit + 35, keyTest, sizeof keyTest) ||
+            memcmp(show, refreshCheck, sizeof refreshCheck)) return false;
+        menuBusy = base + h->busy;
+        menuForced = base + h->forced;
+    } else {
+        static const BYTE editCheck[] = {0xe8,0x3b,0xea,0xff,0xff,0x80,0x3d};
+        static const BYTE refreshCheck[] = {0xe8,0xeb,0xee,0xff,0xff,0x85,0xc0};
+        if (memcmp(edit, editCheck, sizeof editCheck) || memcmp(show, refreshCheck, sizeof refreshCheck)) return false;
+    }
+    activeHost = h;
+    menu = (Menu){(Options *)0x11dab50, (UserOption **)(base + h->rayTracing), (volatile float *)(base + h->gain),
         (Alloc)0x401000, (Construct)0x7d6350, (Append)0x7cb2e0,
-        (Editing)(base + 0x4d24f0), (Refresh)(base + 0x4d2040)};
+        h->busy ? editing134 : (Editing)edit, (Refresh)show};
     return true;
 }
 
@@ -233,8 +277,11 @@ static void onMessage(Message *msg) {
                 }
             }
         }
-        logLine(initialized ? "TTWVR 1.2 recognized. Waiting for native VR menu rows." :
-                              "Unsupported TTWVR build. Slider inactive.");
+        if (initialized) {
+            char line[80];
+            snprintf(line, sizeof line, "TTWVR %s recognized. Waiting for native VR menu rows.", activeHost->version);
+            logLine(line);
+        } else logLine("Unsupported TTWVR build. Slider inactive.");
     }
     if (initialized && msg->type == 20) updateMenu();
     if (areaMapEnabled) rtAreaMessage(msg->type, msg->data);
@@ -244,7 +291,7 @@ __declspec(dllexport) bool NVSEPlugin_Query(const NVSE *nvse, PluginInfo *info) 
     if (!info) return false;
     info->version = 1;
     info->name = "TTWVR RT Lighting Intensity";
-    info->pluginVersion = 7;
+    info->pluginVersion = 8;
     return nvse && !nvse->isEditor && nvse->runtimeVersion == 0x040020d0u;
 }
 __declspec(dllexport) bool NVSEPlugin_Load(const NVSE *nvse) {

@@ -48,9 +48,12 @@ struct ControllerLayout {
     unsigned char validStoreModRM;
     const nativeSprint::Layout* sprint;
     unsigned timedPollDispatch=0;
+    const walk::PadLayout* pad=nullptr;
+    unsigned timedPollSlot=36;
 };
 constexpr ControllerLayout builds[]={
-    {"1.2",0x6b0f3ded,0x20eb000,0xddc9c0,0x87686b,0x87c647,0x153e295,0x13de3d8,0x132affc,0x87,&nativeSprint::v120,0x88cc5f},
+    {"1.3.4",0x6b28607c,0x220d000,0xad0ca0,0x5d3b2b,0x5d9c6d,0x1447205,0x131dc30,0xfe6e1c,0x87,&nativeSprint::v134,0x5e5eee,&walk::pad134,41},
+    {"1.2",0x6b0f3ded,0x20eb000,0xddc9c0,0x87686b,0x87c647,0x153e295,0x13de3d8,0x132affc,0x87,&nativeSprint::v120,0x88cc5f,&walk::pad120},
     {"1.1.7",0x6afa9b4f,0x1d84000,0xaf3568,0x6e979b,0x6f0e9b,0x124a975,0x10eaaf8,0x1038d74,0x86,nullptr},
     {"1.1.8",0x6b07a53e,0x1ffa000,0xcf62e8,0x828cbb,0x8302bb,0x1456e05,0x12f6f78,0x1243e84,0x86,&nativeSprint::v118},
     {"1.1.9",0x6b0b6d02,0x208a000,0xd82bd0,0x840a7b,0x846367,0x14e3f95,0x13840e8,0x12d0e84,0x87,&nativeSprint::v119,0x85655f},
@@ -375,17 +378,16 @@ bool connect() {
     // The native left-click toggle checks AP. Verify the state byte used
     // by the function as well as its entry instructions before calling it.
     if (layout->sprint) {
-        const unsigned char prologue[]{0x83,0xec,0x0c,0x68};
         const auto entry=host+layout->sprint->toggle;
+        const auto operand=nativeSprint::toggleState(entry,*layout->sprint);
         std::uintptr_t state=0;
-        std::memcpy(&state,entry+4,sizeof(state));
-        if (!std::memcmp(entry,prologue,sizeof(prologue)) &&
-            state==reinterpret_cast<std::uintptr_t>(host+layout->sprint->active))
+        if (operand) std::memcpy(&state,operand,sizeof(state));
+        if (state==reinterpret_cast<std::uintptr_t>(host+layout->sprint->active))
             toggleSprint=reinterpret_cast<SprintToggle>(entry);
     }
     gameplay=scripts->compile("int m\nbegin Function {}\n let m := GetActiveMenuMode\n SetFunctionValue (eval (m == 0 || m == 1004) && player.GetDead == 0)\nend");
     if(!gameplay) return false;
-    if (!std::strcmp(layout->version,"1.2") && GetPrivateProfileIntW(L"Walking",L"PhysicalJump",0,walk::gameIni)) {
+    if (layout->pad && GetPrivateProfileIntW(L"Walking",L"PhysicalJump",0,walk::gameIni)) {
         // TTWVR remaps the physical button. Ask for the logical Jump control
         // so Fallout handles its normal player-state and movement restrictions.
         jumpAction=scripts->compile(
@@ -401,23 +403,27 @@ bool connect() {
     if (walkingMode==walk::Mode::Original) originalOptions=walk::readOriginalOptions(walk::gameIni);
     log("walking_mode=%s",modeName(walkingMode));
     if (!openReceiver()) log("optional_camera_receiver=unavailable");
-    if (!std::strcmp(layout->version,"1.2")) {
+    if (layout->pad) {
         suppressAutoWalk=GetPrivateProfileIntW(L"Walking",L"SuppressAutoWalk",1,walk::gameIni)!=0;
-        directionHold=walk::findDirectionHold(host);
+        directionHold=walk::findDirectionHold(host,*layout->pad);
         log("native_auto_walk suppress=%d resolver=%s",suppressAutoWalk,directionHold ? "ready" : "unavailable");
-        virtualPad=walk::findVirtualPad(host);
+        virtualPad=walk::findVirtualPad(host,*layout->pad);
         log("stuck_stick_guard=%s",virtualPad ? "ready" : "unavailable");
     }
     // Forward the current chain so other TTWVR controller addons still see each sample.
     auto table=reinterpret_cast<void**>(host+layout->xrTable);
     if (attachPoll(table+6,nextPoll,reinterpret_cast<void*>(poll))) {
         if (layout->timedPollDispatch) {
-            // 1.1.9 Frame Gen pushes the output frame and both halves of XrTime
-            // before calling slot 36. Both paths return the same gameplay frame.
+            // Frame Gen pushes the output frame and both halves of XrTime before
+            // calling the timed slot. Both paths return the same gameplay frame.
             constexpr unsigned char dispatch[]{0x52,0xff,0x74,0x24,0x4c,0x8b,0x01,
                 0xff,0x74,0x24,0x4c,0x8b,0x80,0x90,0x00,0x00,0x00,0xff,0xd0};
-            const bool timed=!std::memcmp(host+layout->timedPollDispatch,dispatch,sizeof(dispatch))
-                && attachPoll(table+36,nextTimedPoll,reinterpret_cast<void*>(timedPoll));
+            constexpr unsigned char dispatch134[]{0x52,0xff,0xb4,0x24,0x00,0x03,0x00,0x00,0xc6,0x44,0x24,0x17,0x01,
+                0x8b,0x01,0xff,0xb4,0x24,0x00,0x03,0x00,0x00,0x8b,0x80,0xa4,0x00,0x00,0x00,0xff,0xd0};
+            const auto site=host+layout->timedPollDispatch;
+            const bool known=layout->timedPollSlot==41 ? !std::memcmp(site,dispatch134,sizeof(dispatch134))
+                                                       : !std::memcmp(site,dispatch,sizeof(dispatch));
+            const bool timed=known && attachPoll(table+layout->timedPollSlot,nextTimedPoll,reinterpret_cast<void*>(timedPoll));
             log("frame_gen_input=%s",timed ? "installed" : "unavailable");
         }
         if (toggleSprint) {

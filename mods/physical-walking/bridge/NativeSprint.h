@@ -11,6 +11,7 @@ namespace nativeSprint {
 struct Layout {
     unsigned toggle, active, speedInstruction, recoveryCall, drainCall, debitFunction;
     unsigned minimumInstruction, entryCall, readAPFunction, speedConstant, minimumConstant;
+    bool valueReader=false; // 1.3.4 reads any actor value through one shared function.
 };
 inline constexpr Layout v118{
     0x40c480,0x1c17e9e,0x40b303,0x40be1f,0x40be75,0x40bbb0,
@@ -26,12 +27,26 @@ inline constexpr Layout v120{
     0x436076,0x43664a,0x435140,0xc5e3c0,0xaa2a30,
 };
 
+inline constexpr Layout v134{
+    0x2c7920,0x1a8a1de,0x2c6c02,0x2c75d0,0x2c762e,0x2c7390,
+    0x2c76a3,0x2c7950,0x2c6990,0x829360,0x6c0b54,true,
+};
+
+// The left-click toggle starts by reading the active byte. Return its operand.
+inline const unsigned char* toggleState(const unsigned char* entry,const Layout& layout) {
+    if (layout.valueReader) return entry[0]==0xa0 ? entry+1 : nullptr;
+    constexpr unsigned char prologue[]{0x83,0xec,0x0c,0x68};
+    return std::memcmp(entry,prologue,sizeof(prologue)) ? nullptr : entry+4;
+}
+
 // TTWVR's player movement and sprint charge callbacks. A manual sprint always
 // sees the original multiplier, recovery clamp and AP rate.
 using Debit=bool (__cdecl*)(void*,float);
 inline Debit debit=nullptr;
 using ReadAP=float (__cdecl*)(void*);
 inline ReadAP readAP=nullptr;
+using ReadValue=float (__cdecl*)(void*,unsigned,unsigned);
+inline ReadValue readValue=nullptr;
 inline thread_local bool freeStart=false;
 inline std::atomic<float> minimumToContinue{.5f};
 inline std::atomic<float> multiplier{walk::fullSprintMultiplier}, costFraction{1.f};
@@ -53,6 +68,9 @@ inline bool toggle(bool (__cdecl* nativeToggle)(),bool allowEmpty) {
 }
 inline float __cdecl entryAP(void* actor) {
     return freeStart ? 1.f : readAP(actor);
+}
+inline float __cdecl entryValue(void* actor,unsigned method,unsigned value) {
+    return freeStart ? 1.f : readValue(actor,method,value);
 }
 inline bool __cdecl limitRecovery(void* actor,float amount) {
     return costFraction.load(std::memory_order_relaxed)>0.f && debit(actor,amount);
@@ -87,13 +105,19 @@ inline bool install(unsigned char* host,const Layout& layout) {
         std::memcmp(minimum,movss,sizeof(movss)) || operand(minimum+4)!=address(host+layout.minimumConstant) ||
         *reinterpret_cast<const float*>(host+layout.minimumConstant)!=.5f ||
         !matches(recovery,nativeDebit) || !matches(drain,nativeDebit) || !matches(entry,nativeRead)) return false;
+    // Current action points: actor-value method 12, value 12.
+    constexpr unsigned char currentAP[]{0x6a,0x0c,0x6a,0x0c};
+    if (layout.valueReader && std::memcmp(entry-5,currentAP,sizeof(currentAP))) return false;
 
     DWORD old,unused;
     const auto span=static_cast<SIZE_T>(entry+5-speed);
     if (!VirtualProtect(speed,span,PAGE_EXECUTE_READWRITE,&old)) return false;
     debit=reinterpret_cast<Debit>(nativeDebit);
     readAP=reinterpret_cast<ReadAP>(nativeRead);
-    setOperand(entry+1,reinterpret_cast<std::uintptr_t>(&entryAP)-address(entry+5));
+    readValue=reinterpret_cast<ReadValue>(nativeRead);
+    const auto startCheck=layout.valueReader ? reinterpret_cast<std::uintptr_t>(&entryValue)
+                                             : reinterpret_cast<std::uintptr_t>(&entryAP);
+    setOperand(entry+1,startCheck-address(entry+5));
     setOperand(minimum+4,address(&minimumToContinue));
     setOperand(speed+4,address(&multiplier));
     setOperand(recovery+1,reinterpret_cast<std::uintptr_t>(&limitRecovery)-address(recovery+5));

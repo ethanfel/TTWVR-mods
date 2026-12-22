@@ -13,7 +13,7 @@ test: $(DLL)
 	./build/test-gestures
 package: test
 	cp -r Data/. build/
-	cd build && zip -q -FS TTWVR-Advanced-Holsters-1.2.0-r7.zip meta.ini NVSE/Plugins/TTWVRAdvancedHolsters.dll NVSE/Plugins/TTWVRAdvancedHolsters.ini
+	cd build && zip -q -FS TTWVR-Advanced-Holsters-1.3.4-r1.zip meta.ini NVSE/Plugins/TTWVRAdvancedHolsters.dll NVSE/Plugins/TTWVRAdvancedHolsters.ini
 .PHONY: all test package
 
 build/lab.dll: $(GESTURE_HEADERS) Plugin.cpp Controls.h HostLayout.h WheelCleanup.h ../../shared/ControllerPoll.h tests/Game.inc
@@ -34,7 +34,7 @@ flare-bridge: $(BRIDGE)
 	cd build/flare-bridge && zip -q -FS ../TTWVR-Advanced-Holsters-Field-Lights-r12.zip meta.ini NVSE/Plugins/TTWVRFieldLights.dll
 .PHONY: flare-bridge
 
-SORTZIP = build/TTWVR-Advanced-Sorting-1.2.0-r5.zip
+SORTZIP = build/TTWVR-Advanced-Sorting-1.3.4-r1.zip
 SORTSRC = sorting/Plugin.cpp sorting/Menus.cpp sorting/Legend.cpp sorting/HomeStorage.cpp
 SORTHEAD = sorting/Sorting.h sorting/Runtime.h ../../shared/ControllerPoll.h
 SORTDLL = build/sorting/NVSE/Plugins/TTWVRAdvancedSorting.dll

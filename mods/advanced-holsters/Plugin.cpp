@@ -432,7 +432,7 @@ bool returningAlternate(int hand, Ptr form) {
     return ready && form && unsigned(hand) < 2 && heldAlternates[hand].form == form &&
            heldAlternates[hand].grip == gripSequence[hand].load();
 }
-// On 1.2, releasing either hand can assign a weapon to an empty main slot or
+// On 1.2 and later, releasing either hand can assign a weapon to an empty main slot or
 // turn it into a world pickup. Let the native stow continue for ALT weapons.
 int __cdecl fillEmpty(Ptr pc, int hand, Ptr form, int primary) {
     if (returningAlternate(hand, form))
@@ -641,10 +641,36 @@ bool patch(Hook &h, Ptr from, Ptr to) {
     VirtualProtect(h.site, 5, old, &ignored);
     return ok;
 }
+bool writeCode(Ptr site, const void *bytes, size_t size) {
+    DWORD previous, ignored;
+    if (!VirtualProtect(site, size, PAGE_EXECUTE_READWRITE, &previous))
+        return false;
+    std::memcpy(site, bytes, size);
+    FlushInstructionCache(GetCurrentProcess(), site, size);
+    VirtualProtect(site, size, previous, &ignored);
+    return true;
+}
+// TTWVR 1.3.4 pulses once when the hand reaches a new zone. The same pulse
+// also reports weapon and magazine contact, so clear only the holster result.
+bool replaceHoverEdge(Ptr compare) {
+    // cmp edi,[zones+esi*4]; je same; mov eax,edi; mov [zones+esi*4],edi;
+    // shr eax,31; xor al,1 (true when the new zone is a holster)
+    const unsigned char load[]{0x3b, 0x3c, 0xb5};
+    const unsigned char changed[]{0x74, 0x0e, 0x8b, 0xc7, 0x89, 0x3c, 0xb5};
+    const unsigned char entered[]{0xc1, 0xe8, 0x1f, 0x34, 0x01};
+    const unsigned char silent[]{0x30, 0xc0}; // xor al,al
+    if (std::memcmp(compare, load, sizeof load) || at<Ptr>(compare, 3) != host + layout->hoverZones ||
+        std::memcmp(compare + 7, changed, sizeof changed) || at<Ptr>(compare, 14) != host + layout->hoverZones ||
+        std::memcmp(compare + 18, entered, sizeof entered))
+        return false;
+    return writeCode(compare + 21, silent, sizeof silent);
+}
 // TTWVR 1.2 records the nearest zone for each hand, then sends a 100 ms pulse
 // every 90 ms. Keep its zone detection and skip only that periodic output.
 bool replaceNativeHover() {
     Ptr compare = host + layout->hoverComparison;
+    if (compare[1] == 0x3c)
+        return replaceHoverEdge(compare);
     Ptr check = compare + 0x26;
     const unsigned char zoneCompare[]{0x3b, 0x1c, 0xb5};
     const unsigned char skipIfOutside[]{0x85, 0xdb, 0x78, 0x5f};
@@ -656,14 +682,8 @@ bool replaceNativeHover() {
         std::memcmp(check + 0x20, timer, sizeof timer) ||
         std::memcmp(check + 0x4f, pulseCall, sizeof pulseCall))
         return false;
-    Ptr jump = check + 2;
-    DWORD previous, ignored;
-    if (!VirtualProtect(jump, 1, PAGE_EXECUTE_READWRITE, &previous))
-        return false;
-    *jump = 0xeb; // All zones skip to the next hand, including occupied holsters.
-    FlushInstructionCache(GetCurrentProcess(), jump, 1);
-    VirtualProtect(jump, 1, previous, &ignored);
-    return true;
+    const unsigned char skip = 0xeb; // All zones skip to the next hand, including occupied holsters.
+    return writeCode(check + 2, &skip, sizeof skip);
 }
 // The HUD and inventory share Fallout's wheel refresh. Both finish painting
 // the eight slots before walking their temporary table to destroy the entries.
@@ -711,22 +731,27 @@ bool installWheelCleanup(Ptr game) {
     VirtualProtect(site, sizeof replacement, previous, &ignored);
     return true;
 }
-// Only used for the verified TTWVR 1.2 draw loop. The pending draw normally
+// Only used for the verified TTWVR 1.2 and 1.3.4 draw loops. The pending draw normally
 // waits until the palm leaves the old sphere. A recognized grip already
 // completes the gesture. On a miss skip the legacy over-shoulder fallback.
 // Both branches are on the same code page and are changed together.
 bool gestureBranches(bool apply) {
-    Ptr rim=host+0x25a59e, miss=host+0x25a874;
-    constexpr BYTE rimCheck[]{0x0f,0x2f,0xc1,0x0f,0x83,0xb7,0,0,0,0x80,0x7d,0x28,0};
-    constexpr BYTE missCheck[]{0x85,0xc0,0x0f,0x88,0xf4,0,0,0,0x80,0x7c,0x24,0x0f,0};
-    if (std::memcmp(rim-3,rimCheck,sizeof rimCheck) || std::memcmp(miss-2,missCheck,sizeof missCheck) ||
-        host[0x25aad0]!=0x47) return false;
+    const auto& sites=layout->gesture;
+    if (!sites.rim) return false;
+    Ptr rim=host+sites.rim, miss=host+sites.miss, next=host+sites.next;
+    // comiss xmm0,xmm1; jae inside; cmp byte [ebp+28h],0
+    constexpr BYTE compare[]{0x0f,0x2f,0xc1,0x0f,0x83}, playing[]{0x80,0x7d,0x28,0};
+    // test slot,slot; js miss; cmp byte [esp+vr],0
+    constexpr BYTE negative[]{0x0f,0x88}, active[]{0x80,0x7c,0x24};
+    if (std::memcmp(rim-3,compare,sizeof compare) || std::memcmp(rim+6,playing,sizeof playing) ||
+        miss[-2]!=0x85 || (miss[-1]!=0xc0 && miss[-1]!=0xc9) || std::memcmp(miss,negative,sizeof negative) ||
+        std::memcmp(miss+6,active,sizeof active) || miss[10] || next[0]!=0x47) return false;
     if (!apply) return true;
     DWORD old,ignored;
     size_t size=miss+6-rim;
     if (!VirtualProtect(rim,size,PAGE_EXECUTE_READWRITE,&old)) return false;
     std::memset(rim,0x90,6);
-    int delta=int((host+0x25aad0)-(miss+6));
+    int delta=int(next-(miss+6));
     std::memcpy(miss+2,&delta,4);
     FlushInstructionCache(GetCurrentProcess(),rim,size);
     VirtualProtect(rim,size,old,&ignored);
@@ -755,12 +780,13 @@ bool install() {
         for (auto site : layout->release.dropCalls)
             hooks.push_back({host + site, host + layout->release.drop, address(dropWeapon)});
     }
-    bool enableReach=gesture::requested && layout->timestamp==0x6b0f3ded && gestureBranches(false) && gesture::prepare();
+    bool enableReach=gesture::requested && gestureBranches(false) && gesture::prepare();
     if (gesture::requested && !enableReach) log("gesture_inactive_check_layout_and_profile");
     if (enableReach) {
         // Keep add-ons that call nearHand, and native slot return/lookups, on
         // the same numbered slot as the draw. Leave menu editing native.
-        for (auto site:{0x258fe7u,0x259afau,layout->test.nearCall,0x263530u})
+        hooks.push_back({host+layout->test.nearCall,host+layout->holster.nearPoint,address(nearbyGesture)});
+        for (auto site:layout->gesture.lookups)
             hooks.push_back({host+site,host+layout->holster.nearPoint,address(nearbyGesture)});
     }
     for (auto &h : hooks) {
@@ -858,7 +884,7 @@ void __cdecl message(Message *m) {
     if (!attempted) {
         attempted = true;
         installed = inputs && compileScripts() && install();
-        log(installed ? "ready 1.2.0-r7" : "inactive (host or script mismatch)");
+        log(installed ? "ready 1.3.4-r1" : "inactive (host or script mismatch)");
     }
     if (!installed)
         return;
@@ -945,7 +971,7 @@ extern "C" __declspec(dllexport) int AdvancedHolsterFormV1(int hand, int slot) {
 extern "C" __declspec(dllexport) bool NVSEPlugin_Query(const NVSE *n, Info *info) {
     if (!n || !info)
         return false;
-    *info = {1, "TTWVR Advanced Holsters", 1020007};
+    *info = {1, "TTWVR Advanced Holsters", 1030401};
     return !n->editor && n->runtime == 0x040020d0;
 }
 extern "C" __declspec(dllexport) bool NVSEPlugin_Load(const NVSE *n) {

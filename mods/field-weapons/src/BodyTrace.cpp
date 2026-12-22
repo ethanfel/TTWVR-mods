@@ -11,6 +11,7 @@
 #include <cwchar>
 #include "BodyTrace.h"
 #include "Game.h"
+#include "HostLayout.h"
 
 namespace bodytrace {
 namespace {
@@ -21,6 +22,7 @@ bool enabled;
 std::atomic<bool> collecting{};
 Ptr base,xrTable,settings;
 bool bodyLayout;
+const host::detail::ClassicLayout* layout;
 HANDLE file=INVALID_HANDLE_VALUE;
 DWORD lastWrite{},lastLoad{},loadNumber{},sequence{};
 bool afterLoad{},inGame{};
@@ -103,16 +105,19 @@ void configure() {
           " avatar=world_game_units/rotation_matrix_row_major/scale timestamps=uptime_ms\r\n",GetCurrentProcessId());
     b.write();
 }
-void attach(Ptr module,Ptr table) {
+void attach(Ptr module,Ptr table,const host::detail::NativeLayout& host) {
     if(!enabled) return;
-    base=module; xrTable=table;
-    // 1.2 passes self+0x268 to the XR body update. Its synthesized and XR
-    // branches explicitly tag the output; both copy into the same joint arrays.
-    bodyLayout=!std::memcmp(base+0x87bdfd,"\x8d\x8e\x68\x02\x00\x00",6)
-            && !std::memcmp(base+0x83e9f9,"\xc6\x83\xbc\x09\x00\x00\x01",7)
-            && !std::memcmp(base+0x83f373,"\xc6\x86\xc8\x09\x00\x00\x01",7);
-    if(!std::memcmp(base+0xb4f00,"\x88\x51\x55",3) && !std::memcmp(base+0x83e654,"\x8a\x80\x6c\x02\x00\x00",6))
-        settings=reinterpret_cast<Ptr (__cdecl*)()>(base+0xcb44)();
+    base=module; xrTable=table; layout=&host.classic;
+    // The host passes a member of the XR device to its body update. The synthesized
+    // and XR branches explicitly tag the output; both copy into the same joint arrays.
+    bodyLayout=!std::memcmp(base+layout->bodyUse,"\x8d\x8e",2)
+            && game::field<unsigned>(base,layout->bodyUse+2)==layout->body
+            && !std::memcmp(base+layout->synthesized,"\xc6\x83\xbc\x09\x00\x00\x01",7)
+            && !std::memcmp(base+layout->tracked,"\xc6\x86\xc8\x09\x00\x00\x01",7);
+    if(!std::memcmp(base+layout->cameraTrackingWrite,"\x88\x51\x55",3) &&
+       base[layout->fullBodyRead]==0x8a && base[layout->fullBodyRead+1]==layout->fullBodyOpcode &&
+       game::field<unsigned>(base,layout->fullBodyRead+2)==layout->fullBody)
+        settings=reinterpret_cast<Ptr (__cdecl*)()>(base+host.settings)();
     collecting.store(true);
 }
 void poll(void* device,Ptr frame,bool ok,bool xr,bool timed) {
@@ -123,7 +128,7 @@ void poll(void* device,Ptr frame,bool ok,bool xr,bool timed) {
         if(valid) {
             for(int i=0;i<3;i++) std::memcpy(&s.devices[i],frame+i*0x40,sizeof(Pose));
             if(xr && bodyLayout && game::ptr(static_cast<Ptr>(device),0)==xrTable) {
-                Ptr body=static_cast<Ptr>(device)+0x268;
+                Ptr body=static_cast<Ptr>(device)+layout->body;
                 s.tracker=game::field<unsigned long long>(body,0x10)!=0;
                 s.joints=game::field<int>(body,0x9b4);
                 s.source="inactive";
@@ -192,19 +197,19 @@ void sample(Ptr pc,bool timed) {
         ++sequence,loadNumber,now,now-lastLoad,timed?"scheduled":"regular",input.sampled?(input.xr?"OpenXR":"OpenVR"):"unknown",
         input.tick,!fresh?"stale":input.ok?"valid":"invalid");
     b.add(" camera_tracking=%d full_body=%d follow_setting_m=%.3f source=%s solver_floor=%s xr_tracker_created=%d joint_count=%d confidence=%.3f",
-        settings?int(settings[0x55]):-1,settings?int(settings[0x26c]):-1,game::field<float>(settings,0x70),
+        settings?int(settings[0x55]):-1,settings?int(settings[layout->fullBody]):-1,game::field<float>(settings,0x70),
         usable?input.source:"unavailable",usable?input.floor:"unavailable",usable?input.tracker:-1,usable?input.joints:0,usable?input.confidence:0.f);
     auto playerPos=game::field<Vec>(pc,0x30);auto playerRot=game::field<Vec>(pc,0x24);
     b.add(" units_per_m=%.3f cell=%08x equipped=%08x player_xyz=%.3f,%.3f,%.3f player_angles_rad=%.4f,%.4f,%.4f bones_ready=%d\r\n",
-        game::field<float>(base,0x13de3d8),game::id(game::ptr(pc,0x40)),game::id(game::equipped(pc)),
-        playerPos.x,playerPos.y,playerPos.z,playerRot.x,playerRot.y,playerRot.z,int(base[0x13da824]!=0));
+        game::field<float>(base,layout->units),game::id(game::ptr(pc,0x40)),game::id(game::equipped(pc)),
+        playerPos.x,playerPos.y,playerPos.z,playerRot.x,playerRot.y,playerRot.z,int(base[layout->bonesReady]!=0));
     b.add("devices");for(int i=0;i<3;i++) appendPose(b,i==0?"head":i==1?"L_grip":"R_grip",usable?input.devices[i]:Pose{});
     b.add("\r\nhost_body");for(size_t i=0;i<count;i++) appendPose(b,joints[i].name,usable?input.body[i]:Pose{});
     b.add("\r\navatar");
     for(const Joint& j:joints) {
-        Ptr node=j.bone>=0?game::ptr(base,0x13d97d4+4*j.bone):game::ptr(base,0x1916c18+4*(-j.bone-1));
+        Ptr node=j.bone>=0?game::ptr(base,layout->bones+4*j.bone):game::ptr(base,layout->wrists+4*(-j.bone-1));
         float t[13]{}; // NiAVObject::m_worldTransform is rotation, translation, scale.
-        if(!base[0x13da824] || !node || !ReadProcessMemory(GetCurrentProcess(),node+0x68,t,sizeof t,nullptr) ||
+        if(!base[layout->bonesReady] || !node || !ReadProcessMemory(GetCurrentProcess(),node+0x68,t,sizeof t,nullptr) ||
            !std::all_of(t,t+13,[](float x){return std::isfinite(x);}) || !(t[12]>0)) {b.add(" %s=missing",j.name);continue;}
         b.add(" %s=%.3f,%.3f,%.3f/",j.name,t[9],t[10],t[11]);
         for(int i=0;i<9;i++) b.add(i?",%.4f":"%.4f",t[i]);

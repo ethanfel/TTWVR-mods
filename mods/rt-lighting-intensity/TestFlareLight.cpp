@@ -14,7 +14,7 @@ int main(int argc,char** argv) {
     FreeLibrary(reinterpret_cast<HMODULE>(unsupported));
     auto renderer=reinterpret_cast<Ptr>(LoadLibraryExA(argv[1],nullptr,DONT_RESOLVE_DLL_REFERENCES));
     assert(renderer && install(renderer) && !install(renderer));
-    auto target=reinterpret_cast<Copy>(renderer+0x7503df+get<int>(renderer,0x7503db));
+    auto target=reinterpret_cast<Copy>(renderer+layout->copyCall+5+get<int>(renderer,layout->copyCall+1));
     assert(target==copyLights);
 
     BYTE ref[0x68]{}, form[0x20]{}, loaded[0x20]{}, root[0xb0]{}, vtable[20]{}, point[0x100]{}, other[0x100]{};
@@ -32,8 +32,8 @@ int main(int argc,char** argv) {
     Lamp rows[]={{{10,20,30},540,{3.5f,1.3f,.50f},4,1,{}},
                  {{11,22,33},540,{3.5f,1.3f,.50f},4,1,{}}};
     Lamp original[2],output[2]; std::memcpy(original,rows,sizeof rows);
-    put(renderer,0x200dcd4,static_cast<Lamp*>(rows));
-    put(renderer,0x200dcd8,rows+2);
+    put(renderer,layout->lamps,static_cast<Lamp*>(rows));
+    put(renderer,layout->lamps+4,rows+2);
     // Construct a one-item MSVC bucket using the same hash and lookup routines the real collector uses.
     BYTE end[16]{}, entry[16]{}; Ptr buckets[16];
     std::fill(std::begin(buckets),std::end(buckets),Ptr(end));
@@ -41,7 +41,7 @@ int main(int argc,char** argv) {
     put(entry,8,Ptr(point)); put(entry,12,1);
     Ptr key=point; auto hash=hashNode(&key);
     buckets[2*(hash&7)]=buckets[2*(hash&7)+1]=entry;
-    auto table=renderer+0x200dcec;
+    auto table=renderer+layout->map;
     put(table,4,Ptr(end)); put(table,8,1u); put(table,12,static_cast<Ptr*>(buckets)); put(table,24,7u);
     assert(rowFor(point)==1 && rowFor(other)==-1);
     for (float v : {.05f,.15f,.5f,1.f,1.5f,.15f}) {
@@ -62,6 +62,6 @@ int main(int argc,char** argv) {
     assert(!std::memcmp(rows,output,sizeof rows) && !matched);
     clearSources(); assert(get<LONG>(point,4)==1 && publishedCount==0);
     put(entry,12,1); target(output,rows,sizeof rows); assert(!std::memcmp(rows,output,sizeof rows));
-    std::puts("PASS real 1.2 upload callback, native node hash/index, exact emitter selection, unchanged other lamps, 5-150% brightness, and unload.");
+    std::puts("PASS real upload callback, native node index, exact emitter selection, unchanged other lamps, 5-150% brightness, and unload.");
     return 0;
 }

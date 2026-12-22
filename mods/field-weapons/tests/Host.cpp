@@ -12,7 +12,52 @@
 #include <cstdio>
 #include <cstring>
 
+// The original routine that a test runs inside its own frame when 1.3.4 has it inline.
+extern "C" void exerciseVatsMenu(void* site,void* controls,void* pad);
+asm(R"(
+_exerciseVatsMenu:
+    pushl %ebp
+    pushl %ebx
+    pushl %esi
+    pushl %edi
+    movl 20(%esp), %edx
+    movl 24(%esp), %esi
+    movl 28(%esp), %edi
+    subl $0x204, %esp
+    movl $.LvatsMenuDone, (%esp)
+    movl $0, 0x18(%esp)
+    movl $0, 0x1c(%esp)
+    movl $0, 0x20(%esp)
+    movl $0, 0x24(%esp)
+    movl %edi, 0x1f0(%esp)
+    movl $0x2000, %ebp
+    pushl $0
+    jmp *%edx
+.LvatsMenuDone:
+    movl 0x1ec(%esp), %edi
+    movl 0x14(%esp), %eax
+    movl %eax, (%edi)
+    movl 0x18(%esp), %eax
+    movl %eax, 4(%edi)
+    addl $0x200, %esp
+    popl %edi
+    popl %esi
+    popl %ebx
+    popl %ebp
+    ret
+)");
+
 namespace {
+const host::detail::NativeLayout* native;
+// Functions that only the test replaces, and the drop arguments read from each host.
+struct Expected {
+    unsigned timestamp, resolveSlot, holsterGate, vrManager, slotMark, settingsPointer, vatsMenu, vatsMenuEnd;
+    int ammo; unsigned spans[2], magazineRounds, spareRounds;
+};
+constexpr Expected expectedHosts[]{
+    {0x6b0f3ded,0x69f6,0x25b050,0x17102,0x31f20,0,0,0,0x1894,{0x82,0xe4},0x1cfaa20,0x1cfab5c},
+    {0x6b28607c,0x964b0,0x181860,0x5f4780,0x92d10,0x1319c90,0x5ea8dc,0x5ea9fe,0x1a18,{0xad,0x122},0x1a8540c,0x1a85564}};
+const Expected* expected;
 using Poll = bool (__thiscall*)(void*,host::Ptr);
 using TimedPoll = bool (__thiscall*)(void*,int64_t,host::Ptr);
 constexpr int64_t expectedTime=0x1234abcd87654321LL;
@@ -91,7 +136,7 @@ void testMagazineDistances(host::Ptr base) {
 }
 
 void testPouch(host::Ptr base,unsigned magSite,unsigned spareSite,int offset,
-               unsigned magazineRounds,unsigned spareRounds) {
+               unsigned magazineRounds,unsigned spareRounds,unsigned magazineSpan=0x82,unsigned spareSpan=0xe4) {
     assert(host::observePouchReturns());
     unsigned char frame[0x2000]{}, ammo[0x10]{};
     // Independent expectations from each host's magazine/spare drop arguments.
@@ -105,7 +150,7 @@ void testPouch(host::Ptr base,unsigned magSite,unsigned spareSite,int offset,
         auto rounds=reinterpret_cast<int*>(base+(kind ? spareRounds : magazineRounds));
         const unsigned char ret=0xc3;
         writeBytes(base+site+6,&ret,1);
-        writeBytes(base+site+6+(kind?0xe4:0x82),&ret,1);
+        writeBytes(base+site+6+(kind?spareSpan:magazineSpan),&ret,1);
         for (int count : {0,7}) for (int inside : {0,1}) {
             *rounds=count;
             exercisePouch(base+site,frame+sizeof frame,inside);
@@ -182,18 +227,18 @@ bool __cdecl fakeNativeTick(host::Ptr record,double time) {
     return updates%2!=0;
 }
 void testNative(host::Ptr base) {
-    auto site=base+0x4d7422;
-    unsigned char wrong=0xcc,expected=*site;
+    auto site=base+native->dropTick.site;
+    unsigned char wrong=0xcc,originalByte=*site;
     writeBytes(site,&wrong,1);
     assert(!host::connect() && !host::nativeDrops());
-    writeBytes(site,&expected,1);
+    writeBytes(site,&originalByte,1);
     assert(host::connect() && host::connect() && host::nativeDrops());
-    assert(!std::strcmp(host::version(),"1.2"));
+    assert(!std::strcmp(host::version(),native->version));
     unsigned char jump[]={0xe9,0,0,0,0};
-    auto native=base+0x4d5ed0;
-    unsigned rel=reinterpret_cast<uintptr_t>(fakeNativeTick)-reinterpret_cast<uintptr_t>(native+5);
+    auto hostTick=base+native->dropTick.target;
+    unsigned rel=reinterpret_cast<uintptr_t>(fakeNativeTick)-reinterpret_cast<uintptr_t>(hostTick+5);
     std::memcpy(jump+1,&rel,sizeof rel);
-    writeBytes(native,jump,sizeof jump);
+    writeBytes(hostTick,jump,sizeof jump);
     int dst;
     std::memcpy(&dst,site+1,4);
     auto tick=reinterpret_cast<bool (__cdecl*)(host::Ptr,double)>(site+5+dst);
@@ -210,25 +255,30 @@ void testNative(host::Ptr base) {
     assert(events[0].reference==ids[0] && events[0].base==ids[1] && events[0].velocity.y==2.f);
     auto pickup=[](host::Ptr,bool) {};
     auto restore=[](host::Ptr,host::Ptr,host::Ptr) { return true; };
-    auto restoreSite=base+0x26221b, takeSite=base+0x88fe36;
-    host::Ptr sites[]={takeSite,restoreSite,base+0x4d391e,base+0x132226};
-    unsigned char saved[4][5];
-    for (unsigned i=0;i<4;++i) std::memcpy(saved[i],sites[i],5);
-    for (unsigned i=0;i<4;++i) {
+    host::Ptr sites[]={base+native->take.site,base+native->restore.site,base+native->remove.site,
+                       base+native->removedSlot.site,base+native->restoreHolstered.site};
+    const unsigned hooks=native->restoreHolstered.site ? 5 : 4;
+    unsigned char saved[5][5];
+    for (unsigned i=0;i<hooks;++i) std::memcpy(saved[i],sites[i],5);
+    for (unsigned i=0;i<hooks;++i) {
         writeBytes(sites[i],&wrong,1);
         assert(!host::observeNativeInventory(pickup,restore));
         writeBytes(sites[i],saved[i],1);
-        for (unsigned j=0;j<4;++j) assert(!std::memcmp(sites[j],saved[j],5));
+        for (unsigned j=0;j<hooks;++j) assert(!std::memcmp(sites[j],saved[j],5));
     }
     assert(host::observeNativeInventory(pickup,restore));
-    std::memcpy(&dst,restoreSite+1,4);
-    assert(restoreSite+5+dst==reinterpret_cast<host::Ptr>(+restore));
-    testPouch(base,0x3f9ac3,0x3fc55c,0x1894,0x1cfaa20,0x1cfab5c);
-    testMagazineDistances(base);
-    std::puts("TTWVR 1.2 native release, field magazine distances and both ammo-pouch paths passed");
+    for (unsigned i=1;i<hooks;i+=3) { // both restore calls
+        std::memcpy(&dst,sites[i]+1,4);
+        assert(sites[i]+5+dst==reinterpret_cast<host::Ptr>(+restore));
+    }
+    testPouch(base,native->pouch.branches[0],native->pouch.branches[1],expected->ammo,expected->magazineRounds,
+              expected->spareRounds,expected->spans[0],expected->spans[1]);
+    if (native->pouch.handDistanceOnly) testMagazineDistances(base);
+    std::printf("TTWVR %s native release%s and both ammo-pouch paths passed\n",native->version,
+                native->pouch.handDistanceOnly ? ", field magazine distances" : "");
 }
 
-void testClassicOwnership(host::Ptr base) {
+void testClassicOwnership(host::Ptr base,const host::detail::Layout& layout) {
     // The test process has no Fallout player. Supply only the two host getters
     // called by this dispatch, with the same ABI as the real DLL.
     static unsigned char settings[0x660],form[0x140],ref[0x90];
@@ -240,22 +290,24 @@ void testClassicOwnership(host::Ptr base) {
         std::memcpy(bytes+1,&rel,4);
         writeBytes(base+site,bytes,5);
     };
-    jump(0xcb44,reinterpret_cast<uintptr_t>(+getSettings));
-    jump(0xcb6c,reinterpret_cast<uintptr_t>(+heldForm));
+    const auto& at=native->classic;
+    jump(native->settings,reinterpret_cast<uintptr_t>(+getSettings));
+    if (expected->settingsPointer) *reinterpret_cast<host::Ptr*>(base+expected->settingsPointer)=settings;
+    jump(at.candidate.target,reinterpret_cast<uintptr_t>(+heldForm));
     settings[0x54]=1;
-    auto menu=base+0x4d109a;
+    auto menu=base+at.settingsMenu.site;
     const unsigned char invalid=0xcc,original=menu[0];
     writeBytes(menu,&invalid,1);
     assert(!host::enableClassicDrops() && settings[0x54]==1);
     writeBytes(menu,&original,1);
-    auto stowPush=base+0x263999;
+    auto stowPush=base+at.autoStow.site-1;
     const unsigned char originalPush=*stowPush;
     writeBytes(stowPush,&invalid,1);
     assert(!host::enableClassicDrops() && settings[0x54]==1);
     writeBytes(stowPush,&originalPush,1);
     assert(host::enableClassicDrops() && settings[0x54]==0);
-    auto favourites=reinterpret_cast<host::Ptr*>(base+0x19187c4);
-    auto remembered=reinterpret_cast<host::Ptr*>(base+0x153e338);
+    auto favourites=reinterpret_cast<host::Ptr*>(base+at.favourites);
+    auto remembered=reinterpret_cast<host::Ptr*>(base+at.remembered);
     favourites[5]=form; favourites[6]=form; remembered[5]=ref; remembered[6]=form;
     host::forgetReleasedFavourite(7,ref);
     assert(favourites[6]==form && remembered[6]==form);
@@ -268,20 +320,20 @@ void testClassicOwnership(host::Ptr base) {
         std::memcpy(&relative,base+rva+1,4);
         return base+rva+5+relative;
     };
-    auto haptics=base+0x280e50;
+    auto haptics=base+at.leftHanded[1].site;
     unsigned char originalCall=*haptics;
     writeBytes(haptics,&invalid,1);
-    assert(!host::enableWornMelee() && dest(0x25bd40)==base+0x1735f &&
-           dest(0x2856c6)==base+0x16aef);
+    assert(!host::enableWornMelee() && dest(at.drawnWeapon.site)==base+at.drawnWeapon.target &&
+           dest(at.leftHanded[0].site)==base+at.leftHanded[0].target);
     writeBytes(haptics,&originalCall,1);
-    assert(host::enableWornMelee() && dest(0x2856c6)==dest(0x280e50));
+    assert(host::enableWornMelee() && dest(at.leftHanded[0].site)==dest(at.leftHanded[1].site));
     auto nativeDrawn=[](int kind) { return kind==1; };
     static bool nativeLeft;
     auto nativeHand=[]() { return nativeLeft; };
-    jump(0x1735f,reinterpret_cast<uintptr_t>(+nativeDrawn));
-    jump(0x16aef,reinterpret_cast<uintptr_t>(+nativeHand));
-    auto active=reinterpret_cast<bool (__cdecl*)(int)>(dest(0x25bd40));
-    auto meleeLeft=reinterpret_cast<bool (__cdecl*)()>(dest(0x2856c6));
+    jump(at.drawnWeapon.target,reinterpret_cast<uintptr_t>(+nativeDrawn));
+    jump(at.leftHanded[0].target,reinterpret_cast<uintptr_t>(+nativeHand));
+    auto active=reinterpret_cast<bool (__cdecl*)(int)>(dest(at.drawnWeapon.site));
+    auto meleeLeft=reinterpret_cast<bool (__cdecl*)()>(dest(at.leftHanded[0].site));
     assert(!active(0) && active(1) && !meleeLeft());
     nativeLeft=true;
     assert(meleeLeft());
@@ -298,15 +350,15 @@ void testClassicOwnership(host::Ptr base) {
         ++calls;
     };
     auto entryForSecond=[]()->host::Ptr { return &secondEntry; };
-    jump(0x284690,reinterpret_cast<uintptr_t>(+hit));
-    jump(0x1b21b,reinterpret_cast<uintptr_t>(+entryForSecond));
-    reinterpret_cast<decltype(+hit)>(dest(0x289596))(&actor,&target,6,&a,&b,2,1,&c,3);
-    assert(calls==1 && reinterpret_cast<decltype(+entryForSecond)>(dest(0x2846f6))()==&secondEntry);
+    jump(at.impact.target,reinterpret_cast<uintptr_t>(+hit));
+    jump(at.impactEntry.target,reinterpret_cast<uintptr_t>(+entryForSecond));
+    reinterpret_cast<decltype(+hit)>(dest(at.impact.site))(&actor,&target,6,&a,&b,2,1,&c,3);
+    assert(calls==1 && reinterpret_cast<decltype(+entryForSecond)>(dest(at.impactEntry.site))()==&secondEntry);
 
     static int stows{};
     auto putAway=[](host::Ptr) { ++stows; return true; };
-    jump(0x25e690,reinterpret_cast<uintptr_t>(+putAway));
-    auto autoStow=reinterpret_cast<bool (__cdecl*)(host::Ptr)>(dest(0x26399a));
+    jump(at.autoStow.target,reinterpret_cast<uintptr_t>(+putAway));
+    auto autoStow=reinterpret_cast<bool (__cdecl*)(host::Ptr)>(dest(at.autoStow.site));
     unsigned char pc[0x70]{},process[0x120]{},entry[12]{},other[12]{};
     auto link=[](host::Ptr p,host::Ptr to) { std::memcpy(p,&to,sizeof to); };
     link(pc+0x68,process); link(process+0x114,entry); link(entry+8,form);
@@ -319,21 +371,31 @@ void testClassicOwnership(host::Ptr base) {
     // Drive the real VATS menu routine and its entry-release latch. The left
     // trigger may queue only when the glove is the actual equipped weapon.
     unsigned char controls[0x2000]{},pad[16]{};
-    auto menuInput=reinterpret_cast<void (__thiscall*)(host::Ptr,host::Ptr)>(dest(0x89141d));
+    // 1.3.4 runs the same routine inline. Enter it at the call that precedes it.
+    static auto menuInput=at.vatsMenu.site ?
+        reinterpret_cast<void (__thiscall*)(host::Ptr,host::Ptr)>(dest(at.vatsMenu.site)) : nullptr;
+    if (!menuInput) {
+        auto stopHaptics=[](int hand) { assert(!hand); };
+        jump(at.vatsMenuBegin.target,reinterpret_cast<uintptr_t>(+stopHaptics));
+        const unsigned char ret=0xc3;
+        writeBytes(base+expected->vatsMenuEnd,&ret,1);
+    }
+    const unsigned ready=at.triggerReady;
     auto sample=[&](float left,float right) {
         std::memcpy(controls+0x170,&left,sizeof left);
         std::memcpy(controls+0x174,&right,sizeof right);
         std::memset(pad,0,sizeof pad);
-        menuInput(controls,pad);
+        if (menuInput) menuInput(controls,pad);
+        else exerciseVatsMenu(base+expected->vatsMenu,controls,pad);
         assert(game::field<float>(controls,0x170)==left && game::field<float>(controls,0x174)==right);
         return pad[3];
     };
     const float threshold=.25f;
-    std::memcpy(settings+0x654,&threshold,sizeof threshold);
+    std::memcpy(settings+at.triggerThreshold,&threshold,sizeof threshold);
     controls[0x182]=1;
     host::setWornFist(0,form);
-    assert(sample(.9f,0)==0 && !controls[0xd8b]); // held before opening
-    assert(sample(0,.9f)==0 && controls[0xd8b] && (pad[0]&0x10));
+    assert(sample(.9f,0)==0 && !controls[ready]); // held before opening
+    assert(sample(0,.9f)==0 && controls[ready] && (pad[0]&0x10));
     assert(sample(.8f,0)==204);
     link(entry+8,other); // paired gun remains the native VATS weapon
     assert(sample(.8f,0)==0 && sample(0,1)==255);
@@ -343,20 +405,20 @@ void testClassicOwnership(host::Ptr base) {
     // Replace the outer gameplay poll in this standalone process only.
     static int (__cdecl* triggerKind)();
     static bool (__cdecl* triggerLeft)();
-    triggerKind=reinterpret_cast<decltype(triggerKind)>(dest(0x88f2b2));
-    triggerLeft=reinterpret_cast<decltype(triggerLeft)>(dest(0x88f2b9));
+    triggerKind=reinterpret_cast<decltype(triggerKind)>(dest(at.triggerKind.site));
+    triggerLeft=reinterpret_cast<decltype(triggerLeft)>(dest(at.triggerLeft.site));
     static int gameKind,observedKind;
     static bool observedLeft;
     auto readKind=[]() { return gameKind; };
-    jump(0x896390,reinterpret_cast<uintptr_t>(+readKind));
+    jump(at.triggerKind.target,reinterpret_cast<uintptr_t>(+readKind));
     struct Probe {
         static void __fastcall poll(host::Ptr,host::Ptr,float dt,host::Ptr,host::Ptr) {
             assert(dt==1.f/64);
             observedKind=triggerKind(); observedLeft=triggerLeft();
         }
     };
-    jump(0x2f1a8,reinterpret_cast<uintptr_t>(Probe::poll));
-    auto worldRoutine=reinterpret_cast<void (__thiscall*)(host::Ptr,float,host::Ptr,host::Ptr)>(dest(0x8913b6));
+    jump(at.worldVats.target,reinterpret_cast<uintptr_t>(Probe::poll));
+    auto worldRoutine=reinterpret_cast<void (__thiscall*)(host::Ptr,float,host::Ptr,host::Ptr)>(dest(at.worldVats.site));
     auto sampleWorld=[&]() { worldRoutine(controls,1.f/64,pad,pad); };
     nativeLeft=false;
     sampleWorld();
@@ -367,7 +429,7 @@ void testClassicOwnership(host::Ptr base) {
     link(entry+8,form); gameKind=0;
     host::setWornFist(0,nullptr);
     host::setWornFist(1,form);
-    controls[0xd8b]=0;
+    controls[ready]=0;
     assert(sample(0,.8f)==0 && sample(0,0)==0 && sample(0,.8f)==204);
     sampleWorld();
     assert(!observedLeft && observedKind==0);
@@ -396,33 +458,39 @@ void testClassicOwnership(host::Ptr base) {
     auto secondary=[](int,host::Ptr) { return false; };
     auto equip=[](host::Ptr,host::Ptr) { ++equips; return true; };
     auto draw=[](int hand,host::Ptr weapon) { assert(weapon==companion); drawHand=hand; return permitDraw; };
-    jump(0x69f6,reinterpret_cast<uintptr_t>(+resolveSlot));
-    jump(0x17102,reinterpret_cast<uintptr_t>(+prepare));
-    jump(0x31f20,reinterpret_cast<uintptr_t>(+mark));
-    jump(0x2d038,reinterpret_cast<uintptr_t>(+originalHand));
-    jump(0x30ba7,reinterpret_cast<uintptr_t>(+secondary));
-    jump(0x29951,reinterpret_cast<uintptr_t>(+equip));
-    jump(0xbc26,reinterpret_cast<uintptr_t>(+draw));
+    jump(expected->resolveSlot,reinterpret_cast<uintptr_t>(+resolveSlot));
+    jump(expected->vrManager,reinterpret_cast<uintptr_t>(+prepare));
+    jump(expected->slotMark,reinterpret_cast<uintptr_t>(+mark));
+    jump(at.handAvailable.target,reinterpret_cast<uintptr_t>(+originalHand));
+    jump(at.allowWeapon.target,reinterpret_cast<uintptr_t>(+secondary));
+    jump(at.previewEquip.target,reinterpret_cast<uintptr_t>(+equip));
+    jump(at.drawNative.target,reinterpret_cast<uintptr_t>(+draw));
     static bool allowPull;
     static unsigned gripMask;
     auto update=[](host::Ptr,host::Ptr,int,bool,host::Ptr,const unsigned char* grips,unsigned lo,unsigned hi,bool allow) {
         assert(lo==23 && hi==42);
         allowPull=allow; gripMask=grips[0]+2*grips[1];
     };
-    jump(0x25a2e0,reinterpret_cast<uintptr_t>(+update));
-    auto tickHolsters=reinterpret_cast<decltype(+update)>(dest(0x2635f8));
-    auto handGate=reinterpret_cast<decltype(+originalHand)>(dest(0x25a702));
-    auto gate=reinterpret_cast<bool (__cdecl*)(host::Ptr,int,int)>(base+0x25b050);
-    auto preview=reinterpret_cast<decltype(+equip)>(dest(0x25a928));
-    auto pull=reinterpret_cast<void (__cdecl*)(int,int,host::Ptr,host::Ptr,int,int,int,int,int,int)>(dest(0x25a64e));
+    jump(at.holsterUpdate.target,reinterpret_cast<uintptr_t>(+update));
+    auto tickHolsters=reinterpret_cast<decltype(+update)>(dest(at.holsterUpdate.site));
+    auto handGate=reinterpret_cast<decltype(+originalHand)>(dest(at.handAvailable.site));
+    auto gate=reinterpret_cast<bool (__cdecl*)(host::Ptr,int,int)>(base+expected->holsterGate);
+    auto preview=reinterpret_cast<decltype(+equip)>(dest(at.previewEquip.site));
+    auto pull=reinterpret_cast<void (__cdecl*)(int,int,host::Ptr,host::Ptr,int,int,int,int,int,int)>(dest(layout.holsterActionCall));
     for (int hand:{0,1}) {
         int before=stows;
         host::setWornFist(hand,form);
         assert(!autoStow(pc) && stows==before);
         int free=1-hand;
         assert(handGate(free) && !handGate(hand));
+        if (at.supportHand.site) {
+            auto supporting=[](int) { return true; };
+            jump(at.supportHand.target,reinterpret_cast<uintptr_t>(+supporting));
+            auto supports=reinterpret_cast<decltype(+supporting)>(dest(at.supportHand.site));
+            assert(!supports(free) && supports(hand));
+        }
         const unsigned char both[]{1,1};
-        auto& pending=*reinterpret_cast<int*>(base+0x132b150+8*free);
+        auto& pending=*reinterpret_cast<int*>(base+at.pendingPulls+8*free);
         pending=5;
         tickHolsters(frame,pc,0,true,form,both,23,42,false);
         assert(allowPull && gripMask==(1u<<free));
@@ -489,28 +557,28 @@ void testClassicOwnership(host::Ptr base) {
         unsigned char tracked[0x130]{};
         tracked[0x12c]=tracked[0x5c]=tracked[0x5d]=tracked[0x9c]=tracked[0x9d]=1;
         result=true;
-        auto poll=reinterpret_cast<Poll*>(base+host::detail::layouts[0].xrTable)[6];
+        auto poll=reinterpret_cast<Poll*>(base+layout.xrTable)[6];
         assert(poll(nullptr,tracked));
         auto nativeClassify=[](host::Ptr,int) {};
-        jump(0x28abc0,reinterpret_cast<uintptr_t>(+nativeClassify));
-        auto classify=reinterpret_cast<decltype(+nativeClassify)>(dest(0x285914));
-        *reinterpret_cast<int*>(base+0x191cce8)=4;
-        auto roles=reinterpret_cast<int*>(base+0x1923200);
+        jump(at.classify.target,reinterpret_cast<uintptr_t>(+nativeClassify));
+        auto classify=reinterpret_cast<decltype(+nativeClassify)>(dest(at.classify.site));
+        *reinterpret_cast<int*>(base+at.colliderCount)=4;
+        auto roles=reinterpret_cast<int*>(base+at.colliderKinds);
         for (int i=0;i<4;++i) {
-            *reinterpret_cast<int*>(base+0x191d390+36*i)=i;
+            *reinterpret_cast<int*>(base+at.colliders+36*i)=i;
             roles[i]=i;
         }
         classify(pc,0);
         assert(roles[hand]==0 && roles[free]==1 && roles[2]==2 && roles[3]==3);
-        static auto readEntry=reinterpret_cast<host::Ptr (__cdecl*)()>(dest(0x2846f6));
+        static auto readEntry=reinterpret_cast<host::Ptr (__cdecl*)()>(dest(at.impactEntry.site));
         static int hitKind;
         static host::Ptr hitEntry;
         auto recordHit=[](host::Ptr,host::Ptr,int,const Vec*,const Vec*,int,int,const Vec*,int kind) {
             hitKind=kind;
             hitEntry=kind==3 ? readEntry() : nullptr;
         };
-        jump(0x284690,reinterpret_cast<uintptr_t>(+recordHit));
-        auto impact=reinterpret_cast<decltype(+recordHit)>(dest(0x289596));
+        jump(at.impact.target,reinterpret_cast<uintptr_t>(+recordHit));
+        auto impact=reinterpret_cast<decltype(+recordHit)>(dest(at.impact.site));
         impact(pc,&target,0,&a,&b,0,0,&c,roles[free]);
         assert(hitKind==3 && hitEntry==offEntry && readEntry()==&secondEntry);
         impact(pc,&target,0,&a,&b,0,0,&c,roles[hand]);
@@ -528,21 +596,21 @@ void testClassicOwnership(host::Ptr base) {
     }
     std::puts("Classic: two Power Fists, both draw orders and each hand's punch entry passed");
     std::puts("Classic: MFC Cluster, Frag Grenade, Ripper and rifle glove-side draw checks passed for both hands");
-    auto toggle=reinterpret_cast<void (__thiscall*)(host::Ptr,int)>(dest(0x4d109a));
+    auto toggle=reinterpret_cast<void (__thiscall*)(host::Ptr,int)>(dest(at.settingsMenu.site));
     toggle(settings,1);
     assert(settings[0x54]==0);
-    auto candidate=reinterpret_cast<host::Ptr (__cdecl*)(int)>(dest(0x88fdc2));
+    auto candidate=reinterpret_cast<host::Ptr (__cdecl*)(int)>(dest(at.candidate.site));
     ref[4]=0x3a; form[4]=0x28;
     *reinterpret_cast<host::Ptr*>(ref+0x20)=form;
-    base[0x182ca0d]=1;
-    *reinterpret_cast<int*>(base+0x1328050)=0;
-    *reinterpret_cast<host::Ptr*>(base+0x182d7e8)=ref;
+    base[native->primary.active]=1;
+    *reinterpret_cast<int*>(base+native->primary.hand)=0;
+    *reinterpret_cast<host::Ptr*>(base+native->primary.object)=ref;
     assert(candidate(0)==nullptr && candidate(1)==form);
     form[4]=0x29;
     assert(candidate(0)==form); // ammo and other non-weapons use native dispatch
     form[4]=0x28; form[9]=4;
     assert(candidate(0)==form); // quest weapon
-    base[0x182ca0d]=0;
+    base[native->primary.active]=0;
 }
 
 #ifdef FIELD_WEAPONS_HOST_TEST
@@ -563,12 +631,13 @@ void testClassicCatchAndHandoff(host::Ptr base,const host::detail::Layout& layou
         std::memcpy(bytes+1,&rel,4); writeBytes(base+site,bytes,5);
     };
     auto grab=[](Ptr p,Ptr frame,int h,Ptr target) {
-        assert(p==expectedPlayer && frame==image+0x18d7b00 && h==wanted && target==expectedRef);
+        assert(p==expectedPlayer && frame==image+native->classic.grabTable && h==wanted && target==expectedRef);
         ++grabCalls;
         if (accept) {
-            image[0x182ca0d]=1;
-            std::memcpy(image+0x1328050,&h,sizeof h);
-            std::memcpy(image+0x182d7e8,&target,sizeof target);
+            assert(!native->classic.swapHeld || !image[native->primary.active]);
+            image[native->primary.active]=1;
+            std::memcpy(image+native->primary.hand,&h,sizeof h);
+            std::memcpy(image+native->primary.object,&target,sizeof target);
         }
         return 1; // a return value alone cannot claim the inventory item
     };
@@ -578,7 +647,7 @@ void testClassicCatchAndHandoff(host::Ptr base,const host::detail::Layout& layou
             *point={h*separation,0,0}; return true;
         }
     };
-    jump(0x204330,reinterpret_cast<uintptr_t>(+grab));
+    jump(native->classic.grab,reinterpret_cast<uintptr_t>(+grab));
     jump(layout.physicalPose,reinterpret_cast<uintptr_t>(Controller::pose));
     jump(layout.draw,reinterpret_cast<uintptr_t>(+draw));
     auto poll=reinterpret_cast<Poll>(reinterpret_cast<void**>(base+layout.xrTable)[6]);
@@ -587,9 +656,9 @@ void testClassicCatchAndHandoff(host::Ptr base,const host::detail::Layout& layou
     for (wanted=0;wanted<2;++wanted) {
         int from=1-wanted;
         base[layout.primary.active]=base[layout.secondary.active]=0;
-        link(base+0x182cc50+0xa0*wanted,ref);
+        link(base+native->classic.pullTargets+0xa0*wanted,ref);
         assert(host::pullingReference(wanted)==id && host::pullingReference(from)==0);
-        link(base+0x182cc50+0xa0*wanted,nullptr);
+        link(base+native->classic.pullTargets+0xa0*wanted,nullptr);
         assert(!host::pullingReference(wanted));
         grabCalls=0; accept=false;
         assert(!host::catchLoose(pc,wanted,ref) && grabCalls==1);
@@ -597,6 +666,13 @@ void testClassicCatchAndHandoff(host::Ptr base,const host::detail::Layout& layou
         assert(host::held(wanted)==ref && !host::catchLoose(pc,from,ref) && grabCalls==2);
         assert(!host::catchLoose(pc,wanted,other) && grabCalls==2);
         base[layout.primary.active]=0;
+        if (native->classic.swapHeld) { // the other hand already holds something in the first slot
+            base[layout.primary.active]=1;
+            std::memcpy(base+layout.primary.hand,&from,4); link(base+layout.primary.object,other);
+            assert(host::catchLoose(pc,wanted,ref) && grabCalls==3);
+            assert(host::held(wanted)==ref && host::held(from)==other);
+            base[layout.primary.active]=base[layout.secondary.active]=0;
+        }
 
         unsigned char frame[0x130]{};
         frame[0x12c]=frame[0x5c+0x40*wanted]=frame[0x5d+0x40*wanted]=1;
@@ -639,7 +715,10 @@ int wmain(int argc,wchar_t** argv) {
     if (!base) { std::printf("LoadLibrary failed: %lu\n",GetLastError()); return 3; }
     auto dos=reinterpret_cast<IMAGE_DOS_HEADER*>(base);
     auto nt=reinterpret_cast<IMAGE_NT_HEADERS32*>(base+dos->e_lfanew);
-    if (nt->FileHeader.TimeDateStamp==0x6b0f3ded && !host::classicEdition) { testNative(base); return 0; }
+    for (const auto& candidate:host::detail::nativeLayouts)
+        if (candidate.timestamp==nt->FileHeader.TimeDateStamp) native=&candidate;
+    for (const auto& host:expectedHosts) if (host.timestamp==nt->FileHeader.TimeDateStamp) expected=&host;
+    if (native && !host::classicEdition) { testNative(base); return 0; }
     const host::detail::Layout* layout=nullptr;
     for (const auto& candidate:host::detail::layouts)
         if (candidate.timestamp==nt->FileHeader.TimeDateStamp) layout=&candidate;
@@ -650,8 +729,8 @@ int wmain(int argc,wchar_t** argv) {
     auto prior=reinterpret_cast<void*>(precedingPoll);
     for (auto slot : slots) writeBytes(slot,&prior,sizeof prior);
 
-    auto scheduledSlot=reinterpret_cast<void**>(base+layout->xrTable)+36;
-    auto vrScheduledSlot=reinterpret_cast<void**>(base+layout->vrTable)+36;
+    auto scheduledSlot=reinterpret_cast<void**>(base+layout->xrTable)+layout->timedMethod;
+    auto vrScheduledSlot=reinterpret_cast<void**>(base+layout->vrTable)+layout->timedMethod;
     auto originalVrScheduled=*vrScheduledSlot;
     auto originalScheduled=*scheduledSlot;
     auto timedPrior=reinterpret_cast<void*>(precedingTimedPoll);
@@ -716,11 +795,16 @@ int wmain(int argc,wchar_t** argv) {
     }
     testChamber(base,reload);
     const bool v119=layout->timestamp==0x6b0b6d02;
-    testPouch(base,layout->magazineReturn,layout->spareReturn,
-              host::classicEdition ? 0x1894 : v119 ? 0x18b8 : reload ? 0x1730 : 0x17b4,
-              host::classicEdition ? 0x1cfaa20 : v119 ? 0x1c9f3b0 : reload ? 0x1c12130 : 0x19f6810,
-              host::classicEdition ? 0x1cfab5c : v119 ? 0x1c9f4ec : reload ? 0x1c1226c : 0x19f694c);
-    if (host::classicEdition) { testMagazineDistances(base); testClassicOwnership(base); }
+    if (native) testPouch(base,native->pouch.branches[0],native->pouch.branches[1],expected->ammo,
+                          expected->magazineRounds,expected->spareRounds,expected->spans[0],expected->spans[1]);
+    else testPouch(base,layout->magazineReturn,layout->spareReturn,
+              v119 ? 0x18b8 : reload ? 0x1730 : 0x17b4,
+              v119 ? 0x1c9f3b0 : reload ? 0x1c12130 : 0x19f6810,
+              v119 ? 0x1c9f4ec : reload ? 0x1c1226c : 0x19f694c);
+    if (host::classicEdition) {
+        if (native->pouch.handDistanceOnly) testMagazineDistances(base);
+        testClassicOwnership(base,*layout);
+    }
     for (auto slot : slots) {
         assert(*slot!=prior);
         auto poll=reinterpret_cast<Poll>(*slot);
@@ -777,7 +861,7 @@ int wmain(int argc,wchar_t** argv) {
         assert(*scheduledSlot==originalScheduled);
     }
 #ifdef FIELD_WEAPONS_HOST_TEST
-    if (nt->FileHeader.TimeDateStamp==0x6b0f3ded)
+    if (native)
         testClassicCatchAndHandoff(base,*layout);
 #endif
     std::printf("TTWVR %s: input, reload, chamber compatibility and pouch checks passed\n",host::version());

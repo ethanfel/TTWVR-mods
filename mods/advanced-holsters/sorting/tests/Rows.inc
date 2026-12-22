@@ -4,6 +4,17 @@ bool checkWrist(Ptr pc) {
         Ptr site = host + rva;
         return reinterpret_cast<Builder>(site + 5 + read<int>(site, 1));
     };
+    // The newer host has no standalone category function.
+    auto openTab = [](int tab) {
+        if (layout->category) reinterpret_cast<Tab>(host + layout->category)(tab);
+        else *reinterpret_cast<int *>(host + layout->tab) = tab;
+    };
+    auto step = [&](int tab) {
+        if (layout->category) {
+            auto site = host + layout->categoryCall;
+            reinterpret_cast<Tab>(site + 5 + read<int>(site, 1))(tab);
+        } else openTab(inlinedCategory(tab + 5));
+    };
     bool ok = true;
     auto destroy = reinterpret_cast<void(__thiscall *)(Rows *)>(host + layout->destroyRows);
     using Stack = std::pair<Ptr, Ptr>;
@@ -11,7 +22,7 @@ bool checkWrist(Ptr pc) {
     for (auto [tab, filter] : {std::pair{2, 0}, std::pair{2, 1}, std::pair{3, 1}, std::pair{3, 2},
                                std::pair{2, 1}, std::pair{2, 0}}) {
         std::vector<Stack> observed;
-        reinterpret_cast<Tab>(host + layout->category)(tab);
+        openTab(tab);
         choices.aid = tab == 2 ? filter : 0;
         choices.misc = tab == 3 ? filter : 0;
         choices.order = sorting::StackWeight;
@@ -44,9 +55,7 @@ bool checkWrist(Ptr pc) {
         destroy(&b);
     }
     choices = {};
-    auto tabSite = host + layout->categoryCall;
-    auto step = reinterpret_cast<Tab>(tabSite + 5 + read<int>(tabSite, 1));
-    reinterpret_cast<Tab>(host + layout->category)(sorting::Aid);
+    openTab(sorting::Aid);
     gripTime = GetTickCount();
     step(3);
     gripTime = GetTickCount();

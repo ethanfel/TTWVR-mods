@@ -10,7 +10,7 @@ Alcohol in Fallout: New Vegas gradually blurs your vision, makes your aim drift,
 
 Physical Canteen is optional. When you use both, install the same revision of Alcohol and Canteen. They share a DLL, so either can take priority. Install the Canteen release for your exact TTWVR version so the game gets the correct grip poses.
 
-For TTWVR 1.2, use 1.2.0-r1 with Frame Gen on or off. The addon detects compatible OpenXR and OpenVR tracking interfaces at startup.
+For TTWVR 1.3.4 or 1.2, use 1.3.4-r1 with Frame Gen on or off. The addon detects compatible OpenXR and OpenVR tracking interfaces at startup.
 
 ## Drink strength
 

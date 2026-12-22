@@ -31,10 +31,15 @@ struct MenuLayout {
     unsigned tab, page, mode, wheel;
     unsigned collect, collectCalls[2];
     unsigned paint, paintCalls[3];
-    unsigned category, categoryCall;
+    unsigned category, categoryCall; // category is zero when the tab change is inlined
     unsigned xrTable, vrTable, destroyRows;
 };
 constexpr MenuLayout layouts[] = {
+    // TTWVR 1.3.4
+    {0x6b28607c, 0x220d000, 0x14471e4, 0x14472d0, 0x14471e0, 0x1447205,
+     0x8e630, {0x956a9, 0xac88d}, 0x9b8b0, {0x8db6c, 0x8ff73, 0x997bc},
+     0, 0xac5ba, 0xad0ca0, 0xad0e3c, 0x890c0},
+    // TTWVR 1.2, 1.1.9 and 1.1.8
     {0x6b0f3ded, 0x20eb000, 0x153e274, 0x153e360, 0x153e270, 0x153e295,
      0x12ee10, {0x1362d4, 0x14f86c}, 0x14196, {0x12dccc, 0x130873, 0x13a71e},
      0x14eb50, 0x14e8c5, 0xddc9c0, 0xddcb88, 0x248cf},
@@ -82,7 +87,8 @@ template<int Backend> void processGrip(void *, Ptr frame, bool ok) {
     }
     gripTime = held ? GetTickCount() : 0;
 }
-void __cdecl wristCategory(int next) {
+// Grip and a direction changes the order or filter and stays in the category.
+int chooseCategory(int next) {
     const int current = wristTab();
     DWORD stamp = gripTime.load();
     if (stamp && GetTickCount() - stamp < 180 && wristItems() &&
@@ -91,7 +97,34 @@ void __cdecl wristCategory(int next) {
         change(current, order);
         next = current;
     }
-    reinterpret_cast<Tab>(host + layout->category)(next);
+    return next;
+}
+void __cdecl wristCategory(int next) {
+    reinterpret_cast<Tab>(host + layout->category)(chooseCategory(next));
+}
+// TTWVR 1.3.4 has the change inside its input update: mov ecx,5; idiv ecx.
+// EAX holds current + direction + 5 and the code continues with EDX only.
+int __cdecl inlinedCategory(int sum) { return chooseCategory(sum % 5); }
+__attribute__((naked)) void inlinedCategoryCall() {
+    __asm__ volatile("pushl %%eax\n\tcall %P0\n\taddl $4, %%esp\n\tmovl %%eax, %%edx\n\tret"
+                     :: "i"(inlinedCategory));
+}
+constexpr unsigned char tabStep[]{0xb9, 5, 0, 0, 0, 0xf7, 0xf9};
+bool knownTabStep() {
+    return layout->category || !std::memcmp(host + layout->categoryCall, tabStep, sizeof tabStep);
+}
+bool replaceTabStep() {
+    Ptr site = host + layout->categoryCall;
+    DWORD old, ignored;
+    if (!knownTabStep() || !VirtualProtect(site, sizeof tabStep, PAGE_EXECUTE_READWRITE, &old))
+        return false;
+    unsigned char call[sizeof tabStep]{0xe8, 0, 0, 0, 0, 0x66, 0x90};
+    auto delta = uintptr_t(inlinedCategoryCall) - uintptr_t(site + 5);
+    std::memcpy(call + 1, &delta, 4);
+    std::memcpy(site, call, sizeof call);
+    FlushInstructionCache(GetCurrentProcess(), site, sizeof call);
+    VirtualProtect(site, sizeof tabStep, old, &ignored);
+    return true;
 }
 
 bool __cdecl hidden(Ptr entry) {
@@ -445,13 +478,16 @@ bool installMenus() {
         sites.push_back({host + rva, 0xe8, uintptr_t(host + layout->collect), uintptr_t(build)});
     for (auto rva : layout->paintCalls)
         sites.push_back({host + rva, 0xe8, uintptr_t(host + layout->paint), uintptr_t(draw)});
-    sites.push_back({host + layout->categoryCall, 0xe8, uintptr_t(host + layout->category), uintptr_t(wristCategory)});
+    if (layout->category)
+        sites.push_back({host + layout->categoryCall, 0xe8, uintptr_t(host + layout->category), uintptr_t(wristCategory)});
     for (auto addr : {0x78028d, 0x780893, 0x783213})
         sites.push_back({reinterpret_cast<Ptr>(addr), 0x68, 0x782620, uintptr_t(hidden)});
     for (auto addr : {0x7830f7, 0x783246})
         sites.push_back({reinterpret_cast<Ptr>(addr), 0x68, 0x7824e0, uintptr_t(compare)});
-    if (!install(sites))
+    if (!knownTabStep() || !install(sites))
         return false;
+    if (!layout->category && !replaceTabStep())
+        log("WristBoy grip input unavailable: category step");
     sites.clear();
     // Wrap the list operation so the native predicate (including JIP's vendor
     // eligibility) runs first on both initial population and category changes.
