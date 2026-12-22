@@ -113,6 +113,7 @@ struct PendingTake {
     Ptr cell{};
     Equipment previous;
     DWORD since{};
+    bool gravityPickup{};
 } pendingTake;
 struct Restoration {
     Equipment wanted;
@@ -675,7 +676,7 @@ bool isWornFist(Ptr form) {
     // TESObjectWEAP::eWeaponType 0 covers wearable hand-to-hand weapons.
     return host::classicEdition && form && field<unsigned char>(form,0xf4)==0;
 }
-void borrow(Ptr pc,Ptr ref,int hand,const Equipment& previous) {
+void borrow(Ptr pc,Ptr ref,int hand,const Equipment& previous,bool gravityPickup) {
     const auto start=Clock::now();
     Ptr form=ptr(ref,0x20);
     unsigned source=id(ref);
@@ -732,15 +733,19 @@ void borrow(Ptr pc,Ptr ref,int hand,const Equipment& previous) {
     watchedReloadForm=form;
     loan={}; loan.base=form; loan.stack=exact; loan.before=previous;
     loan.slot=slot; loan.angles=angles; loan.hand=hand; loan.cell=ptr(pc,0x40);
+    loan.holsterGrace.releaseInsideOnly=gravityPickup;
     loan.armedKeep=!host::input(hand).keep;
     loan.equipSince=GetTickCount(); loan.equipping=true; loan.source=source;
     loan.protectedStacks=stacks(pc,form); loan.returningClip=clip;
     equip(pc,form,exact);
     loan.equipRequested=Clock::now();
-    log("pickup source=%08x base=%08x hand=%d count_before=%d transfer_ms=%.2f native_take_ms=%.2f",
-        source,id(form),hand,before.delta,elapsedMs(start,loan.equipRequested),elapsedMs(taking,taken));
+    log("pickup source=%08x base=%08x hand=%d count_before=%d transfer_ms=%.2f native_take_ms=%.2f gravity=%d",
+        source,id(form),hand,before.delta,elapsedMs(start,loan.equipRequested),elapsedMs(taking,taken),gravityPickup);
 }
 void beginPickup(Ptr pc,Ptr ref,int hand,DWORD now,const Equipment& previous) {
+    auto& pull=pulls[hand];
+    bool gravityPickup=pull.ref && pull.ref==id(ref) && pull.cell==ptr(pc,0x40) && now-pull.lastSeen<=350;
+    pull={};
     // Equip can remove a worn-only list. Give that *specific* previous copy its
     // existing health so it can still be identified among duplicates on return.
     if (previous.stack && !extra(previous.stack,0x25)) {
@@ -749,9 +754,9 @@ void beginPickup(Ptr pc,Ptr ref,int hand,DWORD now,const Equipment& previous) {
     if (previous.form==ptr(ref,0x20) && previous.stack) {
         // The player queues equipment changes. Keep holding the world reference
         // until the old copy has left the process weapon slot, then transfer it.
-        pendingTake={id(ref),hand,ptr(pc,0x40),previous,now};
+        pendingTake={id(ref),hand,ptr(pc,0x40),previous,now,gravityPickup};
         unequip(pc,previous.form,previous.stack);
-    } else borrow(pc,ref,hand,previous);
+    } else borrow(pc,ref,hand,previous,gravityPickup);
 }
 void finishPickup(Ptr pc,DWORD now) {
     const auto pending=pendingTake;
@@ -772,7 +777,7 @@ void finishPickup(Ptr pc,DWORD now) {
     }
     if (now-pending.since<65 || current==pending.previous.form) return;
     pendingTake={};
-    borrow(pc,ref,pending.hand,pending.previous);
+    borrow(pc,ref,pending.hand,pending.previous,pending.gravityPickup);
 }
 void cancel(const char* reason) {
     log("end base=%08x reason=%s",id(loan.base),reason);
@@ -1170,7 +1175,8 @@ Ptr catchPulledWeapon(Ptr pc,int hand,DWORD now,Ptr held) {
     const bool active=host::pullingReference(hand)==pull.ref;
     if (held) {
         if (pull.awaitingPullEnd && active && id(held)==pull.ref) return nullptr;
-        pull={};
+        // beginPickup consumes the matching pull, including a native catch.
+        if (id(held)!=pull.ref) pull={};
         return held;
     }
     if (now-pull.lastTry<25 || host::pullingReference(1-hand)==pull.ref) return nullptr;
@@ -1194,7 +1200,6 @@ Ptr catchPulledWeapon(Ptr pc,int hand,DWORD now,Ptr held) {
     }
     log("gravity_catch ref=%08x hand=%d pull_active=%d",pull.ref,hand,active);
     if (active) { pull.awaitingPullEnd=true; return nullptr; }
-    pull={};
     return ref;
 }
 bool transferGun(Ptr pc,int from,int returnSlot) {
@@ -1279,7 +1284,7 @@ void frame() {
         }
         Ptr ref=host::held(h);
         if constexpr(host::classicEdition) {
-            if (!input.tracked || loan.base || pendingTake.reference || restoring.wanted.form) pulls[h]={};
+            if (!input.tracked || (loan.base && !loan.wearingWithOpenGrip) || pendingTake.reference || restoring.wanted.form) pulls[h]={};
             else if (unsigned target=host::pullingReference(h)) {
                 if (pulls[h].ref!=target || pulls[h].cell!=ptr(pc,0x40)) {
                     pulls[h]={};

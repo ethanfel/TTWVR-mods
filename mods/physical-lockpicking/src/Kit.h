@@ -60,7 +60,7 @@ struct HolsterPull {
 
   void update(unsigned activeSlot, unsigned buttons, unsigned active, unsigned tracked,
               unsigned inRange, unsigned busy, bool editing, const Vec (&hands)[2], uint64_t now,
-              bool canReposition = true) {
+              bool canReposition = true, bool gesture = false) {
     if (slot != activeSlot) {
       slot = activeSlot;
       pending = drawn = ready = 0;
@@ -77,6 +77,11 @@ struct HolsterPull {
       return;
     }
     const unsigned begin = pressed & inRange & ~busy & ~reserved;
+    if (gesture) {
+      pending=0;
+      drawn|=begin;
+      return;
+    }
     pending |= begin;
     reserved |= begin;
     for (unsigned hand = 0; hand < 2; ++hand) {

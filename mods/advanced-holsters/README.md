@@ -28,6 +28,22 @@ On **1.1.8 and 1.1.9**, Field Weapons supplies optional main-slot throws.
 
 With **Physical Lockpicking**, the bobby-pin kit reserves its holster for the pin and screwdriver. Moving the kit frees that slot and restores its previous alternate.
 
+## Gesture holsters (TTWVR 1.2)
+
+Complete the [Windows reach calibrator](calibrator/README.md), set `Enabled=1` under `[Gestures]` in `TTWVRAdvancedHolsters.ini`, and restart Fallout. Face forward as gameplay resumes. Reach, feel the tap, then squeeze. Hold trigger as you grip to draw the alternate. If TTWVR has a gravity-glove pickup target for that hand, the squeeze goes to the glove.
+
+With Field Weapons Classic, release a held gun in a calibrated pocket to stow it. A tap marks contact. From Classic r16, release inside the pocket when stowing a gun you just pulled with the gravity glove. An owned gun goes back to its assigned favorite.
+
+| Favorite | Reach | Hand |
+|---|---|---|
+| 1 | Right shoulder | Right |
+| 2 / 3 | Right / left belly | Either |
+| 4 | Lower back | Either |
+| 5 / 6 | Left / right chest | Either |
+| 7 / 8 | Left / right thigh | Same side |
+
+Set `Trace=1` to record body-relative hand paths, head and palm poses, grip and trigger values, scored candidates at grip/release, and the slot passed to the game's draw handler. Logs and a copy of the calibration for each run are under `%LOCALAPPDATA%\TTWVR\Holster Reach Calibrator\game-logs`. In the TSV, hands are 0 (left) and 1 (right), numbered slots are 1–8 and 0 means no slot. Native gate results are 0/1. Free-play logs record the detected slot. When reporting a miss, include the intended slot and hand. To restore TTWVR's sphere holsters, set `Enabled=0` and restart.
+
 ## Pip-Boy inventory sorting
 
 [Advanced Sorting](sorting/README.md) is a separate MO2 download for Pip-Boy and trade sorting, and for crafting from nearby home storage.

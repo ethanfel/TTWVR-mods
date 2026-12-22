@@ -20,6 +20,16 @@ int main() {
     assert(grace.recent(249,500)==5);
     assert(grace.recent(250,500)==0);
 
+    // Recorded right-belly contacts ended 218-281 ms before grip release.
+    HolsterGrace caught{};
+    caught.releaseInsideOnly=true;
+    caught.sample(2,1000);
+    caught.sample(0,1040);
+    assert(!caught.recent(1218,2000) && !caught.recent(1281,2000));
+    caught={}; // A handoff or a new ordinary draw starts a fresh grip.
+    caught.sample(2,2000);
+    assert(caught.recent(2281,2000)==2);
+
     assert(impact::damage(12,0)==0);
     assert(impact::damage(3,impact::minimumSpeed)==0);
     assert(impact::damage(0,5)==0 && impact::damage(-1,5)==0);

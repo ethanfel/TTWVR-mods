@@ -57,6 +57,14 @@ static void buttonDraws(int h) {
   roles.put(1);
   assert(roles.draw(1-h, true, 1, true) == 1); // Switch driver hands around a parked pin.
 
+  HolsterPull instant;
+  Vec still[2]{};
+  instant.update(3,0,3,3,bit,0,false,still,0,true,true);
+  instant.update(3,bit,3,3,bit,0,false,still,10,true,true);
+  assert(instant.drawn==bit && !instant.pending);
+  instant.update(3,0,3,3,0,0,false,still,20,true,true);
+  instant.update(3,bit,3,3,0,0,false,still,30,true,true);
+  assert(!instant.drawn);
   HolsterPull pull;
   KitControlState controls;
   KitWeaponControls host;

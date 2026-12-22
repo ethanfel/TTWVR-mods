@@ -46,7 +46,7 @@ Edit the INI under `Data/NVSE/Plugins/` and restart. These are the recommended v
 | Holsters | `HoldToKeep` | 0 | Leaves A/X free. At 1, hold A/X for a second while releasing grip to keep a weapon. |
 | Holsters | `ThrowableWeapons` | 1 | Lets you throw a gun drawn from a numbered holster. |
 | Holsters | `PhysicalHolstering` | 1 | Stores a field pickup in the touched holster. |
-| Holsters | `HolsterGraceSeconds` | 2 | Seconds to release after leaving the holster. At 0, release inside it. |
+| Holsters | `HolsterGraceSeconds` | 2 | Seconds to release after leaving the holster. At 0, release inside it. After a gravity-glove catch, release inside the holster to stow with the catching hand. |
 | Holsters | `ReturnOwnedAtAnySlot` | 1 | Any holster can send a **[Yours]** gun home. At 0, use its original holster. |
 | NPC | `ThrowEmptyPistols` | 1 | Nearby human enemies can throw an empty pistol when out of spare ammo. |
 

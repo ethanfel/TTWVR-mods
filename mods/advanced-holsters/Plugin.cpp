@@ -10,6 +10,10 @@
 #include <mutex>
 #include <string>
 #include <vector>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include "GameReach.h"
 #include "Controls.h"
 #include "HostLayout.h"
 #include "WheelCleanup.h"
@@ -213,6 +217,7 @@ void refresh() {
 }
 
 std::mutex inputMutex;
+#include "GestureGame.inc"
 holsters::Hand hands[2];
 // Identify the physical grip that drew an alternate. A later grab of another
 // copy of the same weapon must receive ordinary TTWVR release behavior.
@@ -246,14 +251,18 @@ template <int Backend> struct Input {
             touches[1] = {};
         }
         stamp = now;
-        int entered[2];
+        int entered[2]{-1,-1};
+        const bool gestures=gesture::enabled && ready;
+        if (gestures && gesture::playing) gesture::sample(frame,ok,entered);
         for (int h = 0; h < 2; ++h) {
             bool valid = ok && frame && frame[0x12c] && frame[0x5c + h * 64] && frame[0x5d + h * 64];
-            entered[h] = touches[h].poll(valid && ready, now);
+            if (!gestures) entered[h] = touches[h].poll(valid && ready, now);
             auto nearTime = hovering[h].load();
             const bool wasGripping = hands[h].grip;
+            const bool glove=gestures && gesture::playing && gesture::glovePriority(h);
             hands[h].sample(valid, at<float>(frame, 0x110 + 4 * h), at<float>(frame, 0x118 + 4 * h),
-                            ready && nearTime && now - nearTime < 150);
+                            gestures ? gesture::playing && !glove && alternateAllowed(gesture::model.hands[h].contact) : ready && nearTime && now - nearTime < 150);
+            if (glove) hands[h].mute=false;
             if (hands[h].grip && !wasGripping)
                 ++gripSequence[h];
             if (valid && ready && hands[h].mute)
@@ -274,6 +283,7 @@ template <int Backend> struct Input {
 struct Gesture {
     int slot = -1;
     bool alternate{};
+    unsigned grip{};
 };
 Gesture pulls[2];
 thread_local int scope = -1, candidateHand = -1;
@@ -369,14 +379,29 @@ bool __cdecl early(Ptr pc, int slot, SlotItem *out) {
 bool __cdecl scoped(Ptr pc, int slot, SlotItem *out) { return resolve(scope, pc, slot, out); }
 int __cdecl candidate(float x, float y, float z, float *distance, float tolerance, int h) {
     int slot = fn<Nearby>(layout->holster.nearPoint)(x, y, z, distance, tolerance, h);
+    if (gesture::enabled) slot=gesture::claim(h,slot);
     candidateHand = h;
-    if (unsigned(h) < 2)
-        pulls[h] = {slot, ready && alternateAllowed(slot) && raw(h, true)};
+    if (unsigned(h) < 2) {
+        const unsigned sequence = gripSequence[h].load();
+        // A second candidate query on this squeeze must not erase the bank
+        // before TTWVR dispatches the already accepted draw.
+        if (slot >= 0 || !gesture::enabled || pulls[h].grip != sequence)
+            pulls[h] = {slot, ready && alternateAllowed(slot) && raw(h, true), sequence};
+    }
+    return slot;
+}
+int __cdecl nearbyGesture(float x,float y,float z,float* distance,float tolerance,int h) {
+    if (!gesture::enabled || !gesture::playing)
+        return fn<Nearby>(layout->holster.nearPoint)(x,y,z,distance,tolerance,h);
+    int slot=gesture::nearby(h);
+    if (slot>=0 && distance) *distance=0.f;
     return slot;
 }
 bool __cdecl gate(Ptr pc, int slot, int h) {
     Scope s(h);
-    return fn<Gate>(layout->holster.gate)(pc, slot, h);
+    bool accepted=fn<Gate>(layout->holster.gate)(pc,slot,h);
+    gesture::event(h,"native_gate",slot,accepted);
+    return accepted;
 }
 void __cdecl draw(int h, int slot, Ptr frame, Ptr pc, unsigned a, unsigned b, unsigned c, unsigned d,
                   unsigned e, unsigned f) {
@@ -389,6 +414,7 @@ void __cdecl draw(int h, int slot, Ptr frame, Ptr pc, unsigned a, unsigned b, un
     Ptr prior = alternate ? retry[slot] : nullptr;
     const unsigned grip = unsigned(h) < 2 ? gripSequence[h].load() : 0;
     actionNext(h, slot, frame, pc, a, b, c, d, e, f);
+    gesture::event(h,alternate?"draw_alt_dispatch":"draw_main_dispatch",slot,unsigned(h)<2?at<int>(host,layout->state.handSlots+4*h)+1:0);
     if (layout->release.drop && unsigned(h) < 2) {
         heldAlternates[h] = {};
         if (alternate && at<BYTE>(forms[slot], 4) == 0x28 &&
@@ -685,6 +711,27 @@ bool installWheelCleanup(Ptr game) {
     VirtualProtect(site, sizeof replacement, previous, &ignored);
     return true;
 }
+// Only used for the verified TTWVR 1.2 draw loop. The pending draw normally
+// waits until the palm leaves the old sphere. A recognized grip already
+// completes the gesture. On a miss skip the legacy over-shoulder fallback.
+// Both branches are on the same code page and are changed together.
+bool gestureBranches(bool apply) {
+    Ptr rim=host+0x25a59e, miss=host+0x25a874;
+    constexpr BYTE rimCheck[]{0x0f,0x2f,0xc1,0x0f,0x83,0xb7,0,0,0,0x80,0x7d,0x28,0};
+    constexpr BYTE missCheck[]{0x85,0xc0,0x0f,0x88,0xf4,0,0,0,0x80,0x7c,0x24,0x0f,0};
+    if (std::memcmp(rim-3,rimCheck,sizeof rimCheck) || std::memcmp(miss-2,missCheck,sizeof missCheck) ||
+        host[0x25aad0]!=0x47) return false;
+    if (!apply) return true;
+    DWORD old,ignored;
+    size_t size=miss+6-rim;
+    if (!VirtualProtect(rim,size,PAGE_EXECUTE_READWRITE,&old)) return false;
+    std::memset(rim,0x90,6);
+    int delta=int((host+0x25aad0)-(miss+6));
+    std::memcpy(miss+2,&delta,4);
+    FlushInstructionCache(GetCurrentProcess(),rim,size);
+    VirtualProtect(rim,size,old,&ignored);
+    return true;
+}
 bool install() {
     auto game = reinterpret_cast<Ptr>(GetModuleHandleW(nullptr));
     std::vector<Hook> hooks = {
@@ -707,6 +754,14 @@ bool install() {
             hooks.push_back({host + site, host + layout->release.fillEmpty, address(fillEmpty)});
         for (auto site : layout->release.dropCalls)
             hooks.push_back({host + site, host + layout->release.drop, address(dropWeapon)});
+    }
+    bool enableReach=gesture::requested && layout->timestamp==0x6b0f3ded && gestureBranches(false) && gesture::prepare();
+    if (gesture::requested && !enableReach) log("gesture_inactive_check_layout_and_profile");
+    if (enableReach) {
+        // Keep add-ons that call nearHand, and native slot return/lookups, on
+        // the same numbered slot as the draw. Leave menu editing native.
+        for (auto site:{0x258fe7u,0x259afau,layout->test.nearCall,0x263530u})
+            hooks.push_back({host+site,host+layout->holster.nearPoint,address(nearbyGesture)});
     }
     for (auto &h : hooks) {
         if (h.site[0] != 0xe8) {
@@ -736,6 +791,11 @@ bool install() {
             }
             return false;
         }
+    if (enableReach && gestureBranches(true)) {
+        gesture::tracing=gesture::traceFile.is_open();
+        gesture::enabled=true;
+        log("gesture_ready slots=7,8,1,5,6,3,2,4");
+    } else if (enableReach) log("gesture_inactive_pull_check");
     log(installWheelCleanup(game) ? "wheel_cleanup_ready" : "wheel_cleanup_skipped_layout_mismatch");
     if (layout->hoverComparison) {
         nativeHoverReplaced = replaceNativeHover();
@@ -745,6 +805,7 @@ bool install() {
 }
 void reset() {
     ready = false;
+    if (gesture::enabled) {gesture::setPlaying(false);gesture::flush();}
     loaded = false;
     refreshed = false;
     forms = {};
@@ -769,6 +830,7 @@ void reset() {
     touches[0] = {};
     touches[1] = {};
     stamp = 0;
+    if (gesture::enabled) gesture::model.clear();
 }
 #ifdef HOLSTER_GAME_TEST
 #include "tests/Game.inc"
@@ -796,7 +858,7 @@ void __cdecl message(Message *m) {
     if (!attempted) {
         attempted = true;
         installed = inputs && compileScripts() && install();
-        log(installed ? "ready 1.2.0-r3" : "inactive (host or script mismatch)");
+        log(installed ? "ready 1.2.0-r7" : "inactive (host or script mismatch)");
     }
     if (!installed)
         return;
@@ -824,6 +886,11 @@ void __cdecl message(Message *m) {
     bool play = mode.type == 1 && (mode.number == 0 || mode.number == 1004) && !host[layout->state.wheel] &&
                 !host[layout->state.edit + 8] && !host[layout->state.edit + 24];
     Ptr pc = at<Ptr>(reinterpret_cast<void *>(0x11dea3c));
+    if (gesture::enabled) {
+        gesture::setPlaying(play && pc,pc);
+        static DWORD lastFlush{};
+        if (now-lastFlush>=400) { gesture::flush(); lastFlush=now; }
+    }
 #ifdef HOLSTER_GAME_TEST
     static const bool checkWheel = GetFileAttributesA("Data\\HolsterWheelQA.flag") != INVALID_FILE_ATTRIBUTES;
     if (play)
@@ -835,7 +902,8 @@ void __cdecl message(Message *m) {
     for (int h = 0; h < 2; ++h) {
         bool occupied = (host[layout->state.primaryHeld] && at<int>(host, layout->state.primaryHand) == h) ||
                         (host[layout->state.secondaryHeld] && at<int>(host, layout->state.secondaryHand) == h);
-        int nearest = play && pc ? fn<int(__cdecl *)(Ptr, int)>(layout->holster.nearHand)(pc, h) : -1;
+        int nearest = play && pc ? (gesture::enabled ? gesture::nearby(h) :
+              fn<int(__cdecl *)(Ptr, int)>(layout->holster.nearHand)(pc,h)) : -1;
         {
             std::lock_guard guard(inputMutex);
             if (play && pc) {
@@ -862,6 +930,13 @@ void __cdecl message(Message *m) {
 
 // Field Lights queries this on the game thread. -1 selects the regular hotkey,
 // 0 represents an empty alternate. The modifier is per hand.
+// -2 means ordinary holsters. Otherwise -1 is an explicit miss, 0..7 a favorite.
+extern "C" __declspec(dllexport) int AdvancedGestureReturnSlotV1(int hand,int releasing) {
+    return gesture::weaponReturn(hand,releasing!=0);
+}
+extern "C" __declspec(dllexport) int AdvancedGestureSlotV1(int hand) {
+    return gesture::enabled ? gesture::nearby(hand) : -2;
+}
 extern "C" __declspec(dllexport) int AdvancedHolsterFormV1(int hand, int slot) {
     if (!ready || !alternateAllowed(slot) || unsigned(hand) >= 2 || !raw(hand, true))
         return -1;
@@ -870,10 +945,11 @@ extern "C" __declspec(dllexport) int AdvancedHolsterFormV1(int hand, int slot) {
 extern "C" __declspec(dllexport) bool NVSEPlugin_Query(const NVSE *n, Info *info) {
     if (!n || !info)
         return false;
-    *info = {1, "TTWVR Advanced Holsters", 1020003};
+    *info = {1, "TTWVR Advanced Holsters", 1020007};
     return !n->editor && n->runtime == 0x040020d0;
 }
 extern "C" __declspec(dllexport) bool NVSEPlugin_Load(const NVSE *n) {
+    gesture::configure();
     int strength = static_cast<int>(GetPrivateProfileIntA("Haptics", "TouchStrength", 65,
         ".\\Data\\NVSE\\Plugins\\TTWVRAdvancedHolsters.ini"));
     touchStrength = (strength < 0 ? 0 : strength > 100 ? 100 : strength) / 100.f;

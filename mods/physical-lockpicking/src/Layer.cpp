@@ -768,7 +768,8 @@ void RouteKit(Session &s, const GameState &g, KitSample &sample, bool observeKit
     Log("kit_tracking left=%.5f,%.5f,%.5f right=%.5f,%.5f,%.5f",palms[0].x,palms[0].y,palms[0].z,palms[1].x,palms[1].y,palms[1].z);
     kitTraceTime=GetTickCount64()+300;
   }
-  unsigned inRange=g.kitGameplay ? KitReach(g,palms,valid) : 0;
+  bool gestureMode=false;
+  unsigned inRange=g.kitGameplay ? KitReach(g,palms,valid,&gestureMode) : 0;
   const unsigned physical=grips | triggers;
   if(observeKit && g.kitGameplay && g.kitSlot && g.kitSlot<=8) {
     for (int hand=0; hand<2; ++hand) {
@@ -787,17 +788,17 @@ void RouteKit(Session &s, const GameState &g, KitSample &sample, bool observeKit
   const bool gameplayKit = observeKit && g.kitGameplay;
   auto &holster = s.kitHolster;
   const unsigned slot = gameplayKit && g.kitSlot && g.kitSlot <= 8 &&
-                        g.kitRadii[g.kitSlot-1] > 0 ? g.kitSlot : 0;
+                        (gestureMode || g.kitRadii[g.kitSlot-1] > 0) ? g.kitSlot : 0;
   const auto now = GetTickCount64();
   const unsigned busy = g.kitHands | s.kitCapture;
   auto &pinPull = s.pinHolster;
   holster.update(slot,grips & ~g.keyGripMask,gripActive,valid,inRange,busy | pinPull.pending | pinPull.drawn,
-                 g.holsterEditing,palms,now);
+                 g.holsterEditing,palms,now,true,gestureMode);
   // A trigger press on the wire keeps its existing bend/regrab action. For a
   // holster pull, reserve the trigger immediately so it cannot fire a weapon.
   const unsigned pinch = (g.kitBendNear | g.kitRegrabNear) & ~holster.reserved;
   pinPull.update(g.drawToolsByButton ? slot : 0,triggers & ~g.keyTriggerMask,triggerActive,valid,inRange,
-                 busy | grips | holster.reserved | pinch,g.holsterEditing,palms,now,false);
+                 busy | grips | holster.reserved | pinch,g.holsterEditing,palms,now,false,gestureMode);
   const unsigned drawn = holster.drawn | pinPull.drawn;
   const unsigned allowed = pinch | drawn;
   auto &controls = s.kitControls;

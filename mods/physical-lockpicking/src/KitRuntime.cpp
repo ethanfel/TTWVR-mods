@@ -387,8 +387,23 @@ void ResetKit() {
   mountMenu = 0;
   lastLocated = 0;
 }
-unsigned KitReach(const GameState &g, const Vec hands[2], unsigned valid) {
+unsigned KitReach(const GameState &g, const Vec hands[2], unsigned valid, bool* gestureMode) {
+  if (gestureMode) *gestureMode=false;
   if (!g.kitSlot || g.kitSlot>8) return 0;
+  // All NVSE plugins are loaded before the first gameplay sample.
+  using GestureSlot=int(__cdecl*)(int);
+  static GestureSlot gesture=[]() -> GestureSlot {
+    auto module=GetModuleHandleW(L"TTWVRAdvancedHolsters.dll");
+    return module ? reinterpret_cast<GestureSlot>(uintptr_t(GetProcAddress(module,"AdvancedGestureSlotV1"))) : nullptr;
+  }();
+  if (gesture && g.kitGameplay && !g.holsterEditing) {
+    int left=gesture(0);
+    if (left!=-2) {
+      if (gestureMode) *gestureMode=true;
+      int slot=int(g.kitSlot)-1;
+      return valid & (unsigned(left==slot) | (unsigned(gesture(1)==slot)<<1));
+    }
+  }
   auto nearest = [&](Vec point) {
     unsigned slot = 0;
     float best = 1e20f;

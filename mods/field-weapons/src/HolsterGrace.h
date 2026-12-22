@@ -6,8 +6,12 @@ struct HolsterGrace {
     int drawSlot{};
     int lastSlot{};
     std::uint32_t lastTouch{};
+    bool releaseInsideOnly{};
 
     void sample(int slot, std::uint32_t now) {
+        // A glove catch naturally sweeps past the belt. The catching hand
+        // can still stow directly in a holster when it releases.
+        if (releaseInsideOnly) return;
         // A draw starts inside its holster. Count it only after leaving and returning.
         if (slot && slot==drawSlot) return;
         drawSlot=0;

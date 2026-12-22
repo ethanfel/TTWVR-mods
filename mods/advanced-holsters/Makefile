@@ -1,19 +1,22 @@
 CXX32 ?= i686-w64-mingw32-g++
 DLL = build/NVSE/Plugins/TTWVRAdvancedHolsters.dll
 FLAGS = -std=c++17 -O2 -Wall -Wextra -Werror
+GESTURE_HEADERS = GameReach.h GestureGame.inc calibrator/Reach.h calibrator/Hover.h calibrator/BodyHeading.h calibrator/Profile.h
 all: $(DLL)
-$(DLL): Plugin.cpp Controls.h HostLayout.h WheelCleanup.h ../../shared/ControllerPoll.h
+$(DLL): $(GESTURE_HEADERS) Plugin.cpp Controls.h HostLayout.h WheelCleanup.h ../../shared/ControllerPoll.h
 	mkdir -p $(dir $@)
 	$(CXX32) $(FLAGS) -static -shared -s Plugin.cpp -o $@
 test: $(DLL)
 	$(CXX) $(FLAGS) tests/controls.cpp -o build/test-controls
 	./build/test-controls
+	$(CXX) $(FLAGS) tests/gestures.cpp -o build/test-gestures
+	./build/test-gestures
 package: test
 	cp -r Data/. build/
-	cd build && zip -q -FS TTWVR-Advanced-Holsters-1.2.0-r3.zip meta.ini NVSE/Plugins/TTWVRAdvancedHolsters.dll NVSE/Plugins/TTWVRAdvancedHolsters.ini
+	cd build && zip -q -FS TTWVR-Advanced-Holsters-1.2.0-r7.zip meta.ini NVSE/Plugins/TTWVRAdvancedHolsters.dll NVSE/Plugins/TTWVRAdvancedHolsters.ini
 .PHONY: all test package
 
-build/lab.dll: Plugin.cpp Controls.h HostLayout.h WheelCleanup.h ../../shared/ControllerPoll.h tests/Game.inc
+build/lab.dll: $(GESTURE_HEADERS) Plugin.cpp Controls.h HostLayout.h WheelCleanup.h ../../shared/ControllerPoll.h tests/Game.inc
 	mkdir -p build
 	$(CXX32) $(FLAGS) -DHOLSTER_GAME_TEST -static -shared -s Plugin.cpp -o $@
 
